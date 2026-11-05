@@ -297,6 +297,8 @@ copr_ingest:
   consumer_group_id: "content-sources-copr"
 
 features:
+  tang_to_zest_rpm_search:
+    enabled: false # Use Zest for snapshot and dated RPM name search.
   # Internal Lens and coverage-upload access. Values must also be in options.feature_filter.
   lightwell_lens_internal_entitled_features: #["lightwellFeature"]
   snapshots:

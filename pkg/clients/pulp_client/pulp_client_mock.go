@@ -18,10 +18,19 @@ func NewMockPulpGlobalClient(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockPulpGlobalClient {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockPulpGlobalClient{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -607,10 +616,19 @@ func NewMockPulpClient(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockPulpClient {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockPulpClient{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -4191,6 +4209,86 @@ func (_c *MockPulpClient_ResolveRepositoryFromBasePath_Call) Return(s *string, e
 }
 
 func (_c *MockPulpClient_ResolveRepositoryFromBasePath_Call) RunAndReturn(run func(ctx context.Context, basePath string) (*string, error)) *MockPulpClient_ResolveRepositoryFromBasePath_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// SearchVersionPackageNames provides a mock function for the type MockPulpClient
+func (_mock *MockPulpClient) SearchVersionPackageNames(ctx context.Context, versionHrefs []string, search string, limit int) ([]zest.ContentViewPackageNameResponse, error) {
+	ret := _mock.Called(ctx, versionHrefs, search, limit)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SearchVersionPackageNames")
+	}
+
+	var r0 []zest.ContentViewPackageNameResponse
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []string, string, int) ([]zest.ContentViewPackageNameResponse, error)); ok {
+		return returnFunc(ctx, versionHrefs, search, limit)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []string, string, int) []zest.ContentViewPackageNameResponse); ok {
+		r0 = returnFunc(ctx, versionHrefs, search, limit)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]zest.ContentViewPackageNameResponse)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, []string, string, int) error); ok {
+		r1 = returnFunc(ctx, versionHrefs, search, limit)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockPulpClient_SearchVersionPackageNames_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SearchVersionPackageNames'
+type MockPulpClient_SearchVersionPackageNames_Call struct {
+	*mock.Call
+}
+
+// SearchVersionPackageNames is a helper method to define mock.On call
+//   - ctx context.Context
+//   - versionHrefs []string
+//   - search string
+//   - limit int
+func (_e *MockPulpClient_Expecter) SearchVersionPackageNames(ctx any, versionHrefs any, search any, limit any) *MockPulpClient_SearchVersionPackageNames_Call {
+	return &MockPulpClient_SearchVersionPackageNames_Call{Call: _e.mock.On("SearchVersionPackageNames", ctx, versionHrefs, search, limit)}
+}
+
+func (_c *MockPulpClient_SearchVersionPackageNames_Call) Run(run func(ctx context.Context, versionHrefs []string, search string, limit int)) *MockPulpClient_SearchVersionPackageNames_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []string
+		if args[1] != nil {
+			arg1 = args[1].([]string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 int
+		if args[3] != nil {
+			arg3 = args[3].(int)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockPulpClient_SearchVersionPackageNames_Call) Return(contentViewPackageNameResponses []zest.ContentViewPackageNameResponse, err error) *MockPulpClient_SearchVersionPackageNames_Call {
+	_c.Call.Return(contentViewPackageNameResponses, err)
+	return _c
+}
+
+func (_c *MockPulpClient_SearchVersionPackageNames_Call) RunAndReturn(run func(ctx context.Context, versionHrefs []string, search string, limit int) ([]zest.ContentViewPackageNameResponse, error)) *MockPulpClient_SearchVersionPackageNames_Call {
 	_c.Call.Return(run)
 	return _c
 }
