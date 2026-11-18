@@ -1,4 +1,4 @@
-package sonatype_bridge
+package jfrog_bridge
 
 import (
 	"bytes"
@@ -16,6 +16,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"github.com/rs/zerolog/log"
 )
 
 // S3Uploader abstracts calls to the partner-owned S3 bucket.
@@ -60,7 +61,7 @@ type awsS3Uploader struct {
 // configuration only. It deliberately does not load the default AWS config,
 // so ambient settings (IAM role, AWS_* environment variables, shared config
 // files) can never redirect uploads to a different account or endpoint.
-func newS3Uploader(cfg bridgeConfig) (S3Uploader, error) {
+func newS3Uploader(cfg sonatypeConfig) (S3Uploader, error) {
 	if err := cfg.validateS3(); err != nil {
 		return nil, err
 	}
@@ -136,7 +137,7 @@ func (u *awsS3Uploader) putObject(ctx context.Context, objKey string, data []byt
 	if !same {
 		return &ObjectConflictError{Key: objKey}
 	}
-	logger().Info().Str("key", objKey).Msg("object already delivered with identical content, skipping")
+	log.Info().Str("key", objKey).Msg("object already delivered with identical content, skipping")
 	return nil
 }
 
