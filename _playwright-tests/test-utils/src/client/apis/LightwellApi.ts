@@ -48,6 +48,7 @@ export interface ListLightwellAdvisoriesRequest {
     severityMin?: string;
     cveId?: string;
     latestRelease?: boolean;
+    demo?: boolean;
     limit?: number;
     offset?: number;
 }
@@ -156,6 +157,10 @@ export class LightwellApi extends runtime.BaseAPI {
 
         if (requestParameters['latestRelease'] != null) {
             queryParameters['latest_release'] = requestParameters['latestRelease'];
+        }
+
+        if (requestParameters['demo'] != null) {
+            queryParameters['demo'] = requestParameters['demo'];
         }
 
         if (requestParameters['limit'] != null) {

@@ -37,7 +37,14 @@ models/ApiFetchGPGKeyResponse.ts
 models/ApiGenericAttributeValidationResponse.ts
 models/ApiLightwellAdvisoryCollectionResponse.ts
 models/ApiLightwellAdvisoryResponse.ts
+models/ApiLightwellBeaconPackage.ts
+models/ApiLightwellBeaconPackageCollection.ts
+models/ApiLightwellBeaconPackageMeta.ts
+models/ApiLightwellBeaconPackageVulnerability.ts
+models/ApiLightwellBeaconPackageVulnerabilityCollection.ts
+models/ApiLightwellBeaconPackageVulnerabilityMeta.ts
 models/ApiLightwellBeaconStatusResponse.ts
+models/ApiLightwellBeaconVulnerabilitySummary.ts
 models/ApiLightwellCustomerIdsResponse.ts
 models/ApiLightwellLtwlsuptTicketIdsResponse.ts
 models/ApiLightwellPackageCollectionResponse.ts
@@ -65,6 +72,8 @@ models/ApiPublicRepositoryResponse.ts
 models/ApiPythonDistribution.ts
 models/ApiPythonPackageAuthor.ts
 models/ApiPythonPackageDetailResponse.ts
+models/ApiPythonPackageFileCollectionResponse.ts
+models/ApiPythonPackageFileResponse.ts
 models/ApiPythonPackageVersionsResponse.ts
 models/ApiReleaseInfo.ts
 models/ApiRepositoryCollectionResponse.ts
