@@ -82,6 +82,7 @@ type ListLightwellAdvisoriesOptions struct {
 	AdvisoryID       *string
 	Name             *string
 	LatestRelease    bool
+	Demo             bool
 	EntitledFeatures []string
 	Limit            int32
 	Offset           int32
@@ -112,14 +113,20 @@ func (d lightwellAdvisoryDaoImpl) ListByRepository(ctx context.Context, repoConf
 	return advisoryInputs(advisories), nil
 }
 
+// List pages through advisories in production Lightwell repositories. Demo
+// repositories (LightwellDemoOrg) are excluded so their advisories cannot
+// promote Beacon vulnerabilities to the Lightwell Network stage.
 func (d lightwellAdvisoryDaoImpl) List(ctx context.Context, offset int, limit int) ([]LightwellAdvisoryInput, int64, error) {
 	var total int64
-	query := d.db.WithContext(ctx).Model(&models.LightwellAdvisory{})
+	query := d.db.WithContext(ctx).
+		Table("lightwell_advisories AS la").
+		Joins("JOIN repository_configurations rc ON rc.uuid = la.repository_configuration_uuid").
+		Where("rc.org_id = ?", config.LightwellOrg)
 	if err := query.Count(&total).Error; err != nil {
 		return nil, 0, fmt.Errorf("failed to count advisories: %w", err)
 	}
 	var advisories []models.LightwellAdvisory
-	result := query.Order("uuid ASC").Offset(offset).Limit(limit).Find(&advisories)
+	result := query.Select("la.*").Order("la.uuid ASC").Offset(offset).Limit(limit).Find(&advisories)
 	if result.Error != nil {
 		return nil, 0, fmt.Errorf("failed to list advisories: %w", result.Error)
 	}
@@ -355,6 +362,8 @@ func (d lightwellAdvisoryDaoImpl) ListAdvisories(ctx context.Context, opts ListL
 		CveID:          opts.CveID,
 		AdvisoryID:     opts.AdvisoryID,
 		Name:           opts.Name,
+		DemoOrg:        config.LightwellDemoOrg,
+		IsDemo:         opts.Demo,
 		PageOffset:     opts.Offset,
 		PageLimit:      opts.Limit,
 	}

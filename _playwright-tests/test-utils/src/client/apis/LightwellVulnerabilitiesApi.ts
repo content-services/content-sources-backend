@@ -14,6 +14,16 @@
 
 import * as runtime from '../runtime';
 import {
+    type ApiLightwellBeaconPackageCollection,
+    ApiLightwellBeaconPackageCollectionFromJSON,
+    ApiLightwellBeaconPackageCollectionToJSON,
+} from '../models/ApiLightwellBeaconPackageCollection';
+import {
+    type ApiLightwellBeaconPackageVulnerabilityCollection,
+    ApiLightwellBeaconPackageVulnerabilityCollectionFromJSON,
+    ApiLightwellBeaconPackageVulnerabilityCollectionToJSON,
+} from '../models/ApiLightwellBeaconPackageVulnerabilityCollection';
+import {
     type ApiLightwellBeaconStatusResponse,
     ApiLightwellBeaconStatusResponseFromJSON,
     ApiLightwellBeaconStatusResponseToJSON,
@@ -41,6 +51,28 @@ import {
 
 export interface ListLightwellLtwlsuptTicketIdsRequest {
     customerId: string;
+}
+
+export interface ListLightwellPackageSummariesRequest {
+    customerId: string;
+    severity?: string;
+    status?: string;
+    complexity?: string;
+    ltwlsuptTicketId?: string;
+    flag?: string;
+    search?: string;
+    allAddressed?: boolean;
+    limit?: number;
+    offset?: number;
+}
+
+export interface ListLightwellPackageVulnerabilitiesRequest {
+    customerId: string;
+    componentName: string;
+    componentVersion: string;
+    ecosystem?: string;
+    limit?: number;
+    offset?: number;
 }
 
 export interface ListLightwellVulnerabilitiesRequest {
@@ -186,6 +218,176 @@ export class LightwellVulnerabilitiesApi extends runtime.BaseAPI {
      */
     async listLightwellLtwlsuptTicketIds(requestParameters: ListLightwellLtwlsuptTicketIdsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ApiLightwellLtwlsuptTicketIdsResponse> {
         const response = await this.listLightwellLtwlsuptTicketIdsRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for listLightwellPackageSummaries without sending the request
+     */
+    async listLightwellPackageSummariesRequestOpts(requestParameters: ListLightwellPackageSummariesRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['customerId'] == null) {
+            throw new runtime.RequiredError(
+                'customerId',
+                'Required parameter "customerId" was null or undefined when calling listLightwellPackageSummaries().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['customerId'] != null) {
+            queryParameters['customer_id'] = requestParameters['customerId'];
+        }
+
+        if (requestParameters['severity'] != null) {
+            queryParameters['severity'] = requestParameters['severity'];
+        }
+
+        if (requestParameters['status'] != null) {
+            queryParameters['status'] = requestParameters['status'];
+        }
+
+        if (requestParameters['complexity'] != null) {
+            queryParameters['complexity'] = requestParameters['complexity'];
+        }
+
+        if (requestParameters['ltwlsuptTicketId'] != null) {
+            queryParameters['ltwlsupt_ticket_id'] = requestParameters['ltwlsuptTicketId'];
+        }
+
+        if (requestParameters['flag'] != null) {
+            queryParameters['flag'] = requestParameters['flag'];
+        }
+
+        if (requestParameters['search'] != null) {
+            queryParameters['search'] = requestParameters['search'];
+        }
+
+        if (requestParameters['allAddressed'] != null) {
+            queryParameters['all_addressed'] = requestParameters['allAddressed'];
+        }
+
+        if (requestParameters['limit'] != null) {
+            queryParameters['limit'] = requestParameters['limit'];
+        }
+
+        if (requestParameters['offset'] != null) {
+            queryParameters['offset'] = requestParameters['offset'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/lightwell/beacon/packages/`;
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     * Group matching vulnerability records by ecosystem, component name and component version.
+     * List Beacon package summaries
+     */
+    async listLightwellPackageSummariesRaw(requestParameters: ListLightwellPackageSummariesRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<ApiLightwellBeaconPackageCollection>> {
+        const requestOptions = await this.listLightwellPackageSummariesRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => ApiLightwellBeaconPackageCollectionFromJSON(jsonValue));
+    }
+
+    /**
+     * Group matching vulnerability records by ecosystem, component name and component version.
+     * List Beacon package summaries
+     */
+    async listLightwellPackageSummaries(requestParameters: ListLightwellPackageSummariesRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ApiLightwellBeaconPackageCollection> {
+        const response = await this.listLightwellPackageSummariesRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for listLightwellPackageVulnerabilities without sending the request
+     */
+    async listLightwellPackageVulnerabilitiesRequestOpts(requestParameters: ListLightwellPackageVulnerabilitiesRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['customerId'] == null) {
+            throw new runtime.RequiredError(
+                'customerId',
+                'Required parameter "customerId" was null or undefined when calling listLightwellPackageVulnerabilities().'
+            );
+        }
+
+        if (requestParameters['componentName'] == null) {
+            throw new runtime.RequiredError(
+                'componentName',
+                'Required parameter "componentName" was null or undefined when calling listLightwellPackageVulnerabilities().'
+            );
+        }
+
+        if (requestParameters['componentVersion'] == null) {
+            throw new runtime.RequiredError(
+                'componentVersion',
+                'Required parameter "componentVersion" was null or undefined when calling listLightwellPackageVulnerabilities().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['customerId'] != null) {
+            queryParameters['customer_id'] = requestParameters['customerId'];
+        }
+
+        if (requestParameters['ecosystem'] != null) {
+            queryParameters['ecosystem'] = requestParameters['ecosystem'];
+        }
+
+        if (requestParameters['componentName'] != null) {
+            queryParameters['component_name'] = requestParameters['componentName'];
+        }
+
+        if (requestParameters['componentVersion'] != null) {
+            queryParameters['component_version'] = requestParameters['componentVersion'];
+        }
+
+        if (requestParameters['limit'] != null) {
+            queryParameters['limit'] = requestParameters['limit'];
+        }
+
+        if (requestParameters['offset'] != null) {
+            queryParameters['offset'] = requestParameters['offset'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/lightwell/beacon/packages/vulnerabilities/`;
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     * Return all records for the customer and package in pipeline order, with summary fields across all pages.
+     * List vulnerability records for a Beacon package
+     */
+    async listLightwellPackageVulnerabilitiesRaw(requestParameters: ListLightwellPackageVulnerabilitiesRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<ApiLightwellBeaconPackageVulnerabilityCollection>> {
+        const requestOptions = await this.listLightwellPackageVulnerabilitiesRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => ApiLightwellBeaconPackageVulnerabilityCollectionFromJSON(jsonValue));
+    }
+
+    /**
+     * Return all records for the customer and package in pipeline order, with summary fields across all pages.
+     * List vulnerability records for a Beacon package
+     */
+    async listLightwellPackageVulnerabilities(requestParameters: ListLightwellPackageVulnerabilitiesRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ApiLightwellBeaconPackageVulnerabilityCollection> {
+        const response = await this.listLightwellPackageVulnerabilitiesRaw(requestParameters, initOverrides);
         return await response.value();
     }
 

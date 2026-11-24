@@ -44,6 +44,11 @@ import {
     ApiPythonPackageDetailResponseToJSON,
 } from '../models/ApiPythonPackageDetailResponse';
 import {
+    type ApiPythonPackageFileCollectionResponse,
+    ApiPythonPackageFileCollectionResponseFromJSON,
+    ApiPythonPackageFileCollectionResponseToJSON,
+} from '../models/ApiPythonPackageFileCollectionResponse';
+import {
     type ApiPythonPackageVersionsResponse,
     ApiPythonPackageVersionsResponseFromJSON,
     ApiPythonPackageVersionsResponseToJSON,
@@ -96,6 +101,15 @@ export interface ListPackagesRequest {
     offset?: number;
     limit?: number;
     search?: string;
+    sortBy?: string;
+}
+
+export interface ListPythonPackageFilesRequest {
+    uuid: string;
+    name: string;
+    version: string;
+    limit?: number;
+    offset?: number;
     sortBy?: string;
 }
 
@@ -550,6 +564,81 @@ export class PackagesApi extends runtime.BaseAPI {
      */
     async listPackages(requestParameters: ListPackagesRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ApiPackageResponse> {
         const response = await this.listPackagesRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for listPythonPackageFiles without sending the request
+     */
+    async listPythonPackageFilesRequestOpts(requestParameters: ListPythonPackageFilesRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['uuid'] == null) {
+            throw new runtime.RequiredError(
+                'uuid',
+                'Required parameter "uuid" was null or undefined when calling listPythonPackageFiles().'
+            );
+        }
+
+        if (requestParameters['name'] == null) {
+            throw new runtime.RequiredError(
+                'name',
+                'Required parameter "name" was null or undefined when calling listPythonPackageFiles().'
+            );
+        }
+
+        if (requestParameters['version'] == null) {
+            throw new runtime.RequiredError(
+                'version',
+                'Required parameter "version" was null or undefined when calling listPythonPackageFiles().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['limit'] != null) {
+            queryParameters['limit'] = requestParameters['limit'];
+        }
+
+        if (requestParameters['offset'] != null) {
+            queryParameters['offset'] = requestParameters['offset'];
+        }
+
+        if (requestParameters['sortBy'] != null) {
+            queryParameters['sort_by'] = requestParameters['sortBy'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/repositories/{uuid}/python_packages/{name}/{version}/files`;
+        urlPath = urlPath.replace('{uuid}', encodeURIComponent(String(requestParameters['uuid'])));
+        urlPath = urlPath.replace('{name}', encodeURIComponent(String(requestParameters['name'])));
+        urlPath = urlPath.replace('{version}', encodeURIComponent(String(requestParameters['version'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     * List actual Python distribution files for one exact full release, including its build suffix. Downloads and security artifacts are not included. Unknown metadata is null. Uses the complete Pulp inventory independently of the package mirror.
+     * List Python Package Files
+     */
+    async listPythonPackageFilesRaw(requestParameters: ListPythonPackageFilesRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<ApiPythonPackageFileCollectionResponse>> {
+        const requestOptions = await this.listPythonPackageFilesRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => ApiPythonPackageFileCollectionResponseFromJSON(jsonValue));
+    }
+
+    /**
+     * List actual Python distribution files for one exact full release, including its build suffix. Downloads and security artifacts are not included. Unknown metadata is null. Uses the complete Pulp inventory independently of the package mirror.
+     * List Python Package Files
+     */
+    async listPythonPackageFiles(requestParameters: ListPythonPackageFilesRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ApiPythonPackageFileCollectionResponse> {
+        const response = await this.listPythonPackageFilesRaw(requestParameters, initOverrides);
         return await response.value();
     }
 
