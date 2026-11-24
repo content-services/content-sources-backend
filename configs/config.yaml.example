@@ -324,6 +324,11 @@ features:
     accounts: #["partnerRepoAdminAccount"]
     users: #["partnerRepoAdminUser"]
     organizations: #["partnerRepoAdminOrg"]
+  partner_repositories_view:
+    enabled: true
+    accounts: #["partnerRepoViewAccount"]
+    users: #["partnerRepoViewUser"]
+    organizations: #["partnerRepoViewOrg"]
   admin_lens_demand_signals:
     enabled: true
     users: #["lightwellUser"]
