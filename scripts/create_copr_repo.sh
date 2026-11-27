@@ -8,12 +8,15 @@
 # one RPM repository for the "@nvidia/cuda" project's rhel-9-x86_64 chroot, syncs it
 # twice to simulate two builds (each build adds a repository version), publishes
 # both versions, and serves the latest one through a distribution, as Copr does.
+# It also creates a separate repository for the "@nvidia/libnvidia-container" project's rhel-10-x86_64 chroot with one build, used by the
+# raw message payload, so the CloudEvent and raw paths can be tested in the same session.
 #
-# Then it copies two committed payloads from test/kafka/copr into test/kafka/copr/generated
+# Then it copies three committed payloads from test/kafka/copr into test/kafka/copr/generated
 # (gitignored), filling in the real publication hrefs (the snapshot task resolves the repository
 # from the publication):
-#   build-end.json              -> build 1001, publication of version 1
+#   build-end.json              -> build 1001, publication of version 1 (CloudEvent)
 #   build-end-second-build.json -> build 1006, publication of version 2 (same repository)
+#   raw-build-end.json          -> build 1008, publication of version 1 of the libnvidia-container repository (raw message)
 #
 # Idempotent: the domain, remotes, repository, publications, and distribution are
 # reused when they already exist, so re-running gives the same hrefs.
@@ -70,6 +73,9 @@ OUTPUT_DIR="${TEMPLATE_DIR}/generated"
 # Must match the owner, copr, and chroot in the payloads
 NAME="nvidia-cuda-rhel-9-x86_64"
 BASE_PATH="nvidia/cuda/rhel-9-x86_64"
+# Must match the owner, copr, and chroot in raw-build-end.json
+RAW_NAME="nvidia-libnvidia-container-rhel-10-x86_64"
+RAW_BASE_PATH="nvidia/libnvidia-container/rhel-10-x86_64"
 
 # If no user is set, default to basic auth with admin/password for backwards compat
 if [[ -z "$PULP_USER" && -z "$PULP_CLIENT_CERT" ]]; then
@@ -286,7 +292,47 @@ ensure_publication() {
   echo "    Created publication: ${RESULT}"
 }
 
+# Ensures an RPM repository exists. Sets RESULT to its href.
+#   ensure_repository <NAME>
+ensure_repository() {
+  local name="$1"
+
+  echo "==> Ensuring repository '${name}'..."
+  find_href "${API_ROOT}/${DOMAIN}/api/v3/repositories/rpm/rpm/?name=${name}"
+  if [[ -n "$RESULT" ]]; then
+    echo "    Repository already exists: ${RESULT}"
+    return 0
+  fi
+  pulp_create "repository" \
+    "${API_ROOT}/${DOMAIN}/api/v3/repositories/rpm/rpm/" \
+    "{\"name\": \"${name}\"}" \
+    '.pulp_href'
+  echo "    Created repository: ${RESULT}"
+}
+
+# Ensures a distribution serves the publication at the base path, pointing an existing one at it.
+#   ensure_distribution <NAME> <BASE_PATH> <PUBLICATION_HREF>
+ensure_distribution() {
+  local name="$1"
+  local base_path="$2"
+  local publication_href="$3"
+
+  echo "==> Ensuring distribution (base_path=${base_path})..."
+  find_href "${API_ROOT}/${DOMAIN}/api/v3/distributions/rpm/rpm/?base_path=$(jq -nr --arg p "$base_path" '$p|@uri')"
+  if [[ -n "$RESULT" ]]; then
+    echo "    Distribution already exists, pointing it at the latest publication: ${RESULT}"
+    pulp_create "distribution update" "$RESULT" "{\"publication\": \"${publication_href}\"}" '.task' PATCH
+  else
+    pulp_create "distribution" \
+      "${API_ROOT}/${DOMAIN}/api/v3/distributions/rpm/rpm/" \
+      "{\"name\": \"${name}\", \"base_path\": \"${base_path}\", \"publication\": \"${publication_href}\"}" \
+      '.task'
+  fi
+  wait_for_task "$RESULT"
+}
+
 # Copies a committed payload into OUTPUT_DIR with the publication href filled in.
+# CloudEvents carry the build data in .data, raw messages are the build data.
 #   write_payload <FILE_NAME> <PUBLICATION_HREF>
 write_payload() {
   local name="$1"
@@ -294,7 +340,8 @@ write_payload() {
 
   mkdir -p "$OUTPUT_DIR"
   jq --arg pub "$publication_href" \
-    '.data.publication_href = $pub' "${TEMPLATE_DIR}/${name}" >"${OUTPUT_DIR}/${name}"
+    'if has("data") then .data.publication_href = $pub else .publication_href = $pub end' \
+    "${TEMPLATE_DIR}/${name}" >"${OUTPUT_DIR}/${name}"
   echo "    Wrote ${OUTPUT_DIR#"${REPO_DIR}/"}/${name}"
 }
 
@@ -310,17 +357,7 @@ REMOTE_1_HREF="$RESULT"
 ensure_remote "${NAME}-build-2" "$BUILD_2_REMOTE_URL"
 REMOTE_2_HREF="$RESULT"
 
-echo "==> Ensuring repository '${NAME}'..."
-find_href "${API_ROOT}/${DOMAIN}/api/v3/repositories/rpm/rpm/?name=${NAME}"
-if [[ -n "$RESULT" ]]; then
-  echo "    Repository already exists: ${RESULT}"
-else
-  pulp_create "repository" \
-    "${API_ROOT}/${DOMAIN}/api/v3/repositories/rpm/rpm/" \
-    "{\"name\": \"${NAME}\"}" \
-    '.pulp_href'
-  echo "    Created repository: ${RESULT}"
-fi
+ensure_repository "$NAME"
 REPO_HREF="$RESULT"
 
 echo "==> Build 1: syncing ${BUILD_1_REMOTE_URL}..."
@@ -335,22 +372,22 @@ echo "==> Publishing version 2..."
 ensure_publication "${REPO_HREF}versions/2/"
 PUBLICATION_2_HREF="$RESULT"
 
-echo "==> Ensuring distribution (base_path=${BASE_PATH})..."
-find_href "${API_ROOT}/${DOMAIN}/api/v3/distributions/rpm/rpm/?base_path=$(jq -nr --arg p "$BASE_PATH" '$p|@uri')"
-if [[ -n "$RESULT" ]]; then
-  echo "    Distribution already exists, pointing it at the latest publication: ${RESULT}"
-  pulp_create "distribution update" "$RESULT" "{\"publication\": \"${PUBLICATION_2_HREF}\"}" '.task' PATCH
-else
-  pulp_create "distribution" \
-    "${API_ROOT}/${DOMAIN}/api/v3/distributions/rpm/rpm/" \
-    "{\"name\": \"${NAME}\", \"base_path\": \"${BASE_PATH}\", \"publication\": \"${PUBLICATION_2_HREF}\"}" \
-    '.task'
-fi
-wait_for_task "$RESULT"
+ensure_distribution "$NAME" "$BASE_PATH" "$PUBLICATION_2_HREF"
+
+ensure_repository "$RAW_NAME"
+RAW_REPO_HREF="$RESULT"
+# Reuses the build 1 remote, named after the cuda repository: the snapshot task only needs a publication, not matching content
+echo "==> Raw build: syncing ${BUILD_1_REMOTE_URL}..."
+sync_to_version "$RAW_REPO_HREF" "$REMOTE_1_HREF" 1
+echo "==> Publishing raw build version 1..."
+ensure_publication "${RAW_REPO_HREF}versions/1/"
+RAW_PUBLICATION_HREF="$RESULT"
+ensure_distribution "$RAW_NAME" "$RAW_BASE_PATH" "$RAW_PUBLICATION_HREF"
 
 echo "==> Writing the payloads..."
 write_payload build-end.json "$PUBLICATION_1_HREF"
 write_payload build-end-second-build.json "$PUBLICATION_2_HREF"
+write_payload raw-build-end.json "$RAW_PUBLICATION_HREF"
 
 echo ""
 echo "Done."
@@ -358,3 +395,5 @@ echo "  Domain:                   ${DOMAIN}"
 echo "  Repository:               ${REPO_HREF}"
 echo "  Publication (build 1001): ${PUBLICATION_1_HREF}"
 echo "  Publication (build 1006): ${PUBLICATION_2_HREF}"
+echo "  Raw repository:           ${RAW_REPO_HREF}"
+echo "  Publication (build 1008): ${RAW_PUBLICATION_HREF}"
