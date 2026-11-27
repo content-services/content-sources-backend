@@ -11,20 +11,20 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func expectedTask() queue.Task {
+func expectedTask(requestID string) queue.Task {
 	return queue.Task{
 		Typename:  config.CreatePartnerSnapshotTask,
 		Payload:   expectedPayload(),
 		OrgId:     config.Get().Clients.Pulp.CoprOrgID,
-		RequestID: testEventID,
+		RequestID: requestID,
 	}
 }
 
 func TestBuildEventHandler_EnqueueRetriesAndSucceeds(t *testing.T) {
 	h, taskClient := newTestHandler(t)
 	transientErr := errors.New("db unavailable")
-	taskClient.EXPECT().Enqueue(expectedTask()).Return(uuid.Nil, transientErr).Times(maxEnqueueAttempts - 1)
-	taskClient.EXPECT().Enqueue(expectedTask()).Return(uuid.New(), nil).Once()
+	taskClient.EXPECT().Enqueue(expectedTask(testEventID)).Return(uuid.Nil, transientErr).Times(maxEnqueueAttempts - 1)
+	taskClient.EXPECT().Enqueue(expectedTask(testEventID)).Return(uuid.New(), nil).Once()
 
 	err := h.enqueue(context.Background(), testEventID, expectedPayload())
 	assert.NoError(t, err)
@@ -33,7 +33,7 @@ func TestBuildEventHandler_EnqueueRetriesAndSucceeds(t *testing.T) {
 func TestBuildEventHandler_EnqueueExhaustsRetries(t *testing.T) {
 	h, taskClient := newTestHandler(t)
 	enqueueErr := errors.New("db unavailable")
-	taskClient.EXPECT().Enqueue(expectedTask()).Return(uuid.Nil, enqueueErr).Times(maxEnqueueAttempts)
+	taskClient.EXPECT().Enqueue(expectedTask(testEventID)).Return(uuid.Nil, enqueueErr).Times(maxEnqueueAttempts)
 
 	err := h.enqueue(context.Background(), testEventID, expectedPayload())
 	assert.ErrorIs(t, err, enqueueErr)

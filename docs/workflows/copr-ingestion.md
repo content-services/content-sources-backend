@@ -31,7 +31,7 @@ Copr sends other events too, such as build start, but Content Sources only handl
 
 - Copr is [migrating its build results to Pulp](https://fedora-copr.github.io/posts/migrating-copr-results-to-pulp), project by project.
 - For Red Hat, Copr is moving onto `packages.redhat.com`. Its Pulp domain (`clients.pulp.copr_domain`) is the one Content Sources reads from.
-- The events come through the IT Managed Kafka instance for now, and through the Hybrid Cloud Console (HCC) Kafka once Copr is onboarded there. The consumer is only set up for HCC Kafka so far, see [Kafka Setup](#kafka-setup).
+- The events come through the IT Managed Kafka instance for now, and through the Hybrid Cloud Console (HCC) Kafka once Copr is onboarded there.
 
 ### Copr as a Partner
 
@@ -145,12 +145,13 @@ Both are set in the deployment template through the `CLIENTS_PULP_COPR_DOMAIN` a
 
 ### Kafka Setup
 
-The consumer is configured with HCC-like settings, so this setup assumes Copr is already onboarded to HCC Kafka:
+The consumer connects to HCC Kafka, but accepts both raw Copr messages and CloudEvents. Copr still publishes to the IT-managed Kafka, so no events arrive yet; the integration details (e.g., broker and auth settings) still need to be agreed with the Copr team.
 
 - It reads from our own cluster, with the shared `kafka` brokers and auth settings (from Clowder in the deployments), and Clowder provisions the `COPR_INGEST_TOPIC` topic there.
-- It expects structured-mode CloudEvents, as other HCC services send.
-
-Copr currently publishes to the IT-managed Kafka instance, while the consumer connects to the HCC Kafka cluster, so it receives no events. The integration details, such as separate broker and authentication settings for copr-ingest, still need to be agreed with the Copr team.
+- It accepts two message formats:
+  - Structured-mode CloudEvents, as other HCC services send. A message is a CloudEvent if it has the `specversion` attribute. The other required attributes (`id`, `source`, `type`) are then validated, so an incomplete CloudEvent is skipped as an invalid CloudEvent.
+  - Raw messages, as Copr's MsgBusKafka publishes them (`backend/copr_backend/msgbus.py` in fedora-copr/copr): the record value is the build data JSON (the Fedora message body), and the event type is in the Kafka record header `topic`, e.g. `copr.build.end`. Raw messages have no ID, so the request ID is `copr-build-<build>-<chroot>`, e.g. `copr-build-1001-rhel-9-x86_64`.
+- Messages in neither format are skipped as invalid.
 
 ## Metrics
 
@@ -158,7 +159,7 @@ The consumer's metrics are served on the `instrumentation` metrics endpoint (`me
 
 - `content_sources_copr_build_end_events_total{outcome}`: build end events by ingest outcome:
   - `enqueued`: a snapshot task was enqueued.
-  - `invalid`: skipped, because of the message content (e.g., an invalid CloudEvent, missing fields, a malformed chroot that isn't `<distro>-<version>-<arch>`, or a repository name longer than 255 characters).
+  - `invalid`: skipped, because of the message content (e.g., an invalid CloudEvent, a raw message without a `topic` header, missing fields, a malformed chroot that isn't `<distro>-<version>-<arch>`, or a repository name longer than 255 characters).
   - `failed`: skipped, because handling a valid message failed (e.g., the task enqueue failed after retries).
 
 Expected skips aren't counted in `content_sources_copr_build_end_events_total`: other event types, failed builds, and unsupported chroots are only logged at debug level.
