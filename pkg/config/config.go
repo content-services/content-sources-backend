@@ -376,7 +376,7 @@ type Options struct {
 	FeatureFilter                 []string `mapstructure:"feature_filter"` // Used to control which repos are imported based on feature name
 	EntitleAll                    bool     `mapstructure:"entitle_all"`    // Used in ephemeral to allow access to all layered repos
 	InternalUser                  string   `mapstructure:"internal_user"`
-	PartnerRepoListProjectFilter  []string `mapstructure:"partner_repo_list_project_filter"` // Filters partner repos in the repo list to only include those with these COPR project ids. If empty it includes all COPR project ids.
+	PartnerRepoListProjectFilter  []string `mapstructure:"partner_repo_list_project_filter"` // Filters foreign partner repos that have a COPR project ID. An empty list allows all projects.
 	LoadLightwellDemo             bool     `mapstructure:"load_lightwell_demo"`
 	SeedLightwell                 bool     `mapstructure:"seed_lightwell"`
 	SeedLightwellCoverageReports  bool     `mapstructure:"seed_lightwell_coverage_reports"`

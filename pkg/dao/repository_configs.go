@@ -636,7 +636,11 @@ func (r repositoryConfigDaoImpl) filteredDbForList(OrgID string, filteredDB *gor
 	if canViewPartnerRepos {
 		partnerFilter := r.db.Where(foreignPartnerVisibleSQL, OrgID)
 		if projectIDs := config.Get().Options.PartnerRepoListProjectFilter; len(projectIDs) > 0 {
-			partnerFilter = partnerFilter.Where("repository_configurations.copr_project_id IN ?", projectIDs)
+			const projectIDColumn = "repository_configurations.copr_project_id"
+			projectFilter := r.db.Where(projectIDColumn, projectIDs).
+				Or(projectIDColumn, nil).
+				Or(projectIDColumn, "")
+			partnerFilter = partnerFilter.Where(projectFilter)
 		}
 		orgFilter = orgFilter.Or(partnerFilter)
 	}

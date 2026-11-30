@@ -4330,20 +4330,22 @@ func (suite *RepositoryConfigSuite) TestListPartnerRepoProjectFilter() {
 
 	ownerOrg := seeds.RandomOrgId()
 	viewerOrg := seeds.RandomOrgId()
-	createPublishedPartnerRepo := func(projectID string) string {
+	createPublishedPartnerRepo := func(name string, projectID *string) string {
 		t.Helper()
 		repo := createTestUploadRepository(t, suite.tx)
-		repoConfig := createTestPartnerRepoConfig(t, suite.tx, repo, ownerOrg, "partner-project-"+projectID, true)
+		repoConfig := createTestPartnerRepoConfig(t, suite.tx, repo, ownerOrg, name, true)
 		require.NoError(t, suite.tx.Model(&repoConfig).Update("copr_project_id", projectID).Error)
 		snaps, err := seeds.SeedSnapshots(suite.tx, repoConfig.UUID, 1)
 		require.NoError(t, err)
 		require.NoError(t, suite.tx.Model(&snaps[0]).Update("published", true).Error)
 		return repoConfig.UUID
 	}
-	matching := createPublishedPartnerRepo("1234")
-	nonmatching := createPublishedPartnerRepo("5678")
-	both := []string{matching, nonmatching}
-	filter := api.FilterData{UUID: strings.Join(both, ",")}
+	matching := createPublishedPartnerRepo("matching project", utils.Ptr("1234"))
+	nonmatching := createPublishedPartnerRepo("other project", utils.Ptr("5678"))
+	nullID := createPublishedPartnerRepo("null project id", nil)
+	emptyID := createPublishedPartnerRepo("empty project id", utils.Ptr(""))
+	allRepos := []string{matching, nonmatching, nullID, emptyID}
+	filter := api.FilterData{UUID: strings.Join(allRepos, ",")}
 	rDao := repositoryConfigDaoImpl{db: suite.tx, pulpClient: suite.mockPulpClient, fsClient: suite.mockFsClient}
 
 	for _, tc := range []struct {
@@ -4352,9 +4354,9 @@ func (suite *RepositoryConfigSuite) TestListPartnerRepoProjectFilter() {
 		projectIDs []string
 		want       []string
 	}{
-		{name: "empty filter lists both projects", orgID: viewerOrg, projectIDs: []string{}, want: both},
-		{name: "filter lists only the matching project", orgID: viewerOrg, projectIDs: []string{"1234"}, want: []string{matching}},
-		{name: "owner still sees both projects", orgID: ownerOrg, projectIDs: []string{"1234"}, want: both},
+		{name: "empty filter lists all repos", orgID: viewerOrg, want: allRepos},
+		{name: "filter lists matching repos and repos without a project ID", orgID: viewerOrg, projectIDs: []string{"1234"}, want: []string{matching, nullID, emptyID}},
+		{name: "owner sees all repos", orgID: ownerOrg, projectIDs: []string{"1234"}, want: allRepos},
 	} {
 		suite.Run(tc.name, func() {
 			t := suite.T()
@@ -4377,7 +4379,7 @@ func (suite *RepositoryConfigSuite) TestListPartnerRepoProjectFilter() {
 
 func (suite *RepositoryConfigSuite) TestListPartnerRepoNotVisibleWithoutPublishedSnapshot() {
 	t := suite.T()
-	setPartnerRepositoriesView(t, config.Feature{Enabled: true})
+	setPartnerRepositoriesView(t, config.Feature{Enabled: true}, "1234")
 	ownerOrg := seeds.RandomOrgId()
 	viewerOrg := seeds.RandomOrgId()
 

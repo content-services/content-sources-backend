@@ -12516,6 +12516,6 @@ parameters:
   - name: OPTIONS_INTERNAL_USER
     value: ''
   - name: OPTIONS_PARTNER_REPO_LIST_PROJECT_FILTER
-    description: Comma separated list of COPR project ids gating which partner repos
-      to include in the repo list. If blank it will include all partner repos.
+    description: Comma separated COPR project IDs for listing foreign partner repos.
+      Repos without a project ID pass this filter. Leave blank to include all projects.
     required: false
