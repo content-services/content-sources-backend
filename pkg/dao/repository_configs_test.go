@@ -4240,12 +4240,17 @@ func (s *RepositoryConfigSuite) TestSetPartnerRepo_DoesNotDuplicateRepositoryOrM
 	assert.Equal(t, repo.UUID, linkedRepoUUID, "rpm join must stay on the original repository")
 }
 
-func setPartnerRepositoriesView(t *testing.T, feature config.Feature) {
+func setPartnerRepositoriesView(t *testing.T, feature config.Feature, projectIDs ...string) {
 	t.Helper()
-	features := &config.Get().Features
-	original := features.PartnerRepositoriesView
-	t.Cleanup(func() { features.PartnerRepositoriesView = original })
-	features.PartnerRepositoriesView = feature
+	cfg := config.Get()
+	originalFeature := cfg.Features.PartnerRepositoriesView
+	originalProjectFilter := cfg.Options.PartnerRepoListProjectFilter
+	t.Cleanup(func() {
+		cfg.Features.PartnerRepositoriesView = originalFeature
+		cfg.Options.PartnerRepoListProjectFilter = originalProjectFilter
+	})
+	cfg.Features.PartnerRepositoriesView = feature
+	cfg.Options.PartnerRepoListProjectFilter = projectIDs
 }
 
 func (suite *RepositoryConfigSuite) TestListPartnerRepoVisibilityToForeignOrg() {
@@ -4322,10 +4327,6 @@ func (suite *RepositoryConfigSuite) TestListPartnerRepoVisibilityToForeignOrg() 
 
 func (suite *RepositoryConfigSuite) TestListPartnerRepoProjectFilter() {
 	t := suite.T()
-	setPartnerRepositoriesView(t, config.Feature{Enabled: true})
-	options := &config.Get().Options
-	original := options.PartnerRepoListProjectFilter
-	t.Cleanup(func() { options.PartnerRepoListProjectFilter = original })
 
 	ownerOrg := seeds.RandomOrgId()
 	viewerOrg := seeds.RandomOrgId()
@@ -4357,7 +4358,7 @@ func (suite *RepositoryConfigSuite) TestListPartnerRepoProjectFilter() {
 	} {
 		suite.Run(tc.name, func() {
 			t := suite.T()
-			options.PartnerRepoListProjectFilter = tc.projectIDs
+			setPartnerRepositoriesView(t, config.Feature{Enabled: true}, tc.projectIDs...)
 			ctx := context.Background()
 			suite.mockFsClient.Mock.On("GetEntitledFeatures", ctx, tc.orgID).Return([]string{}, nil).Once()
 			suite.mockPulpForListOrFetch(1)
