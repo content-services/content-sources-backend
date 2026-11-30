@@ -71,7 +71,7 @@ test-live-sonatype: ## Sonatype live tests: real S3 bucket from config + registr
 	-run '$(or $(TEST),^TestLivePublish_SonatypeSpringCore$$)' -v
 
 .PHONY: test-live-jfrog
-test-live-jfrog: ## JFrog live tests: real JFrog catalog, needs JFROG_BRIDGE_CATALOG_TOKEN
+test-live-jfrog: ## JFrog live tests: real JFrog catalog from config, needs jfrog_bridge.catalog_token (or JFROG_BRIDGE_CATALOG_TOKEN)
 	CONFIG_PATH="$(PROJECT_DIR)/configs/" \
 	go test -tags integration -count=1 -timeout 15m $(MOD_VENDOR) ./pkg/jfrog_bridge/ \
 	-run '$(or $(TEST),^TestLivePublish_SpringCore$$)' -v
