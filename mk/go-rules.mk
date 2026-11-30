@@ -62,6 +62,20 @@ test-integration: ## Run tests for ci
 	$(if $(SUITE),-run '$(SUITE)',) \
 	$(if $(TEST),-testify.m '$(TEST)',)
 
+# Live tests talk to real services and are behind the 'integration' build tag.
+# They are deliberately not a dependency of test, test-unit or test-integration.
+.PHONY: test-live-sonatype
+test-live-sonatype: ## Sonatype live tests: real S3 bucket from config + registry. SONATYPE_LIVE_TEST_CLEANUP=true deletes objects, test buckets only
+	CONFIG_PATH="$(PROJECT_DIR)/configs/" \
+	go test -tags integration -count=1 -timeout 15m $(MOD_VENDOR) ./pkg/jfrog_bridge/ \
+	-run '$(or $(TEST),^TestLivePublish_SonatypeSpringCore$$)' -v
+
+.PHONY: test-live-jfrog
+test-live-jfrog: ## JFrog live tests: real JFrog catalog, needs JFROG_BRIDGE_CATALOG_TOKEN
+	CONFIG_PATH="$(PROJECT_DIR)/configs/" \
+	go test -tags integration -count=1 -timeout 15m $(MOD_VENDOR) ./pkg/jfrog_bridge/ \
+	-run '$(or $(TEST),^TestLivePublish_SpringCore$$)' -v
+
 DB_CONNECT_INFO := dbname=$(DATABASE_NAME) sslmode=disable user=$(DATABASE_USER) host=$(DATABASE_HOST) password=$(DATABASE_PASSWORD)
 .PHONY: test-db-migrations
 test-db-migrations: ## CI test for checking that db migrations work. Use carefully because it will drop the database.
