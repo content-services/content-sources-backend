@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/content-services/content-sources-backend/pkg/api"
+	"github.com/content-services/content-sources-backend/pkg/clients/lightwell_content_client"
 	"github.com/content-services/content-sources-backend/pkg/clients/pulp_client"
 	"github.com/content-services/content-sources-backend/pkg/config"
 	"github.com/content-services/content-sources-backend/pkg/dao"
@@ -17,16 +18,18 @@ import (
 )
 
 type PackageHandler struct {
-	DaoRegistry dao.DaoRegistry
-	TangClient  tangy.Tangy
-	PulpClient  pulp_client.PulpClient
+	DaoRegistry   dao.DaoRegistry
+	TangClient    tangy.Tangy
+	PulpClient    pulp_client.PulpClient
+	ContentClient lightwell_content_client.Client
 }
 
-func RegisterPackageRoutes(engine *echo.Group, daoReg *dao.DaoRegistry, tangClient tangy.Tangy, pulpClient pulp_client.PulpClient, middleware ...echo.MiddlewareFunc) {
+func RegisterPackageRoutes(engine *echo.Group, daoReg *dao.DaoRegistry, tangClient tangy.Tangy, pulpClient pulp_client.PulpClient, contentClient lightwell_content_client.Client, middleware ...echo.MiddlewareFunc) {
 	ph := PackageHandler{
-		DaoRegistry: *daoReg,
-		TangClient:  tangClient,
-		PulpClient:  pulpClient,
+		DaoRegistry:   *daoReg,
+		TangClient:    tangClient,
+		PulpClient:    pulpClient,
+		ContentClient: contentClient,
 	}
 	addRepoRoute(engine, http.MethodGet, "/repositories/:uuid/packages", ph.ListPackages, rbac.RbacVerbRead, middleware...)
 	addRepoRoute(engine, http.MethodGet, "/repositories/:uuid/java_packages/:group/:name", ph.ListJavaPackageVersions, rbac.RbacVerbRead, middleware...)

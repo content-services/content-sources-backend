@@ -36,9 +36,9 @@ func registerPythonFilesTestRoutes(router *echo.Echo, reg *dao.MockDaoRegistry, 
 	router.HTTPErrorHandler = config.CustomHTTPErrorHandler
 	router.Use(middleware.WrapMiddlewareWithSkipper(identity.EnforceIdentity, middleware.SkipMiddleware))
 	var fsClient feature_service_client.FeatureServiceClient
-	RegisterLightwellPackageRoutes(router.Group(LightwellAPIPath), reg.ToDaoRegistry(), nil, pulpClient, &fsClient)
+	RegisterLightwellPackageRoutes(router.Group(LightwellAPIPath), reg.ToDaoRegistry(), nil, pulpClient, nil, &fsClient)
 	for _, prefix := range []string{api.FullRootPath(), api.MajorRootPath()} {
-		handler.RegisterPackageRoutes(router.Group(prefix), reg.ToDaoRegistry(), nil, pulpClient)
+		handler.RegisterPackageRoutes(router.Group(prefix), reg.ToDaoRegistry(), nil, pulpClient, nil)
 	}
 }
 

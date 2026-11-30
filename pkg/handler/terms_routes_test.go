@@ -40,7 +40,7 @@ func TestTermsMiddlewareRoutes(t *testing.T) {
 		}
 	}
 
-	RegisterPackageRoutes(group, reg.ToDaoRegistry(), nil, nil, guard)
+	RegisterPackageRoutes(group, reg.ToDaoRegistry(), nil, nil, nil, guard)
 	RegisterLightwellPackageRoutes(group, reg.ToDaoRegistry(), nil, nil, &fsClient, guard)
 	RegisterCoverageReportRoutes(group, reg.ToDaoRegistry(), &taskClient, nil, &fsClient, guard)
 	RegisterLightwellVulnerabilityRoutes(group, reg.ToDaoRegistry(), guard)

@@ -5,6 +5,7 @@ import (
 
 	lwdocs "github.com/content-services/content-sources-backend/api/lightwell"
 	"github.com/content-services/content-sources-backend/pkg/clients/feature_service_client"
+	"github.com/content-services/content-sources-backend/pkg/clients/lightwell_content_client"
 	"github.com/content-services/content-sources-backend/pkg/clients/pulp_client"
 	"github.com/content-services/content-sources-backend/pkg/clients/s3_client"
 	"github.com/content-services/content-sources-backend/pkg/clients/terms_service_client"
@@ -74,7 +75,8 @@ func RegisterRoutes(_ context.Context, engine *echo.Echo) {
 		}
 	}
 	if config.Tang != nil {
-		RegisterLightwellPackageRoutes(group, daoReg, *config.Tang, pulpClient, &fsClient, termsMiddleware...)
+		contentClient := lightwell_content_client.NewClient()
+		RegisterLightwellPackageRoutes(group, daoReg, *config.Tang, pulpClient, contentClient, &fsClient, termsMiddleware...)
 	}
 
 	var uploadS3 s3_client.S3Client

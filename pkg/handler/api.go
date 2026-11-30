@@ -13,6 +13,7 @@ import (
 	"github.com/content-services/content-sources-backend/pkg/cache"
 	"github.com/content-services/content-sources-backend/pkg/clients/candlepin_client"
 	"github.com/content-services/content-sources-backend/pkg/clients/feature_service_client"
+	"github.com/content-services/content-sources-backend/pkg/clients/lightwell_content_client"
 	"github.com/content-services/content-sources-backend/pkg/clients/pulp_client"
 	"github.com/content-services/content-sources-backend/pkg/clients/s3_client"
 	"github.com/content-services/content-sources-backend/pkg/clients/terms_service_client"
@@ -104,6 +105,7 @@ func RegisterRoutes(ctx context.Context, engine *echo.Echo) {
 	}
 	ch := cache.Initialize()
 
+	contentClient := lightwell_content_client.NewClient()
 	for i := 0; i < len(paths); i++ {
 		group := engine.Group(paths[i])
 		group.GET("/openapi.json", openapi)
@@ -145,7 +147,7 @@ func RegisterRoutes(ctx context.Context, engine *echo.Echo) {
 			}
 		}
 		if config.Tang != nil {
-			RegisterPackageRoutes(group, daoReg, *config.Tang, pulpClient, termsMiddleware...)
+			RegisterPackageRoutes(group, daoReg, *config.Tang, pulpClient, contentClient, termsMiddleware...)
 			RegisterLightwellPackageRoutes(group, daoReg, *config.Tang, pulpClient, &fsClient, termsMiddleware...)
 		}
 	}
