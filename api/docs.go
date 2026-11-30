@@ -3262,7 +3262,7 @@ const docTemplate = `{
         },
         "/repositories/{uuid}/python_packages/{name}/{version}/files": {
             "get": {
-                "description": "List actual Python distribution files for one exact full release, including its build suffix. Downloads and security artifacts are not included. Unknown metadata is null. Uses the complete Pulp inventory independently of the package mirror.",
+                "description": "List actual Python distribution files for one exact full release, including its build suffix. Returns metadata; append /{filename} to this route to download a selected file and verify its SHA-256 when available. Security artifacts are not included. Unknown metadata is null. Uses the complete Pulp inventory independently of the package mirror.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3359,6 +3359,117 @@ const docTemplate = `{
                         }
                     }
                 }
+            }
+        },
+        "/repositories/{uuid}/python_packages/{name}/{version}/files/{filename}": {
+            "get": {
+                "security": [
+                    {
+                        "RhIdentity": []
+                    }
+                ],
+                "description": "Stream one exact, case-sensitive filename from the complete authorized Python inventory for an exact full release, including its build suffix; there is no latest-build fallback. Percent-encode each path segment once, including + as %2B. Listing pagination and sorting do not constrain selection. Returns the full 200 representation even when Range or conditional headers are supplied; range/resume and conditional downloads are not supported. Errors before streaming use the JSON error envelope. An interrupted transfer closes the connection or resets the stream without appending JSON; check read errors and verify the completed file against listing's SHA-256 when available. Inventory and content are separate requests against a mutable distribution.",
+                "produces": [
+                    "application/octet-stream"
+                ],
+                "tags": [
+                    "packages"
+                ],
+                "summary": "Download a Python Package File",
+                "operationId": "downloadPythonPackageFile",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Repository configuration UUID",
+                        "name": "uuid",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Python package name, normalized before lookup",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Exact full Python version, including any build suffix; encode + as %2B",
+                        "name": "version",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Exact inventory filename (case-sensitive); encode once as one path segment; separators, controls, . and .. are rejected",
+                        "name": "filename",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Complete file bytes; a 200 status alone does not establish transfer completion",
+                        "schema": {
+                            "type": "file"
+                        },
+                        "headers": {
+                            "Cache-Control": {
+                                "type": "string",
+                                "description": "private, no-store"
+                            },
+                            "Content-Disposition": {
+                                "type": "string",
+                                "description": "Attachment with the selected inventory filename, safely quoted or encoded"
+                            },
+                            "Content-Length": {
+                                "type": "integer",
+                                "description": "File size in bytes when known and consistent, including zero; omitted when unknown"
+                            },
+                            "X-Content-Type-Options": {
+                                "type": "string",
+                                "description": "nosniff"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid coordinates or filename, missing identity, or a non-Python Lightwell repository",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Access denied by identity or RBAC middleware",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Repository, exact release, or filename unavailable to the caller, or selected content no longer available",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "428": {
+                        "description": "Lightwell terms acceptance required",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Sanitized inventory, mapping, configuration, or upstream failure before streaming",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    }
+                },
+                "x-error-content-type": "application/json"
             }
         },
         "/repositories/{uuid}/rpms": {

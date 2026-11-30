@@ -47,6 +47,7 @@ func RegisterLightwellPackageRoutes(engine *echo.Group, daoReg *dao.DaoRegistry,
 	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/java_packages/:group/:name/:version", h.getJavaPackageDetail, rbac.RbacVerbRead, middleware...)
 	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/python_packages/:name/:version", h.getPythonPackageDetail, rbac.RbacVerbRead, middleware...)
 	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/python_packages/:name/:version/files", h.listPythonPackageFiles, rbac.RbacVerbRead, middleware...)
+	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/python_packages/:name/:version/files/:filename", h.downloadPythonPackageFile, rbac.RbacVerbRead, middleware...)
 	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/python_packages/:name", h.getPythonPackageVersions, rbac.RbacVerbRead, middleware...)
 	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/javascript_packages/:scope/:name/:version", h.getJsPackageDetail, rbac.RbacVerbRead, middleware...)
 	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/javascript_packages/:scope/:name", h.getJsPackageVersions, rbac.RbacVerbRead, middleware...)
@@ -187,7 +188,7 @@ func (h *LightwellPackageHandler) getPythonPackageDetail(c echo.Context) error {
 // listPythonPackageFiles godoc
 // @Summary      List Python Package Files
 // @ID           listLightwellPythonPackageFiles
-// @Description  List Python distribution files for one exact full package version, including its Lightwell build suffix. Downloads and security artifacts are not included.
+// @Description  List Python distribution files for one exact full package version, including its Lightwell build suffix. Returns metadata; append /{filename} to this route to download a selected file and verify its SHA-256 when available. Security artifacts are not included.
 // @Tags         lightwell
 // @Param        uuid path string true "Repository configuration UUID"
 // @Param        name path string true "Python package name, normalized before lookup"

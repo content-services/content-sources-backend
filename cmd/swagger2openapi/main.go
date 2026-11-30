@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 
 	"github.com/getkin/kin-openapi/openapi2"
 	"github.com/getkin/kin-openapi/openapi2conv"
+	"github.com/getkin/kin-openapi/openapi3"
 )
 
 // Convert a swagger v2 json document to an OpenApi v3 json document
@@ -31,6 +33,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
+	setErrorContentTypes(v3)
 
 	openapiJson, err := json.MarshalIndent(v3, "", "    ")
 	if err != nil {
@@ -40,5 +43,29 @@ func main() {
 	err = os.WriteFile(outputFile, openapiJson, 0644) //nolint:gosec
 	if err != nil {
 		panic(err)
+	}
+}
+
+// Swagger's produces applies to every response. Allow operations with binary
+// success and JSON errors to opt into a distinct error media type, without
+// changing the generated contract of existing operations.
+func setErrorContentTypes(doc *openapi3.T) {
+	for _, path := range doc.Paths.Map() {
+		for _, operation := range path.Operations() {
+			contentType, ok := operation.Extensions["x-error-content-type"].(string)
+			if !ok || contentType == "" {
+				continue
+			}
+			for status, response := range operation.Responses.Map() {
+				code, err := strconv.Atoi(status)
+				if err != nil || code < 400 || code > 599 || response.Value == nil {
+					continue
+				}
+				if content := response.Value.Content["application/octet-stream"]; content != nil {
+					response.Value.Content = openapi3.Content{contentType: content}
+				}
+			}
+			delete(operation.Extensions, "x-error-content-type")
+		}
 	}
 }

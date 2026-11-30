@@ -16,7 +16,7 @@ import (
 // ListPythonPackageFiles godoc
 // @Summary      List Python Package Files
 // @ID           listPythonPackageFiles
-// @Description  List actual Python distribution files for one exact full release, including its build suffix. Downloads and security artifacts are not included. Unknown metadata is null. Uses the complete Pulp inventory independently of the package mirror.
+// @Description  List actual Python distribution files for one exact full release, including its build suffix. Returns metadata; append /{filename} to this route to download a selected file and verify its SHA-256 when available. Security artifacts are not included. Unknown metadata is null. Uses the complete Pulp inventory independently of the package mirror.
 // @Tags         packages
 // @Param        uuid path string true "Repository UUID"
 // @Param        name path string true "Python package name (PEP 503 normalized)"

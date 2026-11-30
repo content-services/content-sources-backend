@@ -1,7 +1,10 @@
 package handler
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -10,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/content-services/content-sources-backend/pkg/api"
+	"github.com/content-services/content-sources-backend/pkg/clients/lightwell_content_client"
 	"github.com/content-services/content-sources-backend/pkg/clients/pulp_client"
 	"github.com/content-services/content-sources-backend/pkg/config"
 	zest "github.com/content-services/zest/release/v2026"
@@ -27,8 +31,17 @@ func TestPythonPackageFilesRealAdapter(t *testing.T) {
 	require.NoError(t, json.Unmarshal(fixture, &inventory))
 	require.Len(t, inventory, 2)
 
-	for _, scenario := range []string{"complete inventory", "late upstream failure", "malformed late record"} {
-		t.Run(scenario, func(t *testing.T) {
+	for _, tc := range []struct{ scenario, filename string }{
+		{scenario: "complete inventory"},
+		{scenario: "late upstream failure"},
+		{scenario: "malformed late record"},
+		{scenario: "complete inventory", filename: inventory[0].GetFilename()},
+		{scenario: "complete inventory", filename: inventory[1].GetFilename()},
+		{scenario: "late upstream failure", filename: inventory[0].GetFilename()},
+		{scenario: "malformed late record", filename: inventory[0].GetFilename()},
+		{scenario: "conflicting late filename", filename: inventory[0].GetFilename()},
+	} {
+		t.Run(tc.scenario+"/"+tc.filename, func(t *testing.T) {
 			f := newPythonFilesHandlerTest(t, "limit=1&offset=1&sort_by=filename:asc")
 			f.expectRepository()
 			f.reg.Domain.On("Fetch", f.c.Request().Context(), config.LightwellOrg).Return(filesTestDomain, nil).Once()
@@ -63,15 +76,18 @@ func TestPythonPackageFilesRealAdapter(t *testing.T) {
 						return
 					}
 					offsets = append(offsets, offset)
-					if scenario == "late upstream failure" && offset == 1 {
+					if tc.scenario == "late upstream failure" && offset == 1 {
 						w.WriteHeader(http.StatusInternalServerError)
 						_, writeErr := w.Write([]byte(`{"detail":"secret https://admin:password@internal.invalid/raw-body"}`))
 						assert.NoError(t, writeErr)
 						return
 					}
 					file := inventory[offset]
-					if scenario == "malformed late record" && offset == 1 {
+					if tc.scenario == "malformed late record" && offset == 1 {
 						file.Sha256 = zest.PtrString("secret malformed checksum")
+					}
+					if tc.scenario == "conflicting late filename" && offset == 1 {
+						file.Filename = inventory[0].Filename
 					}
 					assert.NoError(t, json.NewEncoder(w).Encode(map[string]any{
 						"count": len(inventory), "next": "https://untrusted.invalid/never-follow/", "previous": nil,
@@ -91,11 +107,33 @@ func TestPythonPackageFilesRealAdapter(t *testing.T) {
 			f.handler.PulpClient = pulp_client.GetPulpClientWithDomain("")
 			router := echo.New()
 			router.HTTPErrorHandler = config.CustomHTTPErrorHandler
-			router.GET("/api/lightwell/v0.1/repositories/:uuid/python_packages/:name/:version/files", f.handler.ListPythonPackageFiles)
+			handle := f.handler.ListPythonPackageFiles
+			path := "/api/lightwell/v0.1/repositories/:uuid/python_packages/:name/:version/files"
+			contentRequests := 0
+			var expectedBytes []byte
+			if tc.filename != "" {
+				f.handler.ContentClient = pythonDownloadClientFunc(func(_ context.Context, domain, base string, file zest.PythonPythonPackageContentResponse) (*lightwell_content_client.FileResponse, error) {
+					contentRequests++
+					assert.Equal(t, []int{0, 1}, offsets, "all pages must pass before binary fetch")
+					assert.Equal(t, filesTestDomain, domain)
+					assert.Equal(t, filesTestBasePath, base)
+					assert.Equal(t, tc.filename, file.GetFilename())
+					expectedBytes = bytes.Repeat([]byte{0xff}, int(file.GetSize()))
+					return &lightwell_content_client.FileResponse{Body: io.NopCloser(bytes.NewReader(expectedBytes)), ContentLength: file.GetSize()}, nil
+				})
+				handle = f.handler.DownloadPythonPackageFile
+				path += "/:filename"
+				req := f.c.Request()
+				escapedPath := req.URL.EscapedPath() + "/" + url.PathEscape(tc.filename)
+				req.URL.Path += "/" + tc.filename
+				req.URL.RawPath = escapedPath
+			}
+			router.GET(path, handle)
 			router.ServeHTTP(f.rr, f.c.Request())
 			assert.Equal(t, 1, mappingReads, "pin the scoped repository snapshot once")
-			assert.Equal(t, []int{0, 1}, offsets, "fetch every upstream page before public pagination")
-			if scenario != "complete inventory" {
+			assert.Equal(t, []int{0, 1}, offsets, "fetch every upstream page before public pagination or filename selection")
+			if tc.scenario != "complete inventory" {
+				assert.Zero(t, contentRequests)
 				require.Equal(t, http.StatusInternalServerError, f.rr.Code, f.rr.Body.String())
 				for _, private := range []string{"secret", "password", "internal.invalid", "raw-body", "pulp_href", "artifact", "lightwell_fixture"} {
 					assert.NotContains(t, f.rr.Body.String(), private)
@@ -107,6 +145,11 @@ func TestPythonPackageFilesRealAdapter(t *testing.T) {
 				return
 			}
 			require.Equal(t, http.StatusOK, f.rr.Code, f.rr.Body.String())
+			if tc.filename != "" {
+				assert.Equal(t, 1, contentRequests)
+				assert.Equal(t, expectedBytes, f.rr.Body.Bytes())
+				return
+			}
 			var response api.PythonPackageFileCollectionResponse
 			require.NoError(t, json.Unmarshal(f.rr.Body.Bytes(), &response))
 			require.Len(t, response.Data, 1)

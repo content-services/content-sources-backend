@@ -1,10 +1,50 @@
 package middleware
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
+	"github.com/content-services/content-sources-backend/pkg/api"
+	"github.com/content-services/content-sources-backend/pkg/config"
+	test_handler "github.com/content-services/content-sources-backend/pkg/test/handler"
+	"github.com/labstack/echo/v4"
+	"github.com/redhatinsights/platform-go-middlewares/v2/identity"
 	"github.com/stretchr/testify/assert"
 )
+
+func TestOrgConsistencyPythonDownloadExemption(t *testing.T) {
+	for _, prefix := range []string{"/api/lightwell/v0.1", api.FullRootPath(), api.MajorRootPath()} {
+		for _, download := range []bool{false, true} {
+			path := "/repositories/:uuid/python_packages/:name/:version/files"
+			target := "/repositories/repo/python_packages/package/version/files"
+			if download {
+				path += "/:filename"
+				target += "/file.whl"
+			}
+			t.Run(prefix+path, func(t *testing.T) {
+				e := echo.New()
+				e.HTTPErrorHandler = config.CustomHTTPErrorHandler
+				e.Use(EnforceConsistentOrgId)
+				payload := `{"org_id":"another-private-org"}`
+				e.GET(prefix+path, func(c echo.Context) error {
+					return c.Blob(http.StatusOK, "application/octet-stream", []byte(payload))
+				})
+				req := httptest.NewRequest(http.MethodGet, prefix+target, nil)
+				req = req.WithContext(identity.WithIdentity(req.Context(), test_handler.MockIdentity))
+				rr := httptest.NewRecorder()
+				e.ServeHTTP(rr, req)
+				if download {
+					assert.Equal(t, http.StatusOK, rr.Code)
+					assert.Equal(t, payload, rr.Body.String(), "file bytes must not undergo JSON org inspection")
+				} else {
+					assert.Equal(t, http.StatusInternalServerError, rr.Code, "listing's existing check remains active")
+					assert.NotContains(t, rr.Body.String(), "another-private-org")
+				}
+			})
+		}
+	}
+}
 
 func TestExtractOrgIdsVariousFormats(t *testing.T) {
 	response1 := map[string]any{

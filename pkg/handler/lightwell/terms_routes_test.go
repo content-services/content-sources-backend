@@ -46,6 +46,7 @@ func TestTermsMiddlewareRoutes(t *testing.T) {
 		"/repositories/repo/python_packages/name",
 		"/repositories/repo/python_packages/name/version",
 		"/repositories/repo/python_packages/name/version/files",
+		"/repositories/repo/python_packages/name/version/files/file.whl",
 		"/repositories/repo/javascript_packages/scope/name",
 		"/repositories/repo/javascript_packages/scope/name/version",
 		"/advisories",

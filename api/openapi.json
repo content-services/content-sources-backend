@@ -7713,7 +7713,7 @@
         },
         "/repositories/{uuid}/python_packages/{name}/{version}/files": {
             "get": {
-                "description": "List actual Python distribution files for one exact full release, including its build suffix. Downloads and security artifacts are not included. Unknown metadata is null. Uses the complete Pulp inventory independently of the package mirror.",
+                "description": "List actual Python distribution files for one exact full release, including its build suffix. Returns metadata; append /{filename} to this route to download a selected file and verify its SHA-256 when available. Security artifacts are not included. Unknown metadata is null. Uses the complete Pulp inventory independently of the package mirror.",
                 "operationId": "listPythonPackageFiles",
                 "parameters": [
                     {
@@ -7841,6 +7841,158 @@
                     }
                 },
                 "summary": "List Python Package Files",
+                "tags": [
+                    "packages"
+                ]
+            }
+        },
+        "/repositories/{uuid}/python_packages/{name}/{version}/files/{filename}": {
+            "get": {
+                "description": "Stream one exact, case-sensitive filename from the complete authorized Python inventory for an exact full release, including its build suffix; there is no latest-build fallback. Percent-encode each path segment once, including + as %2B. Listing pagination and sorting do not constrain selection. Returns the full 200 representation even when Range or conditional headers are supplied; range/resume and conditional downloads are not supported. Errors before streaming use the JSON error envelope. An interrupted transfer closes the connection or resets the stream without appending JSON; check read errors and verify the completed file against listing's SHA-256 when available. Inventory and content are separate requests against a mutable distribution.",
+                "operationId": "downloadPythonPackageFile",
+                "parameters": [
+                    {
+                        "description": "Repository configuration UUID",
+                        "in": "path",
+                        "name": "uuid",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Python package name, normalized before lookup",
+                        "in": "path",
+                        "name": "name",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Exact full Python version, including any build suffix; encode + as %2B",
+                        "in": "path",
+                        "name": "version",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Exact inventory filename (case-sensitive); encode once as one path segment; separators, controls, . and .. are rejected",
+                        "in": "path",
+                        "name": "filename",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/octet-stream": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "Complete file bytes; a 200 status alone does not establish transfer completion",
+                        "headers": {
+                            "Cache-Control": {
+                                "description": "private, no-store",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "Content-Disposition": {
+                                "description": "Attachment with the selected inventory filename, safely quoted or encoded",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "Content-Length": {
+                                "description": "File size in bytes when known and consistent, including zero; omitted when unknown",
+                                "schema": {
+                                    "type": "integer"
+                                }
+                            },
+                            "X-Content-Type-Options": {
+                                "description": "nosniff",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/errors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Invalid coordinates or filename, missing identity, or a non-Python Lightwell repository"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/errors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Access denied by identity or RBAC middleware"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/errors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/errors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Repository, exact release, or filename unavailable to the caller, or selected content no longer available"
+                    },
+                    "428": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/errors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Lightwell terms acceptance required"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/errors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Sanitized inventory, mapping, configuration, or upstream failure before streaming"
+                    }
+                },
+                "security": [
+                    {
+                        "RhIdentity": []
+                    }
+                ],
+                "summary": "Download a Python Package File",
                 "tags": [
                     "packages"
                 ]

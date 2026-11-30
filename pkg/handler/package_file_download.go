@@ -1,0 +1,178 @@
+package handler
+
+import (
+	"context"
+	"errors"
+	"io"
+	"mime"
+	"net/http"
+	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/content-services/content-sources-backend/pkg/clients/lightwell_content_client"
+	ce "github.com/content-services/content-sources-backend/pkg/errors"
+	"github.com/labstack/echo/v4"
+	"github.com/rs/zerolog/log"
+)
+
+// DownloadPythonPackageFile godoc
+// @Summary      Download a Python Package File
+// @ID           downloadPythonPackageFile
+// @Description  Stream one exact, case-sensitive filename from the complete authorized Python inventory for an exact full release, including its build suffix; there is no latest-build fallback. Percent-encode each path segment once, including + as %2B. Listing pagination and sorting do not constrain selection. Returns the full 200 representation even when Range or conditional headers are supplied; range/resume and conditional downloads are not supported. Errors before streaming use the JSON error envelope. An interrupted transfer closes the connection or resets the stream without appending JSON; check read errors and verify the completed file against listing's SHA-256 when available. Inventory and content are separate requests against a mutable distribution.
+// @Tags         packages
+// @Security     RhIdentity
+// @Param        uuid path string true "Repository configuration UUID"
+// @Param        name path string true "Python package name, normalized before lookup"
+// @Param        version path string true "Exact full Python version, including any build suffix; encode + as %2B"
+// @Param        filename path string true "Exact inventory filename (case-sensitive); encode once as one path segment; separators, controls, . and .. are rejected"
+// @Produce      application/octet-stream
+// @x-error-content-type "application/json"
+// @Success      200 {file} file "Complete file bytes; a 200 status alone does not establish transfer completion"
+// @Header       200 {string} Content-Disposition "Attachment with the selected inventory filename, safely quoted or encoded"
+// @Header       200 {integer} Content-Length "File size in bytes when known and consistent, including zero; omitted when unknown"
+// @Header       200 {string} Cache-Control "private, no-store"
+// @Header       200 {string} X-Content-Type-Options "nosniff"
+// @Failure      400 {object} ce.ErrorResponse "Invalid coordinates or filename, missing identity, or a non-Python Lightwell repository"
+// @Failure      401 {object} ce.ErrorResponse "Access denied by identity or RBAC middleware"
+// @Failure      403 {object} ce.ErrorResponse "Forbidden"
+// @Failure      404 {object} ce.ErrorResponse "Repository, exact release, or filename unavailable to the caller, or selected content no longer available"
+// @Failure      428 {object} ce.ErrorResponse "Lightwell terms acceptance required"
+// @Failure      500 {object} ce.ErrorResponse "Sanitized inventory, mapping, configuration, or upstream failure before streaming"
+// @Router       /repositories/{uuid}/python_packages/{name}/{version}/files/{filename} [get]
+func (ph *PackageHandler) DownloadPythonPackageFile(c echo.Context) error {
+	coordinates, err := pythonFilesCoordinatesFromPath(c)
+	if err != nil {
+		return err
+	}
+	filename, err := pythonFilesPathParam(c, "filename")
+	if err != nil || !validPythonDownloadFilename(filename) {
+		return ce.NewErrorResponse(http.StatusBadRequest, "Bad Request", "A valid filename is required")
+	}
+	inventory, err := ph.lookupPythonPackageFiles(c, coordinates)
+	if err != nil {
+		var lookupErr *pythonFilesLookupError
+		if errors.As(err, &lookupErr) {
+			return pythonFileDownloadServerError(c, "inventory")
+		}
+		return err
+	}
+	selected, err := inventory.selectFile(filename)
+	if err != nil {
+		return err
+	}
+	if ph.ContentClient == nil {
+		return pythonFileDownloadServerError(c, "configuration")
+	}
+	ctx, cancel := context.WithCancel(c.Request().Context())
+	defer cancel()
+	file, err := ph.ContentClient.OpenPythonPackageFile(ctx, inventory.domain, inventory.repository.PublishedDistBasePath, selected)
+	if err != nil {
+		var contentErr *lightwell_content_client.Error
+		if errors.As(err, &contentErr) && contentErr.Kind == lightwell_content_client.NotFoundError {
+			return ce.NewErrorResponse(http.StatusNotFound, "File not found", "The selected file is no longer available.")
+		}
+		return pythonFileDownloadServerError(c, "open")
+	}
+	if file == nil || file.Body == nil {
+		return pythonFileDownloadServerError(c, "metadata")
+	}
+	defer func() {
+		cancel()
+		file.Body.Close()
+	}()
+	length := file.ContentLength
+	if length < -1 || (selected.Size != nil && (length != *selected.Size || length < 0)) {
+		return pythonFileDownloadServerError(c, "metadata")
+	}
+	if length == 0 {
+		// A zero Content-Length is complete as soon as headers arrive. Confirm
+		// EOF before committing so an invalid empty stream can still fail.
+		var probe [1]byte
+		if n, err := io.ReadFull(file.Body, probe[:]); n != 0 || err != io.EOF {
+			return pythonFileDownloadServerError(c, "empty body")
+		}
+	}
+	header := c.Response().Header()
+	header.Set(echo.HeaderContentType, "application/octet-stream")
+	header.Set(echo.HeaderContentDisposition, mime.FormatMediaType("attachment", map[string]string{"filename": selected.GetFilename()}))
+	header.Set(echo.HeaderCacheControl, "private, no-store")
+	header.Set("X-Content-Type-Options", "nosniff")
+	if length >= 0 {
+		header.Set(echo.HeaderContentLength, strconv.FormatInt(length, 10))
+	}
+	c.Response().WriteHeader(http.StatusOK)
+	if length == 0 {
+		return nil
+	}
+	writer := pythonFileDownloadWriter{response: c.Response()}
+	// Commit unknown sizes as streaming responses, including small files, rather
+	// than allowing net/http to synthesize a Content-Length after buffering.
+	if err := writer.flush(); err != nil {
+		abortPythonFileDownload(c)
+	}
+	if err := copyPythonFileDownload(writer, file.Body, length); err != nil {
+		abortPythonFileDownload(c)
+	}
+	return nil
+}
+
+func validPythonDownloadFilename(filename string) bool {
+	return filename != "" && filename != "." && filename != ".." && utf8.ValidString(filename) &&
+		!strings.ContainsAny(filename, "/\\") && !strings.ContainsFunc(filename, unicode.IsControl)
+}
+
+// Log only the operation stage. Wrapped inventory/transport/read errors may
+// contain upstream URLs, credentials, or response bodies, including in logs.
+func pythonFileDownloadServerError(c echo.Context, stage string) error {
+	log.Ctx(c.Request().Context()).Error().Str("stage", stage).Msg("Error downloading Python package file")
+	return ce.NewErrorResponse(http.StatusInternalServerError, "Error downloading package file", "Unable to download package file.")
+}
+
+func abortPythonFileDownload(c echo.Context) {
+	log.Ctx(c.Request().Context()).Error().Msg("Python package file transfer interrupted")
+	// net/http closes HTTP/1 connections or resets HTTP/2 streams for this
+	// sentinel. Returning an error would let a chunked response finish normally.
+	panic(http.ErrAbortHandler)
+}
+
+type pythonFileDownloadWriter struct{ response *echo.Response }
+
+func (w pythonFileDownloadWriter) flush() error {
+	return http.NewResponseController(w.response.Writer).Flush()
+}
+
+func (w pythonFileDownloadWriter) Write(data []byte) (int, error) {
+	n, err := w.response.Write(data)
+	if err == nil {
+		err = w.flush()
+	}
+	return n, err
+}
+
+func copyPythonFileDownload(writer io.Writer, body io.Reader, length int64) error {
+	buffer := make([]byte, 32*1024)
+	if length < 0 {
+		// Hide WriterTo so the fixed buffer bounds reads even for alternate
+		// injected bodies. Writes/flushes retain downstream backpressure.
+		_, err := io.CopyBuffer(writer, struct{ io.Reader }{body}, buffer)
+		return err
+	}
+	n, err := io.CopyBuffer(writer, io.LimitReader(body, length-1), buffer)
+	if err != nil {
+		return err
+	}
+	if n != length-1 {
+		return io.ErrUnexpectedEOF
+	}
+	// Keep the last byte until EOF is confirmed. Otherwise an overlong or
+	// errored upstream could look complete to a Content-Length-aware client.
+	var tail [2]byte
+	nTail, err := io.ReadFull(body, tail[:])
+	if nTail != 1 || err != io.ErrUnexpectedEOF {
+		return errors.New("download length or final read mismatch")
+	}
+	_, err = writer.Write(tail[:1])
+	return err
+}
