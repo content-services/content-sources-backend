@@ -17,6 +17,7 @@ import (
 	"github.com/content-services/content-sources-backend/pkg/clients/pulp_client"
 	"github.com/content-services/content-sources-backend/pkg/config"
 	"github.com/content-services/content-sources-backend/pkg/dao"
+	ce "github.com/content-services/content-sources-backend/pkg/errors"
 	test_handler "github.com/content-services/content-sources-backend/pkg/test/handler"
 	zest "github.com/content-services/zest/release/v2026"
 	"github.com/labstack/echo/v4"
@@ -233,7 +234,11 @@ func TestPythonPackageFilesRepositoryGuardsAndMappings(t *testing.T) {
 }
 
 func TestPythonPackageFilesInventoryFailureIsSanitized(t *testing.T) {
-	for _, err := range []error{context.DeadlineExceeded, errors.New("late page: https://admin:password@internal.invalid/ raw-body secret")} {
+	for _, err := range []error{
+		context.DeadlineExceeded,
+		errors.New("late page: https://admin:password@internal.invalid/ raw-body secret"),
+		ce.NewErrorResponse(http.StatusNotFound, "secret", "https://admin:password@internal.invalid/raw-body"),
+	} {
 		t.Run(err.Error(), func(t *testing.T) {
 			f := newPythonFilesHandlerTest(t, "")
 			f.expectRepository()

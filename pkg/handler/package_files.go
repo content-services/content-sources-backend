@@ -3,22 +3,15 @@ package handler
 import (
 	"errors"
 	"net/http"
-	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/content-services/content-sources-backend/pkg/api"
-	"github.com/content-services/content-sources-backend/pkg/config"
 	ce "github.com/content-services/content-sources-backend/pkg/errors"
-	"github.com/content-services/content-sources-backend/pkg/lightwell/coords"
 	zest "github.com/content-services/zest/release/v2026"
-	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"github.com/rs/zerolog/log"
 )
-
-var pythonFilePackageName = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$`)
 
 // ListPythonPackageFiles godoc
 // @Summary      List Python Package Files
@@ -42,19 +35,10 @@ var pythonFilePackageName = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Z
 // @Failure      500 {object} ce.ErrorResponse
 // @Router       /repositories/{uuid}/python_packages/{name}/{version}/files [get]
 func (ph *PackageHandler) ListPythonPackageFiles(c echo.Context) error {
-	repoUUID, err := pythonFilesPathParam(c, "uuid")
+	coordinates, err := pythonFilesCoordinatesFromPath(c)
 	if err != nil {
-		return ce.NewErrorResponse(http.StatusBadRequest, "Bad Request", "Invalid repository UUID")
+		return err
 	}
-	if _, err := uuid.Parse(repoUUID); err != nil {
-		return ce.NewErrorResponse(http.StatusBadRequest, "Bad Request", "Invalid repository UUID")
-	}
-	name, nameErr := pythonFilesPathParam(c, "name")
-	version, versionErr := pythonFilesPathParam(c, "version")
-	if nameErr != nil || versionErr != nil || !pythonFilePackageName.MatchString(name) || version == "" {
-		return ce.NewErrorResponse(http.StatusBadRequest, "Bad Request", "A valid Python package name and exact version are required")
-	}
-	name = coords.NormalizePythonName(name)
 	page := ParsePagination(c)
 	switch page.SortBy {
 	case "", "filename", "filename:asc", "filename:desc":
@@ -62,40 +46,15 @@ func (ph *PackageHandler) ListPythonPackageFiles(c echo.Context) error {
 		return ce.NewErrorResponse(http.StatusBadRequest, "Invalid sort_by", "Use filename, filename:asc, or filename:desc")
 	}
 
-	repo, err := ph.fetchLightwellRepo(c, repoUUID)
+	inventory, err := ph.lookupPythonPackageFiles(c, coordinates)
 	if err != nil {
-		var daoErr *ce.DaoError
-		if errors.As(err, &daoErr) && daoErr.NotFound {
-			return ce.NewErrorResponse(http.StatusNotFound, "Repository not found", "Repository not found")
+		var lookupErr *pythonFilesLookupError
+		if errors.As(err, &lookupErr) {
+			return pythonFilesServerError(c, lookupErr.Unwrap())
 		}
-		return pythonFilesServerError(c, err)
+		return err
 	}
-	if repo.Origin != config.OriginLightwell {
-		return ce.NewErrorResponse(http.StatusNotFound, "Repository not found", "Repository not found")
-	}
-	if repo.ContentType != config.ContentTypePython {
-		return ce.NewErrorResponse(http.StatusBadRequest, "Bad Request", "Repository is not a Python repository")
-	}
-	if repo.OrgID == "" || repo.PublishedDistBasePath == "" {
-		return pythonFilesServerError(c, errors.New("missing Python repository owner or distribution mapping"))
-	}
-	ctx := c.Request().Context()
-	// The visible repository can belong to a shared or demo org. Read its
-	// trusted owner mapping; never create a domain or use the caller's org.
-	domain, err := ph.DaoRegistry.Domain.Fetch(ctx, repo.OrgID)
-	if err != nil {
-		return pythonFilesServerError(c, err)
-	}
-	if domain == "" {
-		return pythonFilesServerError(c, errors.New("missing Python repository domain mapping"))
-	}
-	files, err := ph.PulpClient.WithDomain(domain).ListPythonPackageFiles(ctx, repo.PublishedDistBasePath, name, version)
-	if err != nil {
-		return pythonFilesServerError(c, err)
-	}
-	if len(files) == 0 {
-		return ce.NewErrorResponse(http.StatusNotFound, "Package release not found", "No files were found for the requested package release.")
-	}
+	files := inventory.files
 	// The adapter has already validated, deduplicated, and sorted every page.
 	if page.SortBy == "filename:desc" {
 		slices.Reverse(files)
@@ -112,16 +71,6 @@ func (ph *PackageHandler) ListPythonPackageFiles(c echo.Context) error {
 	}
 	SetCollectionResponseMetadataForPage(&response, c, page, int64(count))
 	return c.JSON(http.StatusOK, response)
-}
-
-func pythonFilesPathParam(c echo.Context, key string) (string, error) {
-	value := c.Param(key)
-	// Echo routes against RawPath when present, otherwise against the already
-	// decoded Path. Only decode in the former case to avoid a second unescape.
-	if c.Request().URL.RawPath != "" {
-		return url.PathUnescape(value)
-	}
-	return value, nil
 }
 
 func pythonFilesServerError(c echo.Context, err error) error {
