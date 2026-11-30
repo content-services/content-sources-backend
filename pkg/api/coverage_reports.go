@@ -48,13 +48,15 @@ type EcosystemCoverageSummary struct {
 // EcosystemCoveragePercentages is the share of one ecosystem's packages in each coverage bucket.
 // Each value is a percentage from 0 to 100 with one decimal. Together they sum to 100 when the ecosystem has packages.
 type EcosystemCoveragePercentages struct {
-	Ecosystem  string  `json:"ecosystem"`
-	Exact      float64 `json:"exact"`       // Exact version match
-	Major      float64 `json:"major"`       // Partial match through the major component
-	Minor      float64 `json:"minor"`       // Partial match through the minor component
-	Patch      float64 `json:"patch"`       // Partial match through the patch component
-	None       float64 `json:"none"`        // Name is in the catalog and the match segment is none
-	NoCoverage float64 `json:"no_coverage"` // Name is not in the catalog
+	Ecosystem   string  `json:"ecosystem"`
+	Exact       float64 `json:"exact"`        // Exact version match
+	Major       float64 `json:"major"`        // Partial match through the major component
+	Minor       float64 `json:"minor"`        // Partial match through the minor component
+	Patch       float64 `json:"patch"`        // Partial match through the patch component
+	MajorHigher float64 `json:"major_higher"` // User major is higher than every catalog major
+	MajorLower  float64 `json:"major_lower"`  // User major is lower than every catalog major
+	None        float64 `json:"none"`         // Name is in the catalog and no closer segment applies
+	NoCoverage  float64 `json:"no_coverage"`  // Name is not in the catalog
 }
 
 // CoverageReportPackageResponse represents a package in a coverage report
@@ -66,7 +68,7 @@ type CoverageReportPackageResponse struct {
 	MatchStatus          string   `json:"match_status"`           // Match status of the package (exact, partial, none)
 	LightwellVersions    []string `json:"lightwell_versions"`     // Distinct upstream versions of this package in the Lightwell catalog
 	NearestHigherVersion string   `json:"nearest_higher_version"` // Smallest catalog upstream version strictly above the manifest version
-	MatchSegment         string   `json:"match_segment"`          // How far nearest_higher_version agrees with the manifest version: major, minor, patch, or none
+	MatchSegment         string   `json:"match_segment"`          // How far the catalog version agrees with the manifest version: major, minor, patch, major-higher, major-lower, or none
 
 	CveCount CveCount  `json:"cve_count"`           // Count of CVEs fixed in remediated repos for this package, by severity
 	CveRange *CveRange `json:"cve_range,omitempty"` // Min/max CVSS severity score across this package's CVEs; omitted when the package has no CVEs

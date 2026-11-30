@@ -7,10 +7,12 @@ import (
 )
 
 const (
-	MatchSegmentMajor = "major"
-	MatchSegmentMinor = "minor"
-	MatchSegmentPatch = "patch"
-	MatchSegmentNone  = "none"
+	MatchSegmentMajor       = "major"
+	MatchSegmentMinor       = "minor"
+	MatchSegmentPatch       = "patch"
+	MatchSegmentMajorHigher = "major-higher"
+	MatchSegmentMajorLower  = "major-lower"
+	MatchSegmentNone        = "none"
 )
 
 // maxVersionComponents is major.minor.patch.tag. A longer upstream version is unexpected.
@@ -104,11 +106,23 @@ func (p *catalogPackage) versionList() []string {
 // different tag is nearest, and the latest published_at wins. Otherwise the smallest
 // strictly higher numeric prefix wins. A version that does not parse falls back to the
 // non-numeric catalog version with the earliest published_at.
+// When the user's major is above every numeric catalog major the segment is major-higher.
+// When it is below every numeric catalog major the segment is major-lower.
 func (p *catalogPackage) nearestHigher(userUpstream string) (version string, segment string, tooManyComponents bool) {
 	if p == nil {
 		return "", MatchSegmentNone, false
 	}
 	parsed := parseVersion(userUpstream)
+	version, segment, tooLong := p.pickNearest(parsed)
+	if parsed.ok {
+		if relation := p.majorRelation(parsed.parts); relation != "" {
+			segment = relation
+		}
+	}
+	return version, segment, tooLong
+}
+
+func (p *catalogPackage) pickNearest(parsed parsedVersion) (version string, segment string, tooManyComponents bool) {
 	if parsed.ok && parsed.tag != "" {
 		if best, ok := p.latestDifferentTag(parsed.parts, parsed.tag); ok {
 			return best.version, MatchSegmentPatch, best.tooLong
@@ -123,6 +137,41 @@ func (p *catalogPackage) nearestHigher(userUpstream string) (version string, seg
 		return best.version, MatchSegmentNone, false
 	}
 	return "", MatchSegmentNone, false
+}
+
+// majorRelation reports major-higher when the user's major is above every numeric catalog
+// major, and major-lower when it is below every numeric catalog major.
+func (p *catalogPackage) majorRelation(userParts []int) string {
+	if len(userParts) == 0 {
+		return ""
+	}
+	userMajor := userParts[0]
+	seen := false
+	higherThanAll := true
+	lowerThanAll := true
+	for _, version := range p.versions {
+		if !version.numeric || len(version.parts) == 0 {
+			continue
+		}
+		seen = true
+		catalogMajor := version.parts[0]
+		if userMajor <= catalogMajor {
+			higherThanAll = false
+		}
+		if userMajor >= catalogMajor {
+			lowerThanAll = false
+		}
+	}
+	if !seen {
+		return ""
+	}
+	if higherThanAll {
+		return MatchSegmentMajorHigher
+	}
+	if lowerThanAll {
+		return MatchSegmentMajorLower
+	}
+	return ""
 }
 
 // latestDifferentTag returns the catalog version with the same numeric prefix, a different
@@ -233,33 +282,55 @@ type parsedVersion struct {
 
 // parseVersion splits an upstream version into a numeric prefix and an optional trailing tag.
 // The tag is one dot component of letters with optional trailing digits, such as Final or post1.
-// A version with more than four dot components is too long.
+// A qualifier stuck to a number, such as 1.2.3-SNAPSHOT or 1.2.3rc1, is compared as 1.2.3.
+// A version with more than four components is too long.
 func parseVersion(version string) parsedVersion {
 	if version == "" {
 		return parsedVersion{}
 	}
 	raw := strings.Split(version, ".")
-	end := len(raw)
+	parts := make([]int, 0, len(raw))
 	tag := ""
-	if len(raw) > 1 && isTag(raw[len(raw)-1]) {
-		tag = raw[len(raw)-1]
-		end--
+	components := 0
+	for i, component := range raw {
+		if component == "" {
+			return parsedVersion{}
+		}
+		if len(parts) > 0 && i == len(raw)-1 && isTag(component) {
+			tag = component
+			components++
+			break
+		}
+		n, rest, ok := leadingInt(component)
+		if !ok {
+			return parsedVersion{}
+		}
+		parts = append(parts, n)
+		components++
+		if rest != "" {
+			break
+		}
 	}
-	if end == 0 {
+	if len(parts) == 0 {
 		return parsedVersion{}
 	}
-	parts := make([]int, end)
-	for i := 0; i < end; i++ {
-		if raw[i] == "" || !digitsOnly(raw[i]) {
-			return parsedVersion{}
-		}
-		n, err := strconv.Atoi(raw[i])
-		if err != nil {
-			return parsedVersion{}
-		}
-		parts[i] = n
+	return parsedVersion{parts: parts, tag: tag, ok: true, tooLong: components > maxVersionComponents}
+}
+
+// leadingInt reads the digits at the start of a component. The remainder is a qualifier.
+func leadingInt(component string) (int, string, bool) {
+	i := 0
+	for i < len(component) && component[i] >= '0' && component[i] <= '9' {
+		i++
 	}
-	return parsedVersion{parts: parts, tag: tag, ok: true, tooLong: len(raw) > maxVersionComponents}
+	if i == 0 {
+		return 0, "", false
+	}
+	n, err := strconv.Atoi(component[:i])
+	if err != nil {
+		return 0, "", false
+	}
+	return n, component[i:], true
 }
 
 func isTag(component string) bool {
@@ -282,15 +353,6 @@ func isTag(component string) bool {
 
 func isLetter(ch rune) bool {
 	return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
-}
-
-func digitsOnly(s string) bool {
-	for _, ch := range s {
-		if ch < '0' || ch > '9' {
-			return false
-		}
-	}
-	return true
 }
 
 func compareNumeric(a, b []int) int {
