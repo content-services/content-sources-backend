@@ -351,7 +351,7 @@ func (s *CoverageAnalysisSuite) TestJavaScriptCoverageAnalysis() {
 	assert.Equal(s.T(), matcher.MatchSegmentNone, saved.Results[0].MatchSegment)
 	assert.Equal(s.T(), matcher.MatchStatusPartial, saved.Results[2].MatchStatus)
 	assert.Equal(s.T(), "15.0.0", saved.Results[2].NearestHigherVersion)
-	assert.Equal(s.T(), matcher.MatchSegmentNone, saved.Results[2].MatchSegment)
+	assert.Equal(s.T(), matcher.MatchSegmentMajorLower, saved.Results[2].MatchSegment)
 	assert.Empty(s.T(), saved.Results[3].LightwellVersions)
 	assert.Equal(s.T(), matcher.MatchSegmentNone, saved.Results[3].MatchSegment)
 	assert.Equal(s.T(), 4, saved.Summary.Total)

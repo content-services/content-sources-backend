@@ -28,7 +28,7 @@ func TestCoveragePercentValuesSumsToOneHundred(t *testing.T) {
 	assert.InDelta(t, 14.3, got.Patch, 0.001)
 	assert.InDelta(t, 14.3, got.None, 0.001)
 	assert.InDelta(t, 14.3, got.NoCoverage, 0.001)
-	assert.InDelta(t, 100.0, got.Exact+got.Major+got.Minor+got.Patch+got.None+got.NoCoverage, 0.001)
+	assert.InDelta(t, 100.0, got.Exact+got.Major+got.Minor+got.Patch+got.MajorHigher+got.MajorLower+got.None+got.NoCoverage, 0.001)
 }
 
 func TestCoveragePercentValuesTieBreaksTowardEarlierBucket(t *testing.T) {
@@ -39,12 +39,21 @@ func TestCoveragePercentValuesTieBreaksTowardEarlierBucket(t *testing.T) {
 	assert.Equal(t, 0.0, got.NoCoverage)
 }
 
+func TestCoveragePercentValuesMajorRelation(t *testing.T) {
+	got := coveragePercentValues(coveragePercentCounts{majorHigher: 1, majorLower: 1}, 2)
+	assert.InDelta(t, 50.0, got.MajorHigher, 0.001)
+	assert.InDelta(t, 50.0, got.MajorLower, 0.001)
+	assert.Equal(t, 0.0, got.None)
+}
+
 func TestCoveragePercentCountsExactIgnoresSegment(t *testing.T) {
 	var counts coveragePercentCounts
 	counts.add("exact", "none", 2)
 	counts.add("partial", "major", 1)
 	counts.add("partial", "none", 1)
 	counts.add("partial", "", 1)
+	counts.add("partial", "major-higher", 1)
+	counts.add("partial", "major-lower", 1)
 	counts.add("none", "none", 1)
-	assert.Equal(t, coveragePercentCounts{exact: 2, major: 1, none: 2, noCoverage: 1}, counts)
+	assert.Equal(t, coveragePercentCounts{exact: 2, major: 1, majorHigher: 1, majorLower: 1, none: 2, noCoverage: 1}, counts)
 }

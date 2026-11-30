@@ -15,10 +15,12 @@ const (
 )
 
 const (
-	CoverageMatchSegmentMajor = "major"
-	CoverageMatchSegmentMinor = "minor"
-	CoverageMatchSegmentPatch = "patch"
-	CoverageMatchSegmentNone  = "none"
+	CoverageMatchSegmentMajor       = "major"
+	CoverageMatchSegmentMinor       = "minor"
+	CoverageMatchSegmentPatch       = "patch"
+	CoverageMatchSegmentMajorHigher = "major-higher"
+	CoverageMatchSegmentMajorLower  = "major-lower"
+	CoverageMatchSegmentNone        = "none"
 )
 
 type CoverageReportPackage struct {
@@ -91,7 +93,8 @@ func (p *CoverageReportPackage) validate() error {
 
 func IsValidCoverageMatchSegment(segment string) bool {
 	switch segment {
-	case CoverageMatchSegmentMajor, CoverageMatchSegmentMinor, CoverageMatchSegmentPatch, CoverageMatchSegmentNone:
+	case CoverageMatchSegmentMajor, CoverageMatchSegmentMinor, CoverageMatchSegmentPatch,
+		CoverageMatchSegmentMajorHigher, CoverageMatchSegmentMajorLower, CoverageMatchSegmentNone:
 		return true
 	default:
 		return false

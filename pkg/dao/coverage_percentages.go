@@ -10,11 +10,11 @@ import (
 const coveragePercentScale = 10 // one decimal place: 100.0 is 1000 tenths
 
 type coveragePercentCounts struct {
-	exact, major, minor, patch, none, noCoverage int
+	exact, major, minor, patch, majorHigher, majorLower, none, noCoverage int
 }
 
 func (c coveragePercentCounts) total() int {
-	return c.exact + c.major + c.minor + c.patch + c.none + c.noCoverage
+	return c.exact + c.major + c.minor + c.patch + c.majorHigher + c.majorLower + c.none + c.noCoverage
 }
 
 func (c *coveragePercentCounts) add(status, segment string, count int) {
@@ -31,6 +31,10 @@ func (c *coveragePercentCounts) add(status, segment string, count int) {
 			c.minor += count
 		case models.CoverageMatchSegmentPatch:
 			c.patch += count
+		case models.CoverageMatchSegmentMajorHigher:
+			c.majorHigher += count
+		case models.CoverageMatchSegmentMajorLower:
+			c.majorLower += count
 		default:
 			c.none += count
 		}
@@ -38,33 +42,38 @@ func (c *coveragePercentCounts) add(status, segment string, count int) {
 }
 
 // coveragePercentValues converts package counts into percentages of total.
-// An empty total is all zeros. When the counts cover total, rounding keeps the six values at one decimal and a sum of 100.
+// An empty total is all zeros. When the counts cover total, rounding keeps one decimal and a sum of 100.
 func coveragePercentValues(counts coveragePercentCounts, total int) api.EcosystemCoveragePercentages {
 	tenths := coveragePercentTenths(
-		[6]int{counts.exact, counts.major, counts.minor, counts.patch, counts.none, counts.noCoverage},
+		[8]int{
+			counts.exact, counts.major, counts.minor, counts.patch,
+			counts.majorHigher, counts.majorLower, counts.none, counts.noCoverage,
+		},
 		total,
 		counts.total() == total,
 	)
 	return api.EcosystemCoveragePercentages{
-		Exact:      float64(tenths[0]) / coveragePercentScale,
-		Major:      float64(tenths[1]) / coveragePercentScale,
-		Minor:      float64(tenths[2]) / coveragePercentScale,
-		Patch:      float64(tenths[3]) / coveragePercentScale,
-		None:       float64(tenths[4]) / coveragePercentScale,
-		NoCoverage: float64(tenths[5]) / coveragePercentScale,
+		Exact:       float64(tenths[0]) / coveragePercentScale,
+		Major:       float64(tenths[1]) / coveragePercentScale,
+		Minor:       float64(tenths[2]) / coveragePercentScale,
+		Patch:       float64(tenths[3]) / coveragePercentScale,
+		MajorHigher: float64(tenths[4]) / coveragePercentScale,
+		MajorLower:  float64(tenths[5]) / coveragePercentScale,
+		None:        float64(tenths[6]) / coveragePercentScale,
+		NoCoverage:  float64(tenths[7]) / coveragePercentScale,
 	}
 }
 
 // coveragePercentTenths returns each bucket in tenths of a percent.
 // When distribute is set, leftover tenths go to the largest remainder so the result sums to 100.0.
 // Equal remainders break toward the earlier bucket.
-func coveragePercentTenths(counts [6]int, total int, distribute bool) [6]int {
-	var tenths [6]int
+func coveragePercentTenths(counts [8]int, total int, distribute bool) [8]int {
+	var tenths [8]int
 	if total <= 0 {
 		return tenths
 	}
 	const target = 100 * coveragePercentScale
-	var remainders [6]int
+	var remainders [8]int
 	sum := 0
 	for i, count := range counts {
 		if count < 0 {

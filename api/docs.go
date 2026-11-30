@@ -5489,7 +5489,7 @@ const docTemplate = `{
                     }
                 },
                 "match_segment": {
-                    "description": "How far nearest_higher_version agrees with the manifest version: major, minor, patch, or none",
+                    "description": "How far the catalog version agrees with the manifest version: major, minor, patch, major-higher, major-lower, or none",
                     "type": "string"
                 },
                 "match_status": {
@@ -5655,6 +5655,14 @@ const docTemplate = `{
                     "description": "Partial match through the major component",
                     "type": "number"
                 },
+                "major_higher": {
+                    "description": "User major is higher than every catalog major",
+                    "type": "number"
+                },
+                "major_lower": {
+                    "description": "User major is lower than every catalog major",
+                    "type": "number"
+                },
                 "minor": {
                     "description": "Partial match through the minor component",
                     "type": "number"
@@ -5664,7 +5672,7 @@ const docTemplate = `{
                     "type": "number"
                 },
                 "none": {
-                    "description": "Name is in the catalog and the match segment is none",
+                    "description": "Name is in the catalog and no closer segment applies",
                     "type": "number"
                 },
                 "patch": {
