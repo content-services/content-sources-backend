@@ -43,6 +43,7 @@ export interface ListCoverageReportPackagesRequest {
     search?: string;
     ecosystem?: string;
     matchStatus?: string;
+    cveSeverities?: string;
     offset?: number;
     limit?: number;
 }
@@ -193,6 +194,10 @@ export class CoverageReportsApi extends runtime.BaseAPI {
 
         if (requestParameters['matchStatus'] != null) {
             queryParameters['match_status'] = requestParameters['matchStatus'];
+        }
+
+        if (requestParameters['cveSeverities'] != null) {
+            queryParameters['cve_severities'] = requestParameters['cveSeverities'];
         }
 
         if (requestParameters['offset'] != null) {

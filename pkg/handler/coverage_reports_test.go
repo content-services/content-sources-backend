@@ -266,10 +266,10 @@ func (suite *CoverageReportSuite) TestListCoverageReportPackagesWithFilters() {
 
 	suite.reg.CoverageReport.On("ListPackages", test.MockCtx(), orgID, reportUUID,
 		api.PaginationData{Limit: DefaultLimit, Offset: DefaultOffset, SortBy: DefaultSortBy},
-		api.ListCoverageReportPackagesRequest{Ecosystem: "Java", Search: "spring"},
+		api.ListCoverageReportPackagesRequest{Ecosystem: "Java", Search: "spring", CveSeverities: "critical"},
 	).Return(expectedResp, int64(1), nil)
 
-	path := fmt.Sprintf("%s/coverage_reports/%s/packages?covered=true&ecosystem=Java&search=spring", api.FullRootPath(), reportUUID)
+	path := fmt.Sprintf("%s/coverage_reports/%s/packages?covered=true&ecosystem=Java&search=spring&cve_severities=critical", api.FullRootPath(), reportUUID)
 	req := httptest.NewRequest(http.MethodGet, path, nil)
 	req.Header.Set(api.IdentityHeader, test_handler.EncodedIdentity(t))
 

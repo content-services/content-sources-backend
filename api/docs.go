@@ -168,6 +168,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "string",
+                        "description": "A comma separated list of CVE severities to filter on (critical, important, moderate, low)",
+                        "name": "cve_severities",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "description": "Starting point for pagination. Default: 0",
                         "name": "offset",

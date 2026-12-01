@@ -57,13 +57,17 @@ func (s *CoverageReportDaoSuite) createUpload() models.CoverageUpload {
 	return upload
 }
 
-func (s *CoverageReportDaoSuite) createPackage(reportUUID string, name string, version string, ecosystem string, matchStatus string) models.CoverageReportPackage {
+func (s *CoverageReportDaoSuite) createPackage(reportUUID string, name string, version string, ecosystem string, matchStatus string, cveCritical, cveImportant, cveModerate, cveLow int) models.CoverageReportPackage {
 	pkg := models.CoverageReportPackage{
 		CoverageReportUUID: reportUUID,
 		Name:               name,
 		Version:            version,
 		Ecosystem:          ecosystem,
 		MatchStatus:        matchStatus,
+		CveCritical:        cveCritical,
+		CveImportant:       cveImportant,
+		CveModerate:        cveModerate,
+		CveLow:             cveLow,
 	}
 	err := s.tx.Create(&pkg).Error
 	require.NoError(s.T(), err)
@@ -130,7 +134,7 @@ func (s *CoverageReportDaoSuite) TestFetchCoveragePercentages() {
 		pkg.Version = "1.0.0"
 		require.NoError(s.T(), s.tx.Create(&pkg).Error)
 	}
-	s.createPackage(report.UUID, "lodash", "4.17.21", "JavaScript", models.CoverageMatchStatusNone)
+	s.createPackage(report.UUID, "lodash", "4.17.21", "JavaScript", models.CoverageMatchStatusNone, 0, 0, 0, 0)
 
 	resp, err := s.dao().Fetch(context.Background(), orgID, report.UUID)
 	require.NoError(s.T(), err)
@@ -179,9 +183,9 @@ func (s *CoverageReportDaoSuite) TestListPackages() {
 	orgID := seeds.RandomOrgId()
 	report := s.createReport(orgID, config.TaskStatusCompleted)
 
-	s.createPackage(report.UUID, "spring-core", "6.1.5", "Java", models.CoverageMatchStatusExact)
-	s.createPackage(report.UUID, "idna", "3.7", "Python", models.CoverageMatchStatusPartial)
-	s.createPackage(report.UUID, "lodash", "4.17.21", "JavaScript", models.CoverageMatchStatusNone)
+	s.createPackage(report.UUID, "spring-core", "6.1.5", "Java", models.CoverageMatchStatusExact, 0, 0, 0, 0)
+	s.createPackage(report.UUID, "idna", "3.7", "Python", models.CoverageMatchStatusPartial, 0, 0, 0, 0)
+	s.createPackage(report.UUID, "lodash", "4.17.21", "JavaScript", models.CoverageMatchStatusNone, 0, 0, 0, 0)
 
 	resp, total, err := s.dao().ListPackages(context.Background(), orgID, report.UUID,
 		api.PaginationData{Limit: 100, Offset: 0}, api.ListCoverageReportPackagesRequest{})
@@ -212,8 +216,8 @@ func (s *CoverageReportDaoSuite) TestListPackagesFilterByEcosystem() {
 	orgID := seeds.RandomOrgId()
 	report := s.createReport(orgID, config.TaskStatusCompleted)
 
-	s.createPackage(report.UUID, "spring-core", "6.1.5", "Java", models.CoverageMatchStatusExact)
-	s.createPackage(report.UUID, "lodash", "4.17.21", "JavaScript", models.CoverageMatchStatusNone)
+	s.createPackage(report.UUID, "spring-core", "6.1.5", "Java", models.CoverageMatchStatusExact, 0, 0, 0, 0)
+	s.createPackage(report.UUID, "lodash", "4.17.21", "JavaScript", models.CoverageMatchStatusNone, 0, 0, 0, 0)
 
 	resp, total, err := s.dao().ListPackages(context.Background(), orgID, report.UUID,
 		api.PaginationData{Limit: 100, Offset: 0},
@@ -233,8 +237,8 @@ func (s *CoverageReportDaoSuite) TestListPackagesFilterBySearch() {
 	orgID := seeds.RandomOrgId()
 	report := s.createReport(orgID, config.TaskStatusCompleted)
 
-	s.createPackage(report.UUID, "spring-core", "6.1.5", "Java", models.CoverageMatchStatusExact)
-	s.createPackage(report.UUID, "lodash", "4.17.21", "JavaScript", models.CoverageMatchStatusNone)
+	s.createPackage(report.UUID, "spring-core", "6.1.5", "Java", models.CoverageMatchStatusExact, 0, 0, 0, 0)
+	s.createPackage(report.UUID, "lodash", "4.17.21", "JavaScript", models.CoverageMatchStatusNone, 0, 0, 0, 0)
 
 	resp, total, err := s.dao().ListPackages(context.Background(), orgID, report.UUID,
 		api.PaginationData{Limit: 100, Offset: 0},
@@ -248,8 +252,8 @@ func (s *CoverageReportDaoSuite) TestListPackagesFilterByMatchStatus() {
 	orgID := seeds.RandomOrgId()
 	report := s.createReport(orgID, config.TaskStatusCompleted)
 
-	s.createPackage(report.UUID, "spring-core", "6.1.5", "Java", models.CoverageMatchStatusExact)
-	s.createPackage(report.UUID, "idna", "3.7", "Python", models.CoverageMatchStatusPartial)
+	s.createPackage(report.UUID, "spring-core", "6.1.5", "Java", models.CoverageMatchStatusExact, 0, 0, 0, 0)
+	s.createPackage(report.UUID, "idna", "3.7", "Python", models.CoverageMatchStatusPartial, 0, 0, 0, 0)
 
 	resp, total, err := s.dao().ListPackages(context.Background(), orgID, report.UUID,
 		api.PaginationData{Limit: 100, Offset: 0},
@@ -272,13 +276,42 @@ func (s *CoverageReportDaoSuite) TestListPackagesFilterByMatchStatus() {
 	assert.Equal(s.T(), int64(2), total)
 }
 
+func (s *CoverageReportDaoSuite) TestListPackagesFilterByCveSeverities() {
+	orgID := seeds.RandomOrgId()
+	report := s.createReport(orgID, config.TaskStatusCompleted)
+
+	s.createPackage(report.UUID, "pkg-critical", "1.0.0", "Java", models.CoverageMatchStatusExact, 1, 0, 0, 0)
+	s.createPackage(report.UUID, "pkg-low", "1.0.0", "Java", models.CoverageMatchStatusExact, 0, 0, 0, 2)
+	s.createPackage(report.UUID, "pkg-none", "1.0.0", "Java", models.CoverageMatchStatusExact, 0, 0, 0, 0)
+
+	resp, total, err := s.dao().ListPackages(context.Background(), orgID, report.UUID,
+		api.PaginationData{Limit: 100, Offset: 0},
+		api.ListCoverageReportPackagesRequest{CveSeverities: "critical"})
+	require.NoError(s.T(), err)
+	assert.Equal(s.T(), int64(1), total)
+	assert.Equal(s.T(), "pkg-critical", resp.Data[0].Name)
+
+	resp, total, err = s.dao().ListPackages(context.Background(), orgID, report.UUID,
+		api.PaginationData{Limit: 100, Offset: 0},
+		api.ListCoverageReportPackagesRequest{CveSeverities: "low"})
+	require.NoError(s.T(), err)
+	assert.Equal(s.T(), int64(1), total)
+	assert.Equal(s.T(), "pkg-low", resp.Data[0].Name)
+
+	resp, total, err = s.dao().ListPackages(context.Background(), orgID, report.UUID,
+		api.PaginationData{Limit: 100, Offset: 0},
+		api.ListCoverageReportPackagesRequest{CveSeverities: "critical,low"})
+	require.NoError(s.T(), err)
+	assert.Equal(s.T(), int64(2), total)
+}
+
 func (s *CoverageReportDaoSuite) TestListPackagesPagination() {
 	orgID := seeds.RandomOrgId()
 	report := s.createReport(orgID, config.TaskStatusCompleted)
 
-	s.createPackage(report.UUID, "aaa", "1.0.0", "Java", models.CoverageMatchStatusExact)
-	s.createPackage(report.UUID, "bbb", "2.0.0", "Java", models.CoverageMatchStatusExact)
-	s.createPackage(report.UUID, "ccc", "3.0.0", "Java", models.CoverageMatchStatusExact)
+	s.createPackage(report.UUID, "aaa", "1.0.0", "Java", models.CoverageMatchStatusExact, 0, 0, 0, 0)
+	s.createPackage(report.UUID, "bbb", "2.0.0", "Java", models.CoverageMatchStatusExact, 0, 0, 0, 0)
+	s.createPackage(report.UUID, "ccc", "3.0.0", "Java", models.CoverageMatchStatusExact, 0, 0, 0, 0)
 
 	resp, total, err := s.dao().ListPackages(context.Background(), orgID, report.UUID,
 		api.PaginationData{Limit: 2, Offset: 0}, api.ListCoverageReportPackagesRequest{})
@@ -686,9 +719,9 @@ func (s *CoverageReportDaoSuite) TestListPackagesNamespacedIdentity() {
 		{"JavaScript", "@angular", "core", "@angular/core"},
 		{"Java", "org.springframework", "spring-core", "org.springframework:spring-core"},
 	} {
-		pkg := s.createPackage(report.UUID, tc.name, "2.0.0", tc.ecosystem, models.CoverageMatchStatusNone)
+		pkg := s.createPackage(report.UUID, tc.name, "2.0.0", tc.ecosystem, models.CoverageMatchStatusNone, 0, 0, 0, 0)
 		require.NoError(s.T(), s.tx.Model(&pkg).Update("namespace", tc.namespace).Error)
-		other := s.createPackage(otherReport.UUID, tc.name, "2.0.0", tc.ecosystem, models.CoverageMatchStatusNone)
+		other := s.createPackage(otherReport.UUID, tc.name, "2.0.0", tc.ecosystem, models.CoverageMatchStatusNone, 0, 0, 0, 0)
 		require.NoError(s.T(), s.tx.Model(&other).Update("namespace", tc.namespace).Error)
 		for _, search := range []string{tc.namespace, tc.fullName} {
 			resp, total, err := s.dao().ListPackages(context.Background(), orgID, report.UUID,

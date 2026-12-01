@@ -88,9 +88,10 @@ func (r *CoverageReportPackageCollectionResponse) SetMetadata(meta ResponseMetad
 
 // ListCoverageReportPackagesRequest represents the request for listing packages in a coverage report
 type ListCoverageReportPackagesRequest struct {
-	Ecosystem   string `query:"ecosystem"`    // Optional filter for ecosystem
-	Search      string `query:"search"`       // Optional filter for package name
-	MatchStatus string `query:"match_status"` // Optional filter for match status (exact, partial, none)
+	Ecosystem     string `query:"ecosystem"`      // Optional filter for ecosystem
+	Search        string `query:"search"`         // Optional filter for package name
+	MatchStatus   string `query:"match_status"`   // Optional filter for match status (exact, partial, none)
+	CveSeverities string `query:"cve_severities"` // Optional filter for CVE severity (critical, important, moderate, low)
 }
 
 // CreateCoverageReportRequest represents the request for creating a coverage report
