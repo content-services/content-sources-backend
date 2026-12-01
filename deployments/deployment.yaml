@@ -424,6 +424,12 @@ objects:
                     optional: true
               - name: JFROG_BRIDGE_ENABLED
                 value: ${JFROG_BRIDGE_ENABLED}
+              - name: JFROG_BRIDGE_REGISTRY_URL
+                value: ${JFROG_BRIDGE_REGISTRY_URL}
+              - name: JFROG_BRIDGE_REGISTRY_OSV_URL
+                value: ${JFROG_BRIDGE_REGISTRY_OSV_URL}
+              - name: JFROG_BRIDGE_REGISTRY_VEX_URL
+                value: ${JFROG_BRIDGE_REGISTRY_VEX_URL}
               - name: JFROG_BRIDGE_CATALOG_TOKEN
                 valueFrom:
                   secretKeyRef:
@@ -432,6 +438,12 @@ objects:
                     optional: true
               - name: SONATYPE_BRIDGE_ENABLED
                 value: ${SONATYPE_BRIDGE_ENABLED}
+              - name: SONATYPE_BRIDGE_REGISTRY_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_OSV_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_OSV_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_VEX_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_VEX_URL}
               - name: SONATYPE_BRIDGE_S3_NAME
                 valueFrom:
                   secretKeyRef:
@@ -886,6 +898,12 @@ objects:
                     optional: true
               - name: JFROG_BRIDGE_ENABLED
                 value: ${JFROG_BRIDGE_ENABLED}
+              - name: JFROG_BRIDGE_REGISTRY_URL
+                value: ${JFROG_BRIDGE_REGISTRY_URL}
+              - name: JFROG_BRIDGE_REGISTRY_OSV_URL
+                value: ${JFROG_BRIDGE_REGISTRY_OSV_URL}
+              - name: JFROG_BRIDGE_REGISTRY_VEX_URL
+                value: ${JFROG_BRIDGE_REGISTRY_VEX_URL}
               - name: JFROG_BRIDGE_CATALOG_TOKEN
                 valueFrom:
                   secretKeyRef:
@@ -894,6 +912,12 @@ objects:
                     optional: true
               - name: SONATYPE_BRIDGE_ENABLED
                 value: ${SONATYPE_BRIDGE_ENABLED}
+              - name: SONATYPE_BRIDGE_REGISTRY_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_OSV_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_OSV_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_VEX_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_VEX_URL}
               - name: SONATYPE_BRIDGE_S3_NAME
                 valueFrom:
                   secretKeyRef:
@@ -1313,6 +1337,12 @@ objects:
                     optional: true
               - name: JFROG_BRIDGE_ENABLED
                 value: ${JFROG_BRIDGE_ENABLED}
+              - name: JFROG_BRIDGE_REGISTRY_URL
+                value: ${JFROG_BRIDGE_REGISTRY_URL}
+              - name: JFROG_BRIDGE_REGISTRY_OSV_URL
+                value: ${JFROG_BRIDGE_REGISTRY_OSV_URL}
+              - name: JFROG_BRIDGE_REGISTRY_VEX_URL
+                value: ${JFROG_BRIDGE_REGISTRY_VEX_URL}
               - name: JFROG_BRIDGE_CATALOG_TOKEN
                 valueFrom:
                   secretKeyRef:
@@ -1321,6 +1351,12 @@ objects:
                     optional: true
               - name: SONATYPE_BRIDGE_ENABLED
                 value: ${SONATYPE_BRIDGE_ENABLED}
+              - name: SONATYPE_BRIDGE_REGISTRY_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_OSV_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_OSV_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_VEX_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_VEX_URL}
               - name: SONATYPE_BRIDGE_S3_NAME
                 valueFrom:
                   secretKeyRef:
@@ -1728,6 +1764,12 @@ objects:
                     optional: true
               - name: JFROG_BRIDGE_ENABLED
                 value: ${JFROG_BRIDGE_ENABLED}
+              - name: JFROG_BRIDGE_REGISTRY_URL
+                value: ${JFROG_BRIDGE_REGISTRY_URL}
+              - name: JFROG_BRIDGE_REGISTRY_OSV_URL
+                value: ${JFROG_BRIDGE_REGISTRY_OSV_URL}
+              - name: JFROG_BRIDGE_REGISTRY_VEX_URL
+                value: ${JFROG_BRIDGE_REGISTRY_VEX_URL}
               - name: JFROG_BRIDGE_CATALOG_TOKEN
                 valueFrom:
                   secretKeyRef:
@@ -1736,6 +1778,12 @@ objects:
                     optional: true
               - name: SONATYPE_BRIDGE_ENABLED
                 value: ${SONATYPE_BRIDGE_ENABLED}
+              - name: SONATYPE_BRIDGE_REGISTRY_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_OSV_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_OSV_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_VEX_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_VEX_URL}
               - name: SONATYPE_BRIDGE_S3_NAME
                 valueFrom:
                   secretKeyRef:
@@ -2146,6 +2194,12 @@ objects:
                     optional: true
               - name: JFROG_BRIDGE_ENABLED
                 value: ${JFROG_BRIDGE_ENABLED}
+              - name: JFROG_BRIDGE_REGISTRY_URL
+                value: ${JFROG_BRIDGE_REGISTRY_URL}
+              - name: JFROG_BRIDGE_REGISTRY_OSV_URL
+                value: ${JFROG_BRIDGE_REGISTRY_OSV_URL}
+              - name: JFROG_BRIDGE_REGISTRY_VEX_URL
+                value: ${JFROG_BRIDGE_REGISTRY_VEX_URL}
               - name: JFROG_BRIDGE_CATALOG_TOKEN
                 valueFrom:
                   secretKeyRef:
@@ -2154,6 +2208,12 @@ objects:
                     optional: true
               - name: SONATYPE_BRIDGE_ENABLED
                 value: ${SONATYPE_BRIDGE_ENABLED}
+              - name: SONATYPE_BRIDGE_REGISTRY_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_OSV_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_OSV_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_VEX_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_VEX_URL}
               - name: SONATYPE_BRIDGE_S3_NAME
                 valueFrom:
                   secretKeyRef:
@@ -2565,6 +2625,12 @@ objects:
                     optional: true
               - name: JFROG_BRIDGE_ENABLED
                 value: ${JFROG_BRIDGE_ENABLED}
+              - name: JFROG_BRIDGE_REGISTRY_URL
+                value: ${JFROG_BRIDGE_REGISTRY_URL}
+              - name: JFROG_BRIDGE_REGISTRY_OSV_URL
+                value: ${JFROG_BRIDGE_REGISTRY_OSV_URL}
+              - name: JFROG_BRIDGE_REGISTRY_VEX_URL
+                value: ${JFROG_BRIDGE_REGISTRY_VEX_URL}
               - name: JFROG_BRIDGE_CATALOG_TOKEN
                 valueFrom:
                   secretKeyRef:
@@ -2573,6 +2639,12 @@ objects:
                     optional: true
               - name: SONATYPE_BRIDGE_ENABLED
                 value: ${SONATYPE_BRIDGE_ENABLED}
+              - name: SONATYPE_BRIDGE_REGISTRY_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_OSV_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_OSV_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_VEX_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_VEX_URL}
               - name: SONATYPE_BRIDGE_S3_NAME
                 valueFrom:
                   secretKeyRef:
@@ -2986,6 +3058,12 @@ objects:
                     optional: true
               - name: JFROG_BRIDGE_ENABLED
                 value: ${JFROG_BRIDGE_ENABLED}
+              - name: JFROG_BRIDGE_REGISTRY_URL
+                value: ${JFROG_BRIDGE_REGISTRY_URL}
+              - name: JFROG_BRIDGE_REGISTRY_OSV_URL
+                value: ${JFROG_BRIDGE_REGISTRY_OSV_URL}
+              - name: JFROG_BRIDGE_REGISTRY_VEX_URL
+                value: ${JFROG_BRIDGE_REGISTRY_VEX_URL}
               - name: JFROG_BRIDGE_CATALOG_TOKEN
                 valueFrom:
                   secretKeyRef:
@@ -2994,6 +3072,12 @@ objects:
                     optional: true
               - name: SONATYPE_BRIDGE_ENABLED
                 value: ${SONATYPE_BRIDGE_ENABLED}
+              - name: SONATYPE_BRIDGE_REGISTRY_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_OSV_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_OSV_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_VEX_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_VEX_URL}
               - name: SONATYPE_BRIDGE_S3_NAME
                 valueFrom:
                   secretKeyRef:
@@ -3405,6 +3489,12 @@ objects:
                     optional: true
               - name: JFROG_BRIDGE_ENABLED
                 value: ${JFROG_BRIDGE_ENABLED}
+              - name: JFROG_BRIDGE_REGISTRY_URL
+                value: ${JFROG_BRIDGE_REGISTRY_URL}
+              - name: JFROG_BRIDGE_REGISTRY_OSV_URL
+                value: ${JFROG_BRIDGE_REGISTRY_OSV_URL}
+              - name: JFROG_BRIDGE_REGISTRY_VEX_URL
+                value: ${JFROG_BRIDGE_REGISTRY_VEX_URL}
               - name: JFROG_BRIDGE_CATALOG_TOKEN
                 valueFrom:
                   secretKeyRef:
@@ -3413,6 +3503,12 @@ objects:
                     optional: true
               - name: SONATYPE_BRIDGE_ENABLED
                 value: ${SONATYPE_BRIDGE_ENABLED}
+              - name: SONATYPE_BRIDGE_REGISTRY_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_OSV_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_OSV_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_VEX_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_VEX_URL}
               - name: SONATYPE_BRIDGE_S3_NAME
                 valueFrom:
                   secretKeyRef:
@@ -3821,6 +3917,12 @@ objects:
                     optional: true
               - name: JFROG_BRIDGE_ENABLED
                 value: ${JFROG_BRIDGE_ENABLED}
+              - name: JFROG_BRIDGE_REGISTRY_URL
+                value: ${JFROG_BRIDGE_REGISTRY_URL}
+              - name: JFROG_BRIDGE_REGISTRY_OSV_URL
+                value: ${JFROG_BRIDGE_REGISTRY_OSV_URL}
+              - name: JFROG_BRIDGE_REGISTRY_VEX_URL
+                value: ${JFROG_BRIDGE_REGISTRY_VEX_URL}
               - name: JFROG_BRIDGE_CATALOG_TOKEN
                 valueFrom:
                   secretKeyRef:
@@ -3829,6 +3931,12 @@ objects:
                     optional: true
               - name: SONATYPE_BRIDGE_ENABLED
                 value: ${SONATYPE_BRIDGE_ENABLED}
+              - name: SONATYPE_BRIDGE_REGISTRY_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_OSV_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_OSV_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_VEX_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_VEX_URL}
               - name: SONATYPE_BRIDGE_S3_NAME
                 valueFrom:
                   secretKeyRef:
@@ -4235,6 +4343,12 @@ objects:
                     optional: true
               - name: JFROG_BRIDGE_ENABLED
                 value: ${JFROG_BRIDGE_ENABLED}
+              - name: JFROG_BRIDGE_REGISTRY_URL
+                value: ${JFROG_BRIDGE_REGISTRY_URL}
+              - name: JFROG_BRIDGE_REGISTRY_OSV_URL
+                value: ${JFROG_BRIDGE_REGISTRY_OSV_URL}
+              - name: JFROG_BRIDGE_REGISTRY_VEX_URL
+                value: ${JFROG_BRIDGE_REGISTRY_VEX_URL}
               - name: JFROG_BRIDGE_CATALOG_TOKEN
                 valueFrom:
                   secretKeyRef:
@@ -4243,6 +4357,12 @@ objects:
                     optional: true
               - name: SONATYPE_BRIDGE_ENABLED
                 value: ${SONATYPE_BRIDGE_ENABLED}
+              - name: SONATYPE_BRIDGE_REGISTRY_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_OSV_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_OSV_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_VEX_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_VEX_URL}
               - name: SONATYPE_BRIDGE_S3_NAME
                 valueFrom:
                   secretKeyRef:
@@ -4651,6 +4771,12 @@ objects:
                     optional: true
               - name: JFROG_BRIDGE_ENABLED
                 value: ${JFROG_BRIDGE_ENABLED}
+              - name: JFROG_BRIDGE_REGISTRY_URL
+                value: ${JFROG_BRIDGE_REGISTRY_URL}
+              - name: JFROG_BRIDGE_REGISTRY_OSV_URL
+                value: ${JFROG_BRIDGE_REGISTRY_OSV_URL}
+              - name: JFROG_BRIDGE_REGISTRY_VEX_URL
+                value: ${JFROG_BRIDGE_REGISTRY_VEX_URL}
               - name: JFROG_BRIDGE_CATALOG_TOKEN
                 valueFrom:
                   secretKeyRef:
@@ -4659,6 +4785,12 @@ objects:
                     optional: true
               - name: SONATYPE_BRIDGE_ENABLED
                 value: ${SONATYPE_BRIDGE_ENABLED}
+              - name: SONATYPE_BRIDGE_REGISTRY_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_OSV_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_OSV_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_VEX_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_VEX_URL}
               - name: SONATYPE_BRIDGE_S3_NAME
                 valueFrom:
                   secretKeyRef:
@@ -5067,6 +5199,12 @@ objects:
                     optional: true
               - name: JFROG_BRIDGE_ENABLED
                 value: ${JFROG_BRIDGE_ENABLED}
+              - name: JFROG_BRIDGE_REGISTRY_URL
+                value: ${JFROG_BRIDGE_REGISTRY_URL}
+              - name: JFROG_BRIDGE_REGISTRY_OSV_URL
+                value: ${JFROG_BRIDGE_REGISTRY_OSV_URL}
+              - name: JFROG_BRIDGE_REGISTRY_VEX_URL
+                value: ${JFROG_BRIDGE_REGISTRY_VEX_URL}
               - name: JFROG_BRIDGE_CATALOG_TOKEN
                 valueFrom:
                   secretKeyRef:
@@ -5075,6 +5213,12 @@ objects:
                     optional: true
               - name: SONATYPE_BRIDGE_ENABLED
                 value: ${SONATYPE_BRIDGE_ENABLED}
+              - name: SONATYPE_BRIDGE_REGISTRY_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_OSV_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_OSV_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_VEX_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_VEX_URL}
               - name: SONATYPE_BRIDGE_S3_NAME
                 valueFrom:
                   secretKeyRef:
@@ -5483,6 +5627,12 @@ objects:
                     optional: true
               - name: JFROG_BRIDGE_ENABLED
                 value: ${JFROG_BRIDGE_ENABLED}
+              - name: JFROG_BRIDGE_REGISTRY_URL
+                value: ${JFROG_BRIDGE_REGISTRY_URL}
+              - name: JFROG_BRIDGE_REGISTRY_OSV_URL
+                value: ${JFROG_BRIDGE_REGISTRY_OSV_URL}
+              - name: JFROG_BRIDGE_REGISTRY_VEX_URL
+                value: ${JFROG_BRIDGE_REGISTRY_VEX_URL}
               - name: JFROG_BRIDGE_CATALOG_TOKEN
                 valueFrom:
                   secretKeyRef:
@@ -5491,6 +5641,12 @@ objects:
                     optional: true
               - name: SONATYPE_BRIDGE_ENABLED
                 value: ${SONATYPE_BRIDGE_ENABLED}
+              - name: SONATYPE_BRIDGE_REGISTRY_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_OSV_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_OSV_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_VEX_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_VEX_URL}
               - name: SONATYPE_BRIDGE_S3_NAME
                 valueFrom:
                   secretKeyRef:
@@ -5922,6 +6078,12 @@ objects:
                     optional: true
               - name: JFROG_BRIDGE_ENABLED
                 value: ${JFROG_BRIDGE_ENABLED}
+              - name: JFROG_BRIDGE_REGISTRY_URL
+                value: ${JFROG_BRIDGE_REGISTRY_URL}
+              - name: JFROG_BRIDGE_REGISTRY_OSV_URL
+                value: ${JFROG_BRIDGE_REGISTRY_OSV_URL}
+              - name: JFROG_BRIDGE_REGISTRY_VEX_URL
+                value: ${JFROG_BRIDGE_REGISTRY_VEX_URL}
               - name: JFROG_BRIDGE_CATALOG_TOKEN
                 valueFrom:
                   secretKeyRef:
@@ -5930,6 +6092,12 @@ objects:
                     optional: true
               - name: SONATYPE_BRIDGE_ENABLED
                 value: ${SONATYPE_BRIDGE_ENABLED}
+              - name: SONATYPE_BRIDGE_REGISTRY_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_OSV_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_OSV_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_VEX_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_VEX_URL}
               - name: SONATYPE_BRIDGE_S3_NAME
                 valueFrom:
                   secretKeyRef:
@@ -6339,6 +6507,12 @@ objects:
                     optional: true
               - name: JFROG_BRIDGE_ENABLED
                 value: ${JFROG_BRIDGE_ENABLED}
+              - name: JFROG_BRIDGE_REGISTRY_URL
+                value: ${JFROG_BRIDGE_REGISTRY_URL}
+              - name: JFROG_BRIDGE_REGISTRY_OSV_URL
+                value: ${JFROG_BRIDGE_REGISTRY_OSV_URL}
+              - name: JFROG_BRIDGE_REGISTRY_VEX_URL
+                value: ${JFROG_BRIDGE_REGISTRY_VEX_URL}
               - name: JFROG_BRIDGE_CATALOG_TOKEN
                 valueFrom:
                   secretKeyRef:
@@ -6347,6 +6521,12 @@ objects:
                     optional: true
               - name: SONATYPE_BRIDGE_ENABLED
                 value: ${SONATYPE_BRIDGE_ENABLED}
+              - name: SONATYPE_BRIDGE_REGISTRY_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_OSV_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_OSV_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_VEX_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_VEX_URL}
               - name: SONATYPE_BRIDGE_S3_NAME
                 valueFrom:
                   secretKeyRef:
@@ -6773,6 +6953,12 @@ objects:
                     optional: true
               - name: JFROG_BRIDGE_ENABLED
                 value: ${JFROG_BRIDGE_ENABLED}
+              - name: JFROG_BRIDGE_REGISTRY_URL
+                value: ${JFROG_BRIDGE_REGISTRY_URL}
+              - name: JFROG_BRIDGE_REGISTRY_OSV_URL
+                value: ${JFROG_BRIDGE_REGISTRY_OSV_URL}
+              - name: JFROG_BRIDGE_REGISTRY_VEX_URL
+                value: ${JFROG_BRIDGE_REGISTRY_VEX_URL}
               - name: JFROG_BRIDGE_CATALOG_TOKEN
                 valueFrom:
                   secretKeyRef:
@@ -6781,6 +6967,12 @@ objects:
                     optional: true
               - name: SONATYPE_BRIDGE_ENABLED
                 value: ${SONATYPE_BRIDGE_ENABLED}
+              - name: SONATYPE_BRIDGE_REGISTRY_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_OSV_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_OSV_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_VEX_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_VEX_URL}
               - name: SONATYPE_BRIDGE_S3_NAME
                 valueFrom:
                   secretKeyRef:
@@ -7186,6 +7378,12 @@ objects:
                     optional: true
               - name: JFROG_BRIDGE_ENABLED
                 value: ${JFROG_BRIDGE_ENABLED}
+              - name: JFROG_BRIDGE_REGISTRY_URL
+                value: ${JFROG_BRIDGE_REGISTRY_URL}
+              - name: JFROG_BRIDGE_REGISTRY_OSV_URL
+                value: ${JFROG_BRIDGE_REGISTRY_OSV_URL}
+              - name: JFROG_BRIDGE_REGISTRY_VEX_URL
+                value: ${JFROG_BRIDGE_REGISTRY_VEX_URL}
               - name: JFROG_BRIDGE_CATALOG_TOKEN
                 valueFrom:
                   secretKeyRef:
@@ -7194,6 +7392,12 @@ objects:
                     optional: true
               - name: SONATYPE_BRIDGE_ENABLED
                 value: ${SONATYPE_BRIDGE_ENABLED}
+              - name: SONATYPE_BRIDGE_REGISTRY_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_OSV_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_OSV_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_VEX_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_VEX_URL}
               - name: SONATYPE_BRIDGE_S3_NAME
                 valueFrom:
                   secretKeyRef:
@@ -7599,6 +7803,12 @@ objects:
                     optional: true
               - name: JFROG_BRIDGE_ENABLED
                 value: ${JFROG_BRIDGE_ENABLED}
+              - name: JFROG_BRIDGE_REGISTRY_URL
+                value: ${JFROG_BRIDGE_REGISTRY_URL}
+              - name: JFROG_BRIDGE_REGISTRY_OSV_URL
+                value: ${JFROG_BRIDGE_REGISTRY_OSV_URL}
+              - name: JFROG_BRIDGE_REGISTRY_VEX_URL
+                value: ${JFROG_BRIDGE_REGISTRY_VEX_URL}
               - name: JFROG_BRIDGE_CATALOG_TOKEN
                 valueFrom:
                   secretKeyRef:
@@ -7607,6 +7817,12 @@ objects:
                     optional: true
               - name: SONATYPE_BRIDGE_ENABLED
                 value: ${SONATYPE_BRIDGE_ENABLED}
+              - name: SONATYPE_BRIDGE_REGISTRY_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_OSV_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_OSV_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_VEX_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_VEX_URL}
               - name: SONATYPE_BRIDGE_S3_NAME
                 valueFrom:
                   secretKeyRef:
@@ -8012,6 +8228,12 @@ objects:
                     optional: true
               - name: JFROG_BRIDGE_ENABLED
                 value: ${JFROG_BRIDGE_ENABLED}
+              - name: JFROG_BRIDGE_REGISTRY_URL
+                value: ${JFROG_BRIDGE_REGISTRY_URL}
+              - name: JFROG_BRIDGE_REGISTRY_OSV_URL
+                value: ${JFROG_BRIDGE_REGISTRY_OSV_URL}
+              - name: JFROG_BRIDGE_REGISTRY_VEX_URL
+                value: ${JFROG_BRIDGE_REGISTRY_VEX_URL}
               - name: JFROG_BRIDGE_CATALOG_TOKEN
                 valueFrom:
                   secretKeyRef:
@@ -8020,6 +8242,12 @@ objects:
                     optional: true
               - name: SONATYPE_BRIDGE_ENABLED
                 value: ${SONATYPE_BRIDGE_ENABLED}
+              - name: SONATYPE_BRIDGE_REGISTRY_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_OSV_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_OSV_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_VEX_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_VEX_URL}
               - name: SONATYPE_BRIDGE_S3_NAME
                 valueFrom:
                   secretKeyRef:
@@ -8425,6 +8653,12 @@ objects:
                     optional: true
               - name: JFROG_BRIDGE_ENABLED
                 value: ${JFROG_BRIDGE_ENABLED}
+              - name: JFROG_BRIDGE_REGISTRY_URL
+                value: ${JFROG_BRIDGE_REGISTRY_URL}
+              - name: JFROG_BRIDGE_REGISTRY_OSV_URL
+                value: ${JFROG_BRIDGE_REGISTRY_OSV_URL}
+              - name: JFROG_BRIDGE_REGISTRY_VEX_URL
+                value: ${JFROG_BRIDGE_REGISTRY_VEX_URL}
               - name: JFROG_BRIDGE_CATALOG_TOKEN
                 valueFrom:
                   secretKeyRef:
@@ -8433,6 +8667,12 @@ objects:
                     optional: true
               - name: SONATYPE_BRIDGE_ENABLED
                 value: ${SONATYPE_BRIDGE_ENABLED}
+              - name: SONATYPE_BRIDGE_REGISTRY_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_OSV_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_OSV_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_VEX_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_VEX_URL}
               - name: SONATYPE_BRIDGE_S3_NAME
                 valueFrom:
                   secretKeyRef:
@@ -8838,6 +9078,12 @@ objects:
                     optional: true
               - name: JFROG_BRIDGE_ENABLED
                 value: ${JFROG_BRIDGE_ENABLED}
+              - name: JFROG_BRIDGE_REGISTRY_URL
+                value: ${JFROG_BRIDGE_REGISTRY_URL}
+              - name: JFROG_BRIDGE_REGISTRY_OSV_URL
+                value: ${JFROG_BRIDGE_REGISTRY_OSV_URL}
+              - name: JFROG_BRIDGE_REGISTRY_VEX_URL
+                value: ${JFROG_BRIDGE_REGISTRY_VEX_URL}
               - name: JFROG_BRIDGE_CATALOG_TOKEN
                 valueFrom:
                   secretKeyRef:
@@ -8846,6 +9092,12 @@ objects:
                     optional: true
               - name: SONATYPE_BRIDGE_ENABLED
                 value: ${SONATYPE_BRIDGE_ENABLED}
+              - name: SONATYPE_BRIDGE_REGISTRY_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_OSV_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_OSV_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_VEX_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_VEX_URL}
               - name: SONATYPE_BRIDGE_S3_NAME
                 valueFrom:
                   secretKeyRef:
@@ -9251,6 +9503,12 @@ objects:
                     optional: true
               - name: JFROG_BRIDGE_ENABLED
                 value: ${JFROG_BRIDGE_ENABLED}
+              - name: JFROG_BRIDGE_REGISTRY_URL
+                value: ${JFROG_BRIDGE_REGISTRY_URL}
+              - name: JFROG_BRIDGE_REGISTRY_OSV_URL
+                value: ${JFROG_BRIDGE_REGISTRY_OSV_URL}
+              - name: JFROG_BRIDGE_REGISTRY_VEX_URL
+                value: ${JFROG_BRIDGE_REGISTRY_VEX_URL}
               - name: JFROG_BRIDGE_CATALOG_TOKEN
                 valueFrom:
                   secretKeyRef:
@@ -9259,6 +9517,12 @@ objects:
                     optional: true
               - name: SONATYPE_BRIDGE_ENABLED
                 value: ${SONATYPE_BRIDGE_ENABLED}
+              - name: SONATYPE_BRIDGE_REGISTRY_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_OSV_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_OSV_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_VEX_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_VEX_URL}
               - name: SONATYPE_BRIDGE_S3_NAME
                 valueFrom:
                   secretKeyRef:
@@ -9664,6 +9928,12 @@ objects:
                     optional: true
               - name: JFROG_BRIDGE_ENABLED
                 value: ${JFROG_BRIDGE_ENABLED}
+              - name: JFROG_BRIDGE_REGISTRY_URL
+                value: ${JFROG_BRIDGE_REGISTRY_URL}
+              - name: JFROG_BRIDGE_REGISTRY_OSV_URL
+                value: ${JFROG_BRIDGE_REGISTRY_OSV_URL}
+              - name: JFROG_BRIDGE_REGISTRY_VEX_URL
+                value: ${JFROG_BRIDGE_REGISTRY_VEX_URL}
               - name: JFROG_BRIDGE_CATALOG_TOKEN
                 valueFrom:
                   secretKeyRef:
@@ -9672,6 +9942,12 @@ objects:
                     optional: true
               - name: SONATYPE_BRIDGE_ENABLED
                 value: ${SONATYPE_BRIDGE_ENABLED}
+              - name: SONATYPE_BRIDGE_REGISTRY_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_OSV_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_OSV_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_VEX_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_VEX_URL}
               - name: SONATYPE_BRIDGE_S3_NAME
                 valueFrom:
                   secretKeyRef:
@@ -10077,6 +10353,12 @@ objects:
                     optional: true
               - name: JFROG_BRIDGE_ENABLED
                 value: ${JFROG_BRIDGE_ENABLED}
+              - name: JFROG_BRIDGE_REGISTRY_URL
+                value: ${JFROG_BRIDGE_REGISTRY_URL}
+              - name: JFROG_BRIDGE_REGISTRY_OSV_URL
+                value: ${JFROG_BRIDGE_REGISTRY_OSV_URL}
+              - name: JFROG_BRIDGE_REGISTRY_VEX_URL
+                value: ${JFROG_BRIDGE_REGISTRY_VEX_URL}
               - name: JFROG_BRIDGE_CATALOG_TOKEN
                 valueFrom:
                   secretKeyRef:
@@ -10085,6 +10367,12 @@ objects:
                     optional: true
               - name: SONATYPE_BRIDGE_ENABLED
                 value: ${SONATYPE_BRIDGE_ENABLED}
+              - name: SONATYPE_BRIDGE_REGISTRY_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_OSV_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_OSV_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_VEX_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_VEX_URL}
               - name: SONATYPE_BRIDGE_S3_NAME
                 valueFrom:
                   secretKeyRef:
@@ -10490,6 +10778,12 @@ objects:
                     optional: true
               - name: JFROG_BRIDGE_ENABLED
                 value: ${JFROG_BRIDGE_ENABLED}
+              - name: JFROG_BRIDGE_REGISTRY_URL
+                value: ${JFROG_BRIDGE_REGISTRY_URL}
+              - name: JFROG_BRIDGE_REGISTRY_OSV_URL
+                value: ${JFROG_BRIDGE_REGISTRY_OSV_URL}
+              - name: JFROG_BRIDGE_REGISTRY_VEX_URL
+                value: ${JFROG_BRIDGE_REGISTRY_VEX_URL}
               - name: JFROG_BRIDGE_CATALOG_TOKEN
                 valueFrom:
                   secretKeyRef:
@@ -10498,6 +10792,12 @@ objects:
                     optional: true
               - name: SONATYPE_BRIDGE_ENABLED
                 value: ${SONATYPE_BRIDGE_ENABLED}
+              - name: SONATYPE_BRIDGE_REGISTRY_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_OSV_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_OSV_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_VEX_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_VEX_URL}
               - name: SONATYPE_BRIDGE_S3_NAME
                 valueFrom:
                   secretKeyRef:
@@ -10903,6 +11203,12 @@ objects:
                     optional: true
               - name: JFROG_BRIDGE_ENABLED
                 value: ${JFROG_BRIDGE_ENABLED}
+              - name: JFROG_BRIDGE_REGISTRY_URL
+                value: ${JFROG_BRIDGE_REGISTRY_URL}
+              - name: JFROG_BRIDGE_REGISTRY_OSV_URL
+                value: ${JFROG_BRIDGE_REGISTRY_OSV_URL}
+              - name: JFROG_BRIDGE_REGISTRY_VEX_URL
+                value: ${JFROG_BRIDGE_REGISTRY_VEX_URL}
               - name: JFROG_BRIDGE_CATALOG_TOKEN
                 valueFrom:
                   secretKeyRef:
@@ -10911,6 +11217,12 @@ objects:
                     optional: true
               - name: SONATYPE_BRIDGE_ENABLED
                 value: ${SONATYPE_BRIDGE_ENABLED}
+              - name: SONATYPE_BRIDGE_REGISTRY_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_OSV_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_OSV_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_VEX_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_VEX_URL}
               - name: SONATYPE_BRIDGE_S3_NAME
                 valueFrom:
                   secretKeyRef:
@@ -11316,6 +11628,12 @@ objects:
                     optional: true
               - name: JFROG_BRIDGE_ENABLED
                 value: ${JFROG_BRIDGE_ENABLED}
+              - name: JFROG_BRIDGE_REGISTRY_URL
+                value: ${JFROG_BRIDGE_REGISTRY_URL}
+              - name: JFROG_BRIDGE_REGISTRY_OSV_URL
+                value: ${JFROG_BRIDGE_REGISTRY_OSV_URL}
+              - name: JFROG_BRIDGE_REGISTRY_VEX_URL
+                value: ${JFROG_BRIDGE_REGISTRY_VEX_URL}
               - name: JFROG_BRIDGE_CATALOG_TOKEN
                 valueFrom:
                   secretKeyRef:
@@ -11324,6 +11642,12 @@ objects:
                     optional: true
               - name: SONATYPE_BRIDGE_ENABLED
                 value: ${SONATYPE_BRIDGE_ENABLED}
+              - name: SONATYPE_BRIDGE_REGISTRY_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_OSV_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_OSV_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_VEX_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_VEX_URL}
               - name: SONATYPE_BRIDGE_S3_NAME
                 valueFrom:
                   secretKeyRef:
@@ -11729,6 +12053,12 @@ objects:
                     optional: true
               - name: JFROG_BRIDGE_ENABLED
                 value: ${JFROG_BRIDGE_ENABLED}
+              - name: JFROG_BRIDGE_REGISTRY_URL
+                value: ${JFROG_BRIDGE_REGISTRY_URL}
+              - name: JFROG_BRIDGE_REGISTRY_OSV_URL
+                value: ${JFROG_BRIDGE_REGISTRY_OSV_URL}
+              - name: JFROG_BRIDGE_REGISTRY_VEX_URL
+                value: ${JFROG_BRIDGE_REGISTRY_VEX_URL}
               - name: JFROG_BRIDGE_CATALOG_TOKEN
                 valueFrom:
                   secretKeyRef:
@@ -11737,6 +12067,12 @@ objects:
                     optional: true
               - name: SONATYPE_BRIDGE_ENABLED
                 value: ${SONATYPE_BRIDGE_ENABLED}
+              - name: SONATYPE_BRIDGE_REGISTRY_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_OSV_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_OSV_URL}
+              - name: SONATYPE_BRIDGE_REGISTRY_VEX_URL
+                value: ${SONATYPE_BRIDGE_REGISTRY_VEX_URL}
               - name: SONATYPE_BRIDGE_S3_NAME
                 valueFrom:
                   secretKeyRef:
@@ -12207,6 +12543,18 @@ parameters:
   - name: JFROG_BRIDGE_ENABLED
     description: Whether the JFrog bridge Kafka consumer should be enabled
     value: 'false'
+  - name: JFROG_BRIDGE_REGISTRY_URL
+    description: URL to the repo to pull packages from
+  - name: JFROG_BRIDGE_REGISTRY_OSV_URL
+    description: URL to the pulp file repo to pull osv files from
+  - name: JFROG_BRIDGE_REGISTRY_VEX_URL
+    description: URL to the pulp file repo to pull vex files from
+  - name: SONATYPE_BRIDGE_REGISTRY_URL
+    description: URL to the repo to pull packages from
+  - name: SONATYPE_BRIDGE_REGISTRY_OSV_URL
+    description: URL to the pulp file repo to pull osv files from
+  - name: SONATYPE_BRIDGE_REGISTRY_VEX_URL
+    description: URL to the pulp file repo to pull vex files from
   - name: SONATYPE_BRIDGE_ENABLED
     description: Whether the Sonatype bridge Kafka consumer (uploads to the partner
       S3 bucket) should be enabled
