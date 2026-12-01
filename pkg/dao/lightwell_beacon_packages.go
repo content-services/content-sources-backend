@@ -85,6 +85,7 @@ func (d lightwellVulnerabilityDaoImpl) ListBeaconPackageVulnerabilities(ctx cont
 	)
 	for i := range resp.Data {
 		resp.Data[i].ResolutionReason = customerResolutionReason(resp.Data[i].ResolutionReason)
+		resp.Data[i].OnHoldReasons = customerOnHoldReasons(resp.Data[i].OnHoldReasons)
 	}
 	return resp, result.RecordCount, nil
 }

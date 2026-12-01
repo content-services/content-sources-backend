@@ -113,10 +113,12 @@ SELECT
 WITH matching AS MATERIALIZED (
     SELECT array_position(sqlc.arg(status_rank)::text[], v.stage) AS pipeline_position,
            v.uuid, v.vulnerability_id, v.title, v.severity, v.cvss, v.stage AS status,
-           v.last_updated, v.resolution_reason, coalesce(v.published_versions, '{}'::text[]) AS published_versions
+           v.last_updated, v.resolution_reason, v.on_hold_reasons, v.duplicate, v.duplicate_of,
+           canonical.stage AS duplicate_of_status, coalesce(v.published_versions, '{}'::text[]) AS published_versions
     FROM lightwell_filtered_vulnerabilities(
         sqlc.arg(customer_id), NULL, NULL, NULL, NULL, NULL, NULL
     ) v
+    LEFT JOIN lightwell_vulnerabilities canonical ON canonical.vulnerability_key = v.duplicate_of
     WHERE coalesce(v.language, '') = sqlc.arg(ecosystem)::text
       AND v.component_name = sqlc.arg(component_name)::text
       AND v.component_version = sqlc.arg(component_version)::text
