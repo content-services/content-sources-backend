@@ -108,6 +108,24 @@ func (d coverageReportDaoImpl) ListPackages(ctx context.Context, orgID string, r
 		matchStatuses := strings.Split(filterData.MatchStatus, ",")
 		query = query.Where("match_status IN ?", matchStatuses)
 	}
+	if filterData.CveSeverities != "" {
+		severityClauses := map[string]string{
+			"critical":  "cve_critical > 0",
+			"important": "cve_important > 0",
+			"moderate":  "cve_moderate > 0",
+			"low":       "cve_low > 0",
+		}
+		var clauses []string
+		for _, s := range strings.Split(filterData.CveSeverities, ",") {
+			s = strings.TrimSpace(s)
+			if c, ok := severityClauses[s]; ok {
+				clauses = append(clauses, c)
+			}
+		}
+		if len(clauses) > 0 {
+			query = query.Where("(" + strings.Join(clauses, " OR ") + ")")
+		}
+	}
 
 	var totalPackages int64
 	if err := query.Count(&totalPackages).Error; err != nil {
