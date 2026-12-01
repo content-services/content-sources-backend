@@ -569,8 +569,23 @@
                     "cvss": {
                         "type": "number"
                     },
+                    "duplicate": {
+                        "type": "boolean"
+                    },
+                    "duplicate_of": {
+                        "type": "string"
+                    },
+                    "duplicate_of_status": {
+                        "type": "string"
+                    },
                     "last_updated": {
                         "type": "string"
+                    },
+                    "on_hold_reasons": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
                     },
                     "published_versions": {
                         "items": {

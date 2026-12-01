@@ -37,6 +37,10 @@ func (r *LightwellBeaconPackageCollection) SetMetadata(meta ResponseMetadata, li
 }
 
 type LightwellBeaconPackageVulnerability struct {
+	OnHoldReasons     []string  `json:"on_hold_reasons,omitempty"`
+	Duplicate         bool      `json:"duplicate"`
+	DuplicateOf       *string   `json:"duplicate_of,omitempty"`
+	DuplicateOfStatus *string   `json:"duplicate_of_status,omitempty"`
 	UUID              string    `json:"uuid"`
 	VulnerabilityID   string    `json:"vulnerability_id"`
 	Title             *string   `json:"title,omitempty"`

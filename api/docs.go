@@ -6103,8 +6103,23 @@ const docTemplate = `{
                 "cvss": {
                     "type": "number"
                 },
+                "duplicate": {
+                    "type": "boolean"
+                },
+                "duplicate_of": {
+                    "type": "string"
+                },
+                "duplicate_of_status": {
+                    "type": "string"
+                },
                 "last_updated": {
                     "type": "string"
+                },
+                "on_hold_reasons": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "published_versions": {
                     "type": "array",
