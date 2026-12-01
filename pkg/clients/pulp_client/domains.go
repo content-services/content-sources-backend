@@ -62,6 +62,9 @@ func (r *pulpDaoImpl) UpdateDomainIfNeeded(ctx context.Context, name string) err
 		return err
 	}
 	expectedConfig := S3StorageConfiguration()
+	if domain == nil {
+		return fmt.Errorf("domain not found for %s", name)
+	}
 	if !reflect.DeepEqual(domain.StorageSettings, expectedConfig) {
 		patchedDomain := zest.PatchedDomain{
 			StorageSettings: S3StorageConfiguration(),
