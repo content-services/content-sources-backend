@@ -10,6 +10,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"path"
 	"slices"
 	"strings"
 	"testing"
@@ -18,6 +19,7 @@ import (
 	"github.com/content-services/content-sources-backend/pkg/api"
 	"github.com/content-services/content-sources-backend/pkg/config"
 	"github.com/content-services/content-sources-backend/pkg/dao"
+	"github.com/content-services/content-sources-backend/pkg/lightwell/scan"
 	test_handler "github.com/content-services/content-sources-backend/pkg/test/handler"
 	"github.com/content-services/content-sources-backend/pkg/utils"
 	"github.com/google/uuid"
@@ -384,6 +386,65 @@ func (s *ClearinghouseSuite) TestAddFiles() {
 	s.Require().Equal(http.StatusOK, code, string(body))
 	s.s3Client.AssertNumberOfCalls(s.T(), "Put", 4)
 }
+func (s *ClearinghouseSuite) TestAddFilesScansReproducers() {
+	s.enableClearinghouse()
+	id := uuid.New()
+	s.reg.ClearinghouseUpload.On("Get", mock.Anything, id).Return(clearinghouseUpload(id, api.ClearinghouseSubmissionStatusPending), nil)
+	stored := map[string]string{}
+	s.s3Client.On("Put", mock.Anything, mock.AnythingOfType("string"), mock.Anything, mock.Anything).
+		Return(func(_ context.Context, key string, body io.Reader, _ int64) error {
+			data, err := io.ReadAll(body)
+			stored[path.Base(key)] = string(data)
+			return err
+		})
+	var rows []dao.ClearinghouseUploadFile
+	s.reg.ClearinghouseUpload.On("CreateFiles", mock.Anything, mock.Anything, mock.Anything).
+		Return(func(_ context.Context, params []dao.CreateClearinghouseUploadFileParams, before func([]dao.ClearinghouseUploadFile) error) ([]dao.ClearinghouseUploadFile, error) {
+			rows = clearinghouseRows(params)
+			return rows, before(rows)
+		}).Once()
+	s.reg.ClearinghouseUpload.On("ListFiles", mock.Anything, id).
+		Return(func(context.Context, uuid.UUID) ([]dao.ClearinghouseUploadFile, error) { return rows, nil }).Once()
+
+	poc := "curl http://10.1.2.3/ # jsmith@corp.com /home/jsmith"
+	files := map[string]string{
+		"poc.sh":     poc,
+		"exploit":    "\x7FELF\x02\x01\x01\x00",
+		"poc.tar.gz": "\x1F\x8B\x08\x00rest",
+		"big.log":    strings.Repeat("a", scan.MaxFileBytes+1),
+	}
+	code, body := s.serve(clearinghouseUploadRequest(s.T(), http.MethodPost, "/clearinghouse/submissions/"+id.String()+"/files", "files", files))
+	s.Require().Equal(http.StatusOK, code, string(body))
+
+	// Files are stored exactly as uploaded; only the scan result is recorded.
+	s.Equal(files, stored)
+	var got api.ClearinghouseSubmission
+	s.Require().NoError(json.Unmarshal(body, &got))
+	byName := map[string]api.ClearinghouseSubmissionFile{}
+	for _, f := range got.Files {
+		byName[f.Filename] = f
+	}
+	s.Require().Len(byName, len(files))
+
+	scanned := byName["poc.sh"]
+	s.Equal(scan.StatusScanned, *scanned.ScanStatus)
+	s.Nil(scanned.NotScannedReason)
+	s.Equal(&api.ClearinghouseFindingsSummary{Total: 3, Emails: 1, HomeUsernames: 1, IPAddresses: 1}, scanned.FindingsSummary)
+
+	for name, reason := range map[string]string{
+		"exploit":    scan.ReasonBinary,
+		"poc.tar.gz": scan.ReasonCompressed,
+		"big.log":    scan.ReasonTooLarge,
+	} {
+		f := byName[name]
+		s.Require().NotNil(f.ScanStatus, name)
+		s.Equal(scan.StatusNotScanned, *f.ScanStatus, name)
+		s.Require().NotNil(f.NotScannedReason, name)
+		s.Equal(reason, *f.NotScannedReason, name)
+		s.Nil(f.FindingsSummary, name)
+	}
+}
+
 func (s *ClearinghouseSuite) TestAddFilesPutFailure() {
 	s.enableClearinghouse()
 	s.s3Client.On("Put", mock.Anything, mock.AnythingOfType("string"), mock.Anything, mock.Anything).Return(nil).Once()
@@ -1061,6 +1122,10 @@ func clearinghouseRows(params []dao.CreateClearinghouseUploadFileParams) []dao.C
 			Username:   param.Username,
 			Submission: param.Submission,
 			CreatedAt:  now,
+
+			ScanStatus:       param.ScanStatus,
+			NotScannedReason: param.NotScannedReason,
+			FindingsSummary:  param.FindingsSummary,
 		}
 	}
 	return rows

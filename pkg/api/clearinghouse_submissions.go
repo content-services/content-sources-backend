@@ -27,6 +27,12 @@ type ClearinghouseSubmissionFile struct {
 	// Submission is true for the file holding the intake submission JSON itself (not a reproducer or other attachment).
 	Submission bool      `json:"submission"`
 	CreatedAt  time.Time `json:"created_at"`
+	// ScanStatus says how much of this reproducer file was scanned for possible personal data and secrets: scanned, partially_scanned (a plain tar with members that are not UTF-8 text, which were skipped), or not_scanned. Only UTF-8 text files and plain uncompressed tar archives of up to 10 MiB are scanned. Absent for the submission JSON, whose findings are on the submission, and for files uploaded before scanning was added.
+	ScanStatus *string `json:"scan_status,omitempty" enums:"scanned,partially_scanned,not_scanned"`
+	// NotScannedReason says why the file was not scanned: too_large, compressed, or binary. Present only when scan_status is not_scanned.
+	NotScannedReason *string `json:"not_scanned_reason,omitempty" enums:"too_large,compressed,binary"`
+	// FindingsSummary counts the possible personal data and secrets found in the scanned content of this file. The file is stored unchanged. Present when scan_status is scanned or partially_scanned.
+	FindingsSummary *ClearinghouseFindingsSummary `json:"findings_summary,omitempty"`
 	// CanDelete is true when the caller can delete this file.
 	CanDelete bool `json:"can_delete"`
 	// CanDownload is true when the caller can download this file.

@@ -137,16 +137,22 @@ INSERT INTO clearinghouse_upload_files (
     filename,
     filepath,
     username,
-    submission
+    submission,
+    scan_status,
+    not_scanned_reason,
+    findings_summary
 ) VALUES (
     $1,
     $2,
     $3,
     $4,
     $5,
-    $6
+    $6,
+    $7,
+    $8,
+    $9
 )
-RETURNING uuid, clearinghouse_upload_uuid, filename, filepath, username, submission, created_at
+RETURNING uuid, clearinghouse_upload_uuid, filename, filepath, username, submission, created_at, scan_status, not_scanned_reason, findings_summary
 `
 
 type CreateClearinghouseUploadFileParams struct {
@@ -156,6 +162,9 @@ type CreateClearinghouseUploadFileParams struct {
 	Filepath                string    `json:"filepath"`
 	Username                string    `json:"username"`
 	Submission              bool      `json:"submission"`
+	ScanStatus              *string   `json:"scan_status"`
+	NotScannedReason        *string   `json:"not_scanned_reason"`
+	FindingsSummary         []byte    `json:"findings_summary"`
 }
 
 func (q *Queries) CreateClearinghouseUploadFile(ctx context.Context, arg CreateClearinghouseUploadFileParams) (ClearinghouseUploadFile, error) {
@@ -166,6 +175,9 @@ func (q *Queries) CreateClearinghouseUploadFile(ctx context.Context, arg CreateC
 		arg.Filepath,
 		arg.Username,
 		arg.Submission,
+		arg.ScanStatus,
+		arg.NotScannedReason,
+		arg.FindingsSummary,
 	)
 	var i ClearinghouseUploadFile
 	err := row.Scan(
@@ -176,6 +188,9 @@ func (q *Queries) CreateClearinghouseUploadFile(ctx context.Context, arg CreateC
 		&i.Username,
 		&i.Submission,
 		&i.CreatedAt,
+		&i.ScanStatus,
+		&i.NotScannedReason,
+		&i.FindingsSummary,
 	)
 	return i, err
 }
@@ -244,7 +259,7 @@ func (q *Queries) GetClearinghouseUpload(ctx context.Context, argUuid uuid.UUID)
 }
 
 const getClearinghouseUploadFileByName = `-- name: GetClearinghouseUploadFileByName :one
-SELECT uuid, clearinghouse_upload_uuid, filename, filepath, username, submission, created_at
+SELECT uuid, clearinghouse_upload_uuid, filename, filepath, username, submission, created_at, scan_status, not_scanned_reason, findings_summary
 FROM clearinghouse_upload_files
 WHERE clearinghouse_upload_uuid = $1
     AND filename = $2
@@ -266,6 +281,9 @@ func (q *Queries) GetClearinghouseUploadFileByName(ctx context.Context, arg GetC
 		&i.Username,
 		&i.Submission,
 		&i.CreatedAt,
+		&i.ScanStatus,
+		&i.NotScannedReason,
+		&i.FindingsSummary,
 	)
 	return i, err
 }
@@ -301,7 +319,7 @@ func (q *Queries) GetClearinghouseUploadForUpdate(ctx context.Context, argUuid u
 }
 
 const listClearinghouseUploadFiles = `-- name: ListClearinghouseUploadFiles :many
-SELECT uuid, clearinghouse_upload_uuid, filename, filepath, username, submission, created_at
+SELECT uuid, clearinghouse_upload_uuid, filename, filepath, username, submission, created_at, scan_status, not_scanned_reason, findings_summary
 FROM clearinghouse_upload_files
 WHERE clearinghouse_upload_uuid = $1
 ORDER BY filename
@@ -324,6 +342,9 @@ func (q *Queries) ListClearinghouseUploadFiles(ctx context.Context, clearinghous
 			&i.Username,
 			&i.Submission,
 			&i.CreatedAt,
+			&i.ScanStatus,
+			&i.NotScannedReason,
+			&i.FindingsSummary,
 		); err != nil {
 			return nil, err
 		}
@@ -336,7 +357,7 @@ func (q *Queries) ListClearinghouseUploadFiles(ctx context.Context, clearinghous
 }
 
 const listClearinghouseUploadFilesByUploads = `-- name: ListClearinghouseUploadFilesByUploads :many
-SELECT uuid, clearinghouse_upload_uuid, filename, filepath, username, submission, created_at
+SELECT uuid, clearinghouse_upload_uuid, filename, filepath, username, submission, created_at, scan_status, not_scanned_reason, findings_summary
 FROM clearinghouse_upload_files
 WHERE clearinghouse_upload_uuid = ANY($1::uuid[])
 ORDER BY clearinghouse_upload_uuid, filename
@@ -359,6 +380,9 @@ func (q *Queries) ListClearinghouseUploadFilesByUploads(ctx context.Context, upl
 			&i.Username,
 			&i.Submission,
 			&i.CreatedAt,
+			&i.ScanStatus,
+			&i.NotScannedReason,
+			&i.FindingsSummary,
 		); err != nil {
 			return nil, err
 		}

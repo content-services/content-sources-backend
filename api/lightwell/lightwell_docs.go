@@ -1940,6 +1940,32 @@ const docTemplatelightwell = `{
                 "filename": {
                     "type": "string"
                 },
+                "findings_summary": {
+                    "description": "FindingsSummary counts the possible personal data and secrets found in the scanned content of this file. The file is stored unchanged. Present when scan_status is scanned or partially_scanned.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/api.ClearinghouseFindingsSummary"
+                        }
+                    ]
+                },
+                "not_scanned_reason": {
+                    "description": "NotScannedReason says why the file was not scanned: too_large, compressed, or binary. Present only when scan_status is not_scanned.",
+                    "type": "string",
+                    "enum": [
+                        "too_large",
+                        "compressed",
+                        "binary"
+                    ]
+                },
+                "scan_status": {
+                    "description": "ScanStatus says how much of this reproducer file was scanned for possible personal data and secrets: scanned, partially_scanned (a plain tar with members that are not UTF-8 text, which were skipped), or not_scanned. Only UTF-8 text files and plain uncompressed tar archives of up to 10 MiB are scanned. Absent for the submission JSON, whose findings are on the submission, and for files uploaded before scanning was added.",
+                    "type": "string",
+                    "enum": [
+                        "scanned",
+                        "partially_scanned",
+                        "not_scanned"
+                    ]
+                },
                 "submission": {
                     "description": "Submission is true for the file holding the intake submission JSON itself (not a reproducer or other attachment).",
                     "type": "boolean"

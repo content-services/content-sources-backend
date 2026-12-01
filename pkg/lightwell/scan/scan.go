@@ -1,8 +1,10 @@
 // Package scan counts possible personal data and secrets in clearinghouse
-// intake submissions. It never changes a submission; it only reports how many
-// findings of each kind it contains, so the submission can be reviewed.
+// intake submissions and the reproducer files uploaded with them. It never
+// changes what it scans; it only reports how many findings of each kind it
+// contains, so the content can be reviewed.
 //
-// It looks for four kinds of values in every JSON string value of a submission:
+// JSON scans every string value of a submission, and File scans the text of an
+// uploaded file. Both look for four kinds of values:
 //
 //   - email addresses
 //   - the username in a home directory path (/home/<u>, /Users/<u>, C:\Users\<u>)

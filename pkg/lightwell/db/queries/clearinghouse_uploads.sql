@@ -42,14 +42,20 @@ INSERT INTO clearinghouse_upload_files (
     filename,
     filepath,
     username,
-    submission
+    submission,
+    scan_status,
+    not_scanned_reason,
+    findings_summary
 ) VALUES (
     sqlc.arg(uuid),
     sqlc.arg(clearinghouse_upload_uuid),
     sqlc.arg(filename),
     sqlc.arg(filepath),
     sqlc.arg(username),
-    sqlc.arg(submission)
+    sqlc.arg(submission),
+    sqlc.narg(scan_status),
+    sqlc.narg(not_scanned_reason),
+    sqlc.narg(findings_summary)
 )
 RETURNING *;
 
