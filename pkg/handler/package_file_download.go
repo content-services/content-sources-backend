@@ -42,6 +42,12 @@ import (
 // @Failure      500 {object} ce.ErrorResponse "Sanitized inventory, mapping, configuration, or upstream failure before streaming"
 // @Router       /repositories/{uuid}/python_packages/{name}/{version}/files/{filename} [get]
 func (ph *PackageHandler) DownloadPythonPackageFile(c echo.Context) error {
+	// Streaming skips EnforceConsistentOrgId's response buffering, so retain
+	// its caller-org validation here before any repository or content lookup.
+	_, orgID := GetAccountIdOrgId(c)
+	if orgID == "" {
+		return ce.NewErrorResponse(http.StatusBadRequest, "Missing org ID", "Organization ID is required")
+	}
 	coordinates, err := pythonFilesCoordinatesFromPath(c)
 	if err != nil {
 		return err

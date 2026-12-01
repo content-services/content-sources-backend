@@ -73,7 +73,9 @@ func downloadHTTPRouter(t *testing.T, content lightwell_content_client.Client, f
 	e.Use(middleware.CreateMetricsMiddleware(instrumentation.NewMetrics(prometheus.NewRegistry())))
 	reg := dao.GetMockDaoRegistry(t)
 	pulp := pulp_client.NewMockPulpClient(t)
-	if allowed {
+	// A nil inventory means no repository or Pulp lookup is expected, even
+	// when RBAC allows the request.
+	if allowed && files != nil {
 		repo := api.RepositoryResponse{UUID: downloadRepoUUID, OrgID: "shared-owner", Origin: config.OriginLightwell, ContentType: config.ContentTypePython, PublishedDistBasePath: "python/remediated"}
 		reg.RepositoryConfig.On("List", mock.Anything, test_handler.MockOrgId, api.PaginationData{Limit: 1}, api.FilterData{UUID: downloadRepoUUID}).
 			Return(api.RepositoryCollectionResponse{Data: []api.RepositoryResponse{repo}}, int64(1), nil).Once()
@@ -198,6 +200,41 @@ func TestPythonFileDownloadHTTPAccessDenials(t *testing.T) {
 					status = http.StatusUnauthorized
 				}
 				assert.Equal(t, status, rr.Code)
+			})
+		}
+	}
+}
+
+func TestPythonFileDownloadHTTPMissingOrg(t *testing.T) {
+	for _, prefix := range downloadPrefixes() {
+		for _, caller := range []identity.Identity{
+			{Type: "User", OrgID: "12345", User: &identity.User{Username: "reviewer"}},
+			{Type: "Associate"},
+		} {
+			t.Run(prefix+"/"+caller.Type, func(t *testing.T) {
+				encoded := test_handler.EncodedCustomIdentity(t, identity.XRHID{Identity: caller})
+				_, err := identity.DecodeAndCheckIdentity(encoded)
+				require.NoError(t, err, "the identity middleware must accept this identity")
+				upstream := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+					t.Error("unexpected binary content request")
+				}))
+				t.Cleanup(upstream.Close)
+				e := downloadHTTPRouter(t, downloadContentClient(t, upstream.URL), nil, "unused", true)
+				// Listing already rejects these identities. Downloads must return
+				// the same error without any DAO, Pulp, or content requests.
+				for _, target := range []string{
+					strings.TrimSuffix(downloadPath(prefix, "3.0.1", "file.whl"), "/file.whl"),
+					downloadPath(prefix, "3.0.1", "file.whl"),
+				} {
+					req := httptest.NewRequest(http.MethodGet, target, nil)
+					req.Header.Set(api.IdentityHeader, encoded)
+					rr := httptest.NewRecorder()
+					e.ServeHTTP(rr, req)
+					require.Equal(t, http.StatusBadRequest, rr.Code, rr.Body.String())
+					assert.Contains(t, rr.Body.String(), `"title":"Missing org ID"`)
+					assert.Contains(t, rr.Body.String(), `"detail":"Organization ID is required"`)
+					assert.Empty(t, rr.Header().Get("Content-Disposition"))
+				}
 			})
 		}
 	}
