@@ -34,3 +34,26 @@ db-dump-table:
 .PHONY: db-shell
 db-shell:
 	$(COMPOSE_COMMAND) exec postgres-content bash
+
+.PHONY: sync-lightwell-vulnerabilities
+sync-lightwell-vulnerabilities: ## Populate the local Beacon database from production Jira (requires CLIENTS_JIRA_TOKEN)
+	@: "$${CLIENTS_JIRA_TOKEN:?Set CLIENTS_JIRA_TOKEN to your Jira API token}"
+	@job_log=$$(mktemp) || exit 1; \
+	job_status=$$(mktemp) || exit 1; \
+	trap 'rm -f "$$job_log" "$$job_status"' EXIT; \
+	{ { CLIENTS_JIRA_URL="$${CLIENTS_JIRA_URL:-https://redhat.atlassian.net/}" \
+		CLIENTS_JIRA_USER="$${CLIENTS_JIRA_USER:-lightwell-ui-bot@redhat.com}" \
+		go run cmd/jobs/main.go sync-lightwell-vulnerabilities; \
+		echo $$? >"$$job_status"; } 2>&1 1>&3 3>&- | tee "$$job_log" >&2; } 3>&1; \
+	status=$$(cat "$$job_status"); \
+	if [ "$${status:-1}" -ne 0 ]; then \
+		if grep -q 'Failed to connect to database' "$$job_log" && \
+			grep -q 'dial tcp .*connection refused' "$$job_log"; then \
+			if grep -Eq 'dial tcp (127\.0\.0\.1|\[::1\]):5433: connect: connection refused' "$$job_log"; then \
+				echo 'Start and migrate local PostgreSQL with make compose-up, then retry.' >&2; \
+			else \
+				echo 'Start PostgreSQL at the address shown above or check your database host and port, then retry.' >&2; \
+			fi; \
+		fi; \
+		exit "$${status:-1}"; \
+	fi
