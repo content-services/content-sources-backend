@@ -1,10 +1,12 @@
 package scan
 
 import (
+	"encoding/json"
 	"fmt"
 	"runtime"
 	"runtime/debug"
 	"runtime/metrics"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -243,6 +245,38 @@ func TestJSONDecodesEscapes(t *testing.T) {
 
 func TestJSONIgnoresKeys(t *testing.T) {
 	stats, err := JSON([]byte(`{"jsmith@corp.com":"no findings here"}`))
+	require.NoError(t, err)
+	assert.Zero(t, stats.Total())
+}
+
+func TestJSONCountsCredentialFields(t *testing.T) {
+	body := `{
+  "password": "hunter2",
+  "api_key": "abc123XYZ",
+  "DB_PASSWORD": "s3cr3t!",
+  "reporter": {"client-secret": "x9y8z7", "Access_Token": "required"}
+}`
+	stats, err := JSON([]byte(body))
+	require.NoError(t, err)
+	assert.Equal(t, Stats{CategoryCredential: 5}, stats)
+}
+
+func TestJSONCredentialFieldsMatchTextAssignments(t *testing.T) {
+	// A credential field counts exactly when the same field written into a
+	// string value would, so a submission is not scored by how it nests data.
+	for _, value := range []string{"hunter2", "required", "", "${TOKEN}", "$TOKEN", "getToken()", "/home/jsmith/app", "pw@10.0.0.5"} {
+		quoted, err := json.Marshal(value)
+		require.NoError(t, err)
+		field, err := JSON([]byte(`{"password":` + string(quoted) + `}`))
+		require.NoError(t, err)
+		embedded, err := JSON([]byte(`{"d":` + strconv.Quote(`{"password":`+string(quoted)+`}`) + `}`))
+		require.NoError(t, err)
+		assert.Equal(t, embedded, field, value)
+	}
+}
+
+func TestJSONOnlyCredentialKeysMarkValues(t *testing.T) {
+	stats, err := JSON([]byte(`{"token_type":"x1y2","passwords_url":"x1y2","mytoken":"x1y2","keys":"x1y2","list":["password","x1y2"]}`))
 	require.NoError(t, err)
 	assert.Zero(t, stats.Total())
 }

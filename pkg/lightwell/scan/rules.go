@@ -33,6 +33,12 @@ const (
 	pemCertLabel  = `(?:[A-Z0-9 ]*CERTIFICATE(?: REQUEST)?|X509 CRL|PKCS7|CMS)`
 	pgpArmorLabel = `PGP (?:PUBLIC KEY BLOCK|PRIVATE KEY BLOCK|MESSAGE(?:, PART [0-9]+(?:/[0-9]+)?)?)`
 
+	// credentialKeyNames are the field names whose value is a credential.
+	credentialKeyNames = `(?:password|passwd|pwd|secret|token|api[_-]?key|` +
+		`secret[_-]?access[_-]?key|private[_-]?key|client[_-]?secret|` +
+		`connection[_-]?string|account[_-]?key|database[_-]?url|` +
+		`auth[_-]?token|access[_-]?token|refresh[_-]?token)`
+
 	// secretValue is a quoted string or a bare value that stops at whitespace or
 	// at punctuation that cannot be part of a bare secret.
 	secretValue = `"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|[^\s` + "`" + `,;)\]}>'"]+`
@@ -72,15 +78,24 @@ var credentialRules = []credentialRule{
 	{hints: literals("bearer"), fold: true, re: regexp.MustCompile(`(?i)\bbearer\s+([A-Za-z0-9._\-+/~]+=*)`), group: 1, accept: notPlainWord},
 	// "password=...", "api_key: ...", `"token": "..."`: the value is the finding, not the key.
 	{
-		hints: literals("password", "passwd", "pwd", "secret", "token", "key", "connection", "database"),
-		fold:  true,
-		re: regexp.MustCompile(`(?i)(?:\b|_)(?:password|passwd|pwd|secret|token|api[_-]?key|` +
-			`secret[_-]?access[_-]?key|private[_-]?key|client[_-]?secret|` +
-			`connection[_-]?string|account[_-]?key|database[_-]?url|` +
-			`auth[_-]?token|access[_-]?token|refresh[_-]?token)["']?[ \t]*[:=][ \t]*(` + secretValue + `)`),
+		hints:  literals("password", "passwd", "pwd", "secret", "token", "key", "connection", "database"),
+		fold:   true,
+		re:     regexp.MustCompile(`(?i)(?:\b|_)` + credentialKeyNames + `["']?[ \t]*[:=][ \t]*(` + secretValue + `)`),
 		group:  1,
 		accept: looksLikeSecretValue,
 	},
+}
+
+// credentialKeyPattern matches a JSON object key that names a credential, with
+// the same boundaries as the assignment rule above: password, DB_PASSWORD, and
+// client-secret, but not token_type or mytoken.
+var credentialKeyPattern = regexp.MustCompile(`(?i)(?:^|\b|_)` + credentialKeyNames + `$`)
+
+// isCredentialField reports whether the string value of the JSON field key is a
+// credential, by the same test the assignment rule applies to "key": "value"
+// written into text.
+func isCredentialField(key, value string) bool {
+	return credentialKeyPattern.MatchString(key) && looksLikeQuotedSecret(value)
 }
 
 func containsAny(s string, hints []string) bool {
@@ -101,16 +116,16 @@ func notPlainWord(token string) bool {
 // a placeholder rather than a secret, so write-ups keep their meaning:
 // "password: required", `token = getToken()`, "PWD=/home/x", "secret=${SECRET}".
 func looksLikeSecretValue(value string) bool {
-	inner := value
 	if len(value) >= 2 && (value[0] == '"' || value[0] == '\'') {
-		inner = value[1 : len(value)-1]
-		if inner == "" {
-			return false
-		}
-	} else if isLetters(value) {
-		return false
+		return looksLikeQuotedSecret(value[1 : len(value)-1])
 	}
-	if strings.ContainsAny(inner[:1], "$<{%*/~") {
+	return !isLetters(value) && looksLikeQuotedSecret(value)
+}
+
+// looksLikeQuotedSecret applies looksLikeSecretValue to the inside of a quoted
+// value. A quoted word such as "required" passes: quoting marks it as a value.
+func looksLikeQuotedSecret(inner string) bool {
+	if inner == "" || strings.ContainsAny(inner[:1], "$<{%*/~") {
 		return false
 	}
 	return !strings.Contains(inner, "(")

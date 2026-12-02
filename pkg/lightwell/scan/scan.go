@@ -7,7 +7,8 @@
 //   - email addresses
 //   - the username in a home directory path (/home/<u>, /Users/<u>, C:\Users\<u>)
 //   - credentials with a published format (vendor tokens, private keys, JWTs,
-//     bearer tokens, password= style assignments)
+//     bearer tokens, password= style assignments, and the values of JSON
+//     fields such as "password" or "api_key")
 //   - IPv4 and IPv6 addresses, except loopback, link-local, documentation and
 //     other ranges that identify nobody, and dotted numbers whose context shows
 //     they are versions or section numbers
@@ -65,7 +66,9 @@ func (s Stats) Total() int {
 }
 
 // JSON counts the findings in every string value of a JSON document. Object
-// keys are not scanned. It returns an error when the document is not valid JSON.
+// keys are not scanned for findings, but a key that names a credential, such as
+// "password" or "api_key", makes its string value a credential finding. It
+// returns an error when the document is not valid JSON.
 func JSON(body []byte) (Stats, error) {
 	// The token stream below ends quietly at a truncated document and accepts
 	// several top-level values, so validate the whole document first.
@@ -109,9 +112,19 @@ func JSON(body []byte) (Stats, error) {
 				parent.expectKey = false
 				continue
 			}
-			skip := parent != nil && parent.object && isSkippedKey(parent.key)
+			inObject := parent != nil && parent.object
+			key := ""
+			if inObject {
+				key = parent.key
+			}
 			markValue(parent)
-			if !skip {
+			switch {
+			case inObject && isSkippedKey(key):
+			case inObject && isCredentialField(key, v):
+				// The whole value is the credential, so no other rule counts
+				// part of it, as with a password= value in text.
+				sc.stats[CategoryCredential]++
+			default:
 				sc.mask(v)
 			}
 		default:
