@@ -134,6 +134,10 @@ func TestTextIPAddresses(t *testing.T) {
 		{"ipv6", "listens on 2a00:1450:4001:82a::200e", "listens on <IP>"},
 		{"ipv6 unique local", "fd12:3456:789a::1", "<IP>"},
 		{"ipv6 same address", "2a00:1450::1 and 2a00:1450:0:0::1", "<IP> and <IP>"},
+		{"ipv4-mapped ipv6", "from ::ffff:10.1.2.3 now", "from <IP> now"},
+		{"ipv4-mapped ipv6 expanded", "0:0:0:0:0:ffff:10.1.2.3", "<IP>"},
+		{"ipv4-mapped ipv6 with port", "[::ffff:10.1.2.3]:443", "[<IP>]:443"},
+		{"nat64", "64:ff9b::10.1.2.3", "<IP>"},
 		// Addresses that identify nobody.
 		{"loopback", "curl 127.0.0.1 and ::1", "curl 127.0.0.1 and ::1"},
 		{"metadata", "SSRF to 169.254.169.254", "SSRF to 169.254.169.254"},
@@ -141,6 +145,8 @@ func TestTextIPAddresses(t *testing.T) {
 		{"broadcast", "255.255.255.255", "255.255.255.255"},
 		{"documentation", "192.0.2.1 198.51.100.7 203.0.113.9 2001:db8::1", "192.0.2.1 198.51.100.7 203.0.113.9 2001:db8::1"},
 		{"ipv6 link-local", "fe80::1", "fe80::1"},
+		{"ipv4-mapped loopback", "::ffff:127.0.0.1", "::ffff:127.0.0.1"},
+		{"ipv4-mapped documentation", "::FFFF:192.0.2.1", "::FFFF:192.0.2.1"},
 		// Dotted numbers that are not addresses.
 		{"hyphenated package", "daon-http-digest-auth-5.0.1.0 is affected", "daon-http-digest-auth-5.0.1.0 is affected"},
 		{"jar", "jackson-databind-2.13.4.2.jar is bundled", "jackson-databind-2.13.4.2.jar is bundled"},
@@ -188,6 +194,11 @@ func TestTextCountsEveryOccurrence(t *testing.T) {
 func TestTextCountsAValueOnce(t *testing.T) {
 	// The IP inside the password value is part of the credential, not a second finding.
 	assert.Equal(t, Stats{CategoryCredential: 1}, Text("database_url=postgres://app:pw@10.0.0.5/db"))
+}
+
+func TestTextCountsAnIPv4MappedAddressOnce(t *testing.T) {
+	assert.Equal(t, Stats{CategoryIP: 1}, Text("::ffff:10.1.2.3"))
+	assert.Equal(t, Stats{CategoryIP: 1}, Text("64:ff9b::10.1.2.3"))
 }
 
 func TestJSONCountsFindings(t *testing.T) {

@@ -282,9 +282,12 @@ var (
 
 	// ipv6Pattern is a broad IPv6 shape that netip validates. ipv6Boundary
 	// checks the character before it, which keeps C++ scopes such as
-	// std::vector out.
+	// std::vector out. The last alternative is an address that ends in a dotted
+	// quad, as in ::ffff:10.1.2.3, which is one address rather than two.
 	ipv6Pattern = func() *regexp.Regexp {
 		re := regexp.MustCompile(`(?:` +
+			`(?:[A-Fa-f0-9]{0,4}:){2,7}(?:[0-9]{1,3}\.){3}[0-9]{1,3}` +
+			`|` +
 			`(?:[A-Fa-f0-9]{1,4}:){2,7}[A-Fa-f0-9]{1,4}` +
 			`|(?:[A-Fa-f0-9]{1,4}:){1,7}:(?:[A-Fa-f0-9]{1,4})?` +
 			`|(?:[A-Fa-f0-9]{1,4}:){1,6}(?::[A-Fa-f0-9]{1,4})+` +
@@ -323,13 +326,22 @@ const purlStops = " \t\r\n\"'`<>,;"
 // in "section 5.2.3.10", or a version, as in "version 1.2.3.4".
 var versionContextWords = []string{"section", "clause", "appendix", "chapter", "draft", "version", "release"}
 
+// ipAddresses runs the IPv6 rule first, so an IPv6 address that embeds an IPv4
+// address, such as ::ffff:10.1.2.3, is counted once, as a whole, before the
+// IPv4 rule could count its last part.
 func (sc *scanner) ipAddresses(s string) string {
-	if strings.Contains(s, ".") {
+	if strings.Contains(s, ":") {
 		w := rewriter{s: s}
-		found := newMatches(ipv4Pattern, s)
+		found := newMatches(ipv6Pattern, s)
 		for m := found.next(); m != nil; m = found.next() {
-			addr, err := netip.ParseAddr(s[m[0]:m[1]])
-			if err != nil || !ipv4Boundaries(s, m[0], m[1]) || nonIdentifyingIP(addr) || dottedQuadIsNotAnAddress(s, m[0], m[1]) {
+			text := s[m[0]:m[1]]
+			if text == "::" || !ipv6Boundary(s, m[0]) {
+				continue
+			}
+			addr, err := netip.ParseAddr(text)
+			// An IPv4-mapped address is judged by the IPv4 address it holds,
+			// so ::ffff:127.0.0.1 is loopback.
+			if err != nil || !addr.Is6() || nonIdentifyingIP(addr.Unmap()) {
 				continue
 			}
 			sc.stats[CategoryIP]++
@@ -337,18 +349,14 @@ func (sc *scanner) ipAddresses(s string) string {
 		}
 		s = w.result()
 	}
-	if !strings.Contains(s, ":") {
+	if !strings.Contains(s, ".") {
 		return s
 	}
 	w := rewriter{s: s}
-	found := newMatches(ipv6Pattern, s)
+	found := newMatches(ipv4Pattern, s)
 	for m := found.next(); m != nil; m = found.next() {
-		text := s[m[0]:m[1]]
-		if text == "::" || !ipv6Boundary(s, m[0]) {
-			continue
-		}
-		addr, err := netip.ParseAddr(text)
-		if err != nil || !addr.Is6() || nonIdentifyingIP(addr) {
+		addr, err := netip.ParseAddr(s[m[0]:m[1]])
+		if err != nil || !ipv4Boundaries(s, m[0], m[1]) || nonIdentifyingIP(addr) || dottedQuadIsNotAnAddress(s, m[0], m[1]) {
 			continue
 		}
 		sc.stats[CategoryIP]++
