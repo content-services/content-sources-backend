@@ -26,7 +26,9 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 const (
@@ -168,27 +170,74 @@ func (sc *scanner) mask(s string) string {
 	return s
 }
 
-// replaceSpans rebuilds s with each [start, end) span replaced by the result of
-// repl, skipping spans for which repl returns ok false. Spans must be ordered and
-// must not overlap.
-func replaceSpans(s string, spans [][]int, repl func(span []int) (string, bool)) string {
-	if len(spans) == 0 {
-		return s
+// matches walks the matches of a regular expression in s from left to right,
+// one at a time, so text dense with findings never needs memory for every match
+// at once.
+//
+// Each search starts where the previous match ended and treats the rest of s as
+// a new string. So a pattern must not start with ^, and a pattern that starts
+// with \b must only produce matches that are followed by a non-word character
+// or the end of s, so that no search starts between two word characters. Every
+// rule here meets both conditions.
+type matches struct {
+	re  *regexp.Regexp
+	s   string
+	pos int
+}
+
+func newMatches(re *regexp.Regexp, s string) *matches {
+	return &matches{re: re, s: s}
+}
+
+// next returns the submatch indexes of the next match, as offsets into s, or
+// nil when there are no more.
+func (m *matches) next() []int {
+	if m.pos > len(m.s) {
+		return nil
 	}
-	var b strings.Builder
-	last := 0
-	for _, span := range spans {
-		replacement, ok := repl(span)
-		if !ok {
-			continue
+	loc := m.re.FindStringSubmatchIndex(m.s[m.pos:])
+	if loc == nil {
+		m.pos = len(m.s) + 1
+		return nil
+	}
+	for i := range loc {
+		if loc[i] >= 0 {
+			loc[i] += m.pos
 		}
-		b.WriteString(s[last:span[0]])
-		b.WriteString(replacement)
-		last = span[1]
 	}
-	if last == 0 {
-		return s
+	m.pos = loc[1]
+	if loc[1] == loc[0] {
+		// Step past an empty match so the next search makes progress.
+		_, width := utf8.DecodeRuneInString(m.s[m.pos:])
+		m.pos += max(width, 1)
 	}
-	b.WriteString(s[last:])
-	return b.String()
+	return loc
+}
+
+// rewriter builds a copy of s with spans replaced. Spans must be replaced in
+// order and must not overlap.
+type rewriter struct {
+	s       string
+	b       strings.Builder
+	last    int
+	changed bool
+}
+
+func (w *rewriter) replace(start, end int, replacement string) {
+	if !w.changed {
+		w.changed = true
+		w.b.Grow(len(w.s))
+	}
+	w.b.WriteString(w.s[w.last:start])
+	w.b.WriteString(replacement)
+	w.last = end
+}
+
+// result returns the rewritten string, or s itself when nothing was replaced.
+func (w *rewriter) result() string {
+	if !w.changed {
+		return w.s
+	}
+	w.b.WriteString(w.s[w.last:])
+	return w.b.String()
 }

@@ -141,31 +141,29 @@ func (sc *scanner) credentials(s string) string {
 		if !containsAny(target, rule.hints) {
 			continue
 		}
-		matches := rule.re.FindAllStringSubmatchIndex(s, -1)
-		if len(matches) == 0 {
-			continue
-		}
-		spans := make([][]int, 0, len(matches))
-		for _, m := range matches {
+		w := rewriter{s: s}
+		found := newMatches(rule.re, s)
+		for m := found.next(); m != nil; m = found.next() {
 			start, end := m[2*rule.group], m[2*rule.group+1]
 			if start < 0 {
 				continue
 			}
-			spans = append(spans, []int{start, end})
-		}
-		s = replaceSpans(s, spans, func(span []int) (string, bool) {
-			value := s[span[0]:span[1]]
+			value := s[start:end]
 			if rule.accept != nil && !rule.accept(value) {
-				return "", false
+				continue
 			}
-			lower = "" // s changes below, so the cached lowercase copy is stale
 			sc.stats[CategoryCredential]++
+			replacement := credentialMarker
 			// A quoted assignment value keeps its quotes in the working copy.
 			if rule.group > 0 && len(value) >= 2 && (value[0] == '"' || value[0] == '\'') {
-				return value[:1] + credentialMarker + value[len(value)-1:], true
+				replacement = value[:1] + credentialMarker + value[len(value)-1:]
 			}
-			return credentialMarker, true
-		})
+			w.replace(start, end, replacement)
+		}
+		if w.changed {
+			s = w.result()
+			lower = "" // s changed, so the cached lowercase copy is stale
+		}
 	}
 	return s
 }
@@ -179,14 +177,16 @@ func (sc *scanner) emailAddresses(s string) string {
 	if !strings.ContainsRune(s, '@') && !strings.ContainsRune(s, '\uFF20') {
 		return s
 	}
-	matches := emailPattern.FindAllStringSubmatchIndex(s, -1)
-	return replaceSpans(s, matches, func(m []int) (string, bool) {
+	w := rewriter{s: s}
+	found := newMatches(emailPattern, s)
+	for m := found.next(); m != nil; m = found.next() {
 		if versionLikeDomain(s[m[2]:m[3]]) || scpRemote(s, m[1]) {
-			return "", false
+			continue
 		}
 		sc.stats[CategoryEmail]++
-		return "<EMAIL>", true
-	})
+		w.replace(m[0], m[1], "<EMAIL>")
+	}
+	return w.result()
 }
 
 // versionLikeDomain reports whether a "domain" is a version string, as in
@@ -235,46 +235,43 @@ func (sc *scanner) pathUsers(s string) string {
 		return s
 	}
 	for _, re := range pathUserPatterns {
-		matches := re.FindAllStringSubmatchIndex(s, -1)
-		if len(matches) == 0 {
-			continue
-		}
-		urls := remoteURLSpans(s)
-		spans := make([][]int, 0, len(matches))
-		// Matches and URL spans are both ordered, so one pass over the URLs
-		// decides every match. Checking each match against every URL is
+		w := rewriter{s: s}
+		// Matches and URLs are both found left to right, so one pass over the
+		// URLs decides every match. Checking each match against every URL is
 		// quadratic in text dense with paths and URLs.
-		next := 0
-		for _, m := range matches {
+		urls := newMatches(urlPattern, s)
+		var url []int
+		urlsDone := false
+		found := newMatches(re, s)
+		for m := found.next(); m != nil; m = found.next() {
 			start := m[4]
 			end := start + len(strings.TrimRight(s[start:m[5]], ".!"))
-			for next < len(urls) && urls[next][1] <= start {
-				next++
+			for !urlsDone && (url == nil || url[1] <= start) {
+				url = nextRemoteURL(urls, s)
+				urlsDone = url == nil
 			}
-			if end == start || (next < len(urls) && urls[next][0] <= start) {
+			if end == start || (url != nil && url[0] <= start) {
 				continue
 			}
 			if _, shared := sharedHomeDirs[strings.ToLower(s[start:end])]; shared {
 				continue
 			}
-			spans = append(spans, []int{start, end})
-		}
-		s = replaceSpans(s, spans, func(span []int) (string, bool) {
 			sc.stats[CategoryPathUser]++
-			return "<USER>", true
-		})
+			w.replace(start, end, "<USER>")
+		}
+		s = w.result()
 	}
 	return s
 }
 
-func remoteURLSpans(s string) [][]int {
-	var spans [][]int
-	for _, span := range urlPattern.FindAllStringIndex(s, -1) {
-		if !strings.HasPrefix(strings.ToLower(s[span[0]:span[1]]), "file://") {
-			spans = append(spans, span)
+// nextRemoteURL returns the next URL that is not a file:// URL, or nil.
+func nextRemoteURL(urls *matches, s string) []int {
+	for m := urls.next(); m != nil; m = urls.next() {
+		if !strings.HasPrefix(strings.ToLower(s[m[0]:m[1]]), "file://") {
+			return m
 		}
 	}
-	return spans
+	return nil
 }
 
 // IP address rules, ported from the sectam-scrubber ipv4 and ipv6 recognizers.
@@ -283,11 +280,11 @@ var (
 	// which would hide host_10.20.30.40. ipv4Boundaries checks the edges instead.
 	ipv4Pattern = regexp.MustCompile(`(?:[0-9]{1,3}\.){3}[0-9]{1,3}`)
 
-	// ipv6Pattern is a broad IPv6 shape that netip validates. Group 1 is the
-	// address. The prefix (start, or a character that is neither a letter, a
-	// digit, nor a colon) keeps C++ scopes such as std::vector out.
+	// ipv6Pattern is a broad IPv6 shape that netip validates. ipv6Boundary
+	// checks the character before it, which keeps C++ scopes such as
+	// std::vector out.
 	ipv6Pattern = func() *regexp.Regexp {
-		re := regexp.MustCompile(`(?:^|[^0-9A-Za-z:])(` +
+		re := regexp.MustCompile(`(?:` +
 			`(?:[A-Fa-f0-9]{1,4}:){2,7}[A-Fa-f0-9]{1,4}` +
 			`|(?:[A-Fa-f0-9]{1,4}:){1,7}:(?:[A-Fa-f0-9]{1,4})?` +
 			`|(?:[A-Fa-f0-9]{1,4}:){1,6}(?::[A-Fa-f0-9]{1,4})+` +
@@ -328,35 +325,44 @@ var versionContextWords = []string{"section", "clause", "appendix", "chapter", "
 
 func (sc *scanner) ipAddresses(s string) string {
 	if strings.Contains(s, ".") {
-		s = replaceSpans(s, ipv4Pattern.FindAllStringIndex(s, -1), func(m []int) (string, bool) {
+		w := rewriter{s: s}
+		found := newMatches(ipv4Pattern, s)
+		for m := found.next(); m != nil; m = found.next() {
 			addr, err := netip.ParseAddr(s[m[0]:m[1]])
 			if err != nil || !ipv4Boundaries(s, m[0], m[1]) || nonIdentifyingIP(addr) || dottedQuadIsNotAnAddress(s, m[0], m[1]) {
-				return "", false
+				continue
 			}
 			sc.stats[CategoryIP]++
-			return "<IP>", true
-		})
+			w.replace(m[0], m[1], "<IP>")
+		}
+		s = w.result()
 	}
 	if !strings.Contains(s, ":") {
 		return s
 	}
-	matches := ipv6Pattern.FindAllStringSubmatchIndex(s, -1)
-	spans := make([][]int, 0, len(matches))
-	for _, m := range matches {
-		spans = append(spans, []int{m[2], m[3]})
-	}
-	return replaceSpans(s, spans, func(m []int) (string, bool) {
+	w := rewriter{s: s}
+	found := newMatches(ipv6Pattern, s)
+	for m := found.next(); m != nil; m = found.next() {
 		text := s[m[0]:m[1]]
-		if text == "::" {
-			return "", false
+		if text == "::" || !ipv6Boundary(s, m[0]) {
+			continue
 		}
 		addr, err := netip.ParseAddr(text)
 		if err != nil || !addr.Is6() || nonIdentifyingIP(addr) {
-			return "", false
+			continue
 		}
 		sc.stats[CategoryIP]++
-		return "<IP>", true
-	})
+		w.replace(m[0], m[1], "<IP>")
+	}
+	return w.result()
+}
+
+// ipv6Boundary reports whether an IPv6 candidate starting at start is preceded
+// by neither a letter, a digit, nor a colon. A candidate that fails starts
+// inside a longer run of hex digits and colons, as in std::vector, and no
+// address can start later in that run.
+func ipv6Boundary(s string, start int) bool {
+	return start == 0 || (!isAlnum(s[start-1]) && s[start-1] != ':')
 }
 
 // nonIdentifyingIP reports whether an address identifies nobody: loopback,

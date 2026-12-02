@@ -2,6 +2,9 @@ package scan
 
 import (
 	"fmt"
+	"runtime"
+	"runtime/debug"
+	"runtime/metrics"
 	"strings"
 	"testing"
 	"time"
@@ -288,4 +291,71 @@ func TestTextLongInputsScaleLinearly(t *testing.T) {
 			assert.Equal(t, lines, stats.Total())
 		})
 	}
+}
+
+// TestTextDenseFindingsUseBoundedMemory guards against rules that collect every
+// match before counting. Input packed with short findings then needs memory many
+// times its own size: a 32 MiB string once reached ~854 MiB RSS. A scan may hold
+// a few copies of the input, which grow when markers are longer than the values
+// they replace, but must not hold per-match state.
+func TestTextDenseFindingsUseBoundedMemory(t *testing.T) {
+	if testing.Short() {
+		t.Skip("scans several MiB")
+	}
+	const size = 4 << 20
+	cases := []struct {
+		name, unit string
+	}{
+		{"emails", "a@b.cc "},
+		{"ipv4", "10.0.0.5 "},
+		{"ipv6", " 2001:4860::1"},
+		{"path users", "/home/u "},
+		{"path users near urls", "/home/u http://x.co "},
+		{"assignments", "pwd=a1 "},
+	}
+	// Collect garbage often, so the peak reflects memory the scan holds rather
+	// than garbage the collector has not reached yet.
+	defer debug.SetGCPercent(debug.SetGCPercent(10))
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			in := strings.Repeat(tc.unit, size/len(tc.unit))
+			var stats Stats
+			peak := peakHeapGrowth(func() { stats = Text(in) })
+			require.Equal(t, len(in)/len(tc.unit), stats.Total(), "one finding per repeated unit")
+			assert.Less(t, peak, uint64(6*len(in)), "heap grew by %d MiB for %d MiB of input", peak>>20, len(in)>>20)
+		})
+	}
+}
+
+// peakHeapGrowth runs f and returns how far the heap grew above its starting
+// size while f ran, sampled every millisecond.
+func peakHeapGrowth(f func()) uint64 {
+	sample := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
+	heap := func() uint64 {
+		metrics.Read(sample)
+		return sample[0].Value.Uint64()
+	}
+	runtime.GC()
+	base := heap()
+	done := make(chan struct{})
+	peaked := make(chan uint64)
+	go func() {
+		peak := base
+		ticker := time.NewTicker(time.Millisecond)
+		defer ticker.Stop()
+		for {
+			if h := heap(); h > peak {
+				peak = h
+			}
+			select {
+			case <-done:
+				peaked <- peak
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
+	f()
+	close(done)
+	return <-peaked - base
 }
