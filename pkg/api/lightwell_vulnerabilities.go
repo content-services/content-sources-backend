@@ -72,3 +72,23 @@ type LightwellCustomerIdsResponse struct {
 type LightwellLtwlsuptTicketIdsResponse struct {
 	Data []string `json:"data"` // Lightwell support ticket IDs
 }
+
+// LightwellBeaconTotalVulnerabilityMonth is one month of shipped vulnerabilities.
+type LightwellBeaconTotalVulnerabilityMonth struct {
+	Month       int   `json:"month"`        // Calendar month, 1-12
+	GlobalCount int64 `json:"global_count"` // Non-duplicate vulnerabilities shipped to the Lightwell Network
+	CIDCount    int64 `json:"cid_count"`    // Those vulnerabilities linked to the requested CID
+}
+
+// LightwellBeaconGlobalStatisticsMonth is one month of a CID-scoped count.
+type LightwellBeaconGlobalStatisticsMonth struct {
+	Month    int   `json:"month"`     // Calendar month, 1-12
+	CIDCount int64 `json:"cid_count"` // Count for the requested CID
+}
+
+// LightwellBeaconGlobalStatisticsResponse is monthly Beacon activity for one CID.
+type LightwellBeaconGlobalStatisticsResponse struct {
+	TotalVulnerabilities  []LightwellBeaconTotalVulnerabilityMonth `json:"total_vulnerabilities"`  // Twelve months of shipped vulnerabilities, oldest first, counted in the month the first build shipped, zero when none shipped
+	SharedVulnerabilities []LightwellBeaconGlobalStatisticsMonth   `json:"shared_vulnerabilities"` // Twelve months of vulnerabilities also submitted by another CID, zero when none
+	SharedPackages        []LightwellBeaconGlobalStatisticsMonth   `json:"shared_packages"`        // Twelve months of packages another CID is also requesting fixes for, zero when none
+}

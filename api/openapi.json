@@ -550,6 +550,45 @@
                 },
                 "type": "object"
             },
+            "api.LightwellBeaconGlobalStatisticsMonth": {
+                "properties": {
+                    "cid_count": {
+                        "description": "Count for the requested CID",
+                        "type": "integer"
+                    },
+                    "month": {
+                        "description": "Calendar month, 1-12",
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "api.LightwellBeaconGlobalStatisticsResponse": {
+                "properties": {
+                    "shared_packages": {
+                        "description": "Twelve months of packages another CID is also requesting fixes for, zero when none",
+                        "items": {
+                            "$ref": "#/components/schemas/api.LightwellBeaconGlobalStatisticsMonth"
+                        },
+                        "type": "array"
+                    },
+                    "shared_vulnerabilities": {
+                        "description": "Twelve months of vulnerabilities also submitted by another CID, zero when none",
+                        "items": {
+                            "$ref": "#/components/schemas/api.LightwellBeaconGlobalStatisticsMonth"
+                        },
+                        "type": "array"
+                    },
+                    "total_vulnerabilities": {
+                        "description": "Twelve months of shipped vulnerabilities, oldest first, counted in the month the first build shipped, zero when none shipped",
+                        "items": {
+                            "$ref": "#/components/schemas/api.LightwellBeaconTotalVulnerabilityMonth"
+                        },
+                        "type": "array"
+                    }
+                },
+                "type": "object"
+            },
             "api.LightwellBeaconPackage": {
                 "properties": {
                     "component_name": {
@@ -733,6 +772,23 @@
                     "last_processed_at": {
                         "description": "When the latest successful beacon sync started",
                         "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "api.LightwellBeaconTotalVulnerabilityMonth": {
+                "properties": {
+                    "cid_count": {
+                        "description": "Those vulnerabilities linked to the requested CID",
+                        "type": "integer"
+                    },
+                    "global_count": {
+                        "description": "Non-duplicate vulnerabilities shipped to the Lightwell Network",
+                        "type": "integer"
+                    },
+                    "month": {
+                        "description": "Calendar month, 1-12",
+                        "type": "integer"
                     }
                 },
                 "type": "object"
@@ -4053,6 +4109,79 @@
                 "summary": "List Lightwell Advisories",
                 "tags": [
                     "lightwell"
+                ]
+            }
+        },
+        "/lightwell/beacon/global_statistics/": {
+            "get": {
+                "description": "Monthly Beacon counts for one CID over the trailing 12 UTC calendar months, oldest first, with a zero for every month that has no rows.",
+                "operationId": "getLightwellBeaconGlobalStatistics",
+                "parameters": [
+                    {
+                        "description": "Customer ID (required).",
+                        "in": "query",
+                        "name": "cid",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/api.LightwellBeaconGlobalStatisticsResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/errors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/errors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "428": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/errors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Precondition Required"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/errors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal Server Error"
+                    }
+                },
+                "summary": "Get Lightwell beacon global statistics",
+                "tags": [
+                    "lightwell_vulnerabilities"
                 ]
             }
         },

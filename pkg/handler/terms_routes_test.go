@@ -73,6 +73,7 @@ func TestTermsMiddlewareRoutes(t *testing.T) {
 		{http.MethodGet, "/lightwell/beacon/vulnerabilities/customers/", nil},
 		{http.MethodGet, "/lightwell/beacon/vulnerabilities/ltwlsupt-ticket-ids/", nil},
 		{http.MethodGet, "/lightwell/beacon/vulnerabilities/", nil},
+		{http.MethodGet, "/lightwell/beacon/global_statistics/", nil},
 	}
 	for _, route := range routes {
 		t.Run(route.method+route.path, func(t *testing.T) {
