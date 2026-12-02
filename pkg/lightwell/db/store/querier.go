@@ -31,6 +31,25 @@ type Querier interface {
 	GetClearinghouseUploadFileByName(ctx context.Context, arg GetClearinghouseUploadFileByNameParams) (ClearinghouseUploadFile, error)
 	GetClearinghouseUploadForUpdate(ctx context.Context, argUuid uuid.UUID) (ClearinghouseUpload, error)
 	GetVulnerabilityByKey(ctx context.Context, vulnerabilityKey string) (LightwellVulnerability, error)
+	// Trailing 12 calendar months in UTC, including the current month. Every series
+	// returns all 12 months, oldest first, with a zero count when that month has no
+	// rows. month is 1-12; the timestamp used for ORDER BY still carries the year,
+	// so December precedes January.
+	//
+	// total_vulnerabilities counts non-duplicate vulnerabilities in Lightwell
+	// Network. global_count is every such vulnerability. cid_count is those linked
+	// to this CID. The month is the earliest publish time of the builds listed in
+	// published_versions for this component. A later build of the same package
+	// version does not move it. When the catalog has no publish time, the month
+	// is last_updated.
+	//
+	// shared_vulnerabilities counts trackers linked to this CID and at least one
+	// other CID, by submitted_date. A duplicate tracker stays its own row.
+	//
+	// shared_packages counts packages (language, component name, component version)
+	// this CID has a vulnerability for when another CID also has one. The month is
+	// this CID's earliest submitted_date on that package.
+	GlobalStatistics(ctx context.Context, arg GlobalStatisticsParams) (GlobalStatisticsRow, error)
 	InsertVulnerabilityCustomer(ctx context.Context, arg InsertVulnerabilityCustomerParams) error
 	ListAdvisories(ctx context.Context, arg ListAdvisoriesParams) ([]ListAdvisoriesRow, error)
 	// cve_id matches one element of upstream. If this lookup gets slow,

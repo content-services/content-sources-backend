@@ -43,6 +43,54 @@ func RegisterLightwellVulnerabilityRoutes(group *echo.Group, daoReg *dao.DaoRegi
 	addRepoRoute(group, http.MethodGet, "/lightwell/beacon/vulnerabilities/", h.listVulnerabilities, rbac.RbacVerbRead, routeMiddleware...)
 	addRepoRoute(group, http.MethodGet, "/lightwell/beacon/packages/", h.listBeaconPackages, rbac.RbacVerbRead, routeMiddleware...)
 	addRepoRoute(group, http.MethodGet, "/lightwell/beacon/packages/vulnerabilities/", h.listBeaconPackageVulnerabilities, rbac.RbacVerbRead, routeMiddleware...)
+	addRepoRoute(group, http.MethodGet, "/lightwell/beacon/global_statistics/", h.globalStatistics, rbac.RbacVerbRead, routeMiddleware...)
+}
+
+// GetLightwellBeaconGlobalStatistics godoc
+// @Summary      Get Lightwell beacon global statistics
+// @ID           getLightwellBeaconGlobalStatistics
+// @Description  Monthly Beacon counts for one CID over the trailing 12 UTC calendar months, oldest first, with a zero for every month that has no rows.
+// @Tags         lightwell_vulnerabilities
+// @Accept       json
+// @Produce      json
+// @Param        cid query string true "Customer ID (required)."
+// @Success      200 {object} api.LightwellBeaconGlobalStatisticsResponse
+// @Failure      400 {object} ce.ErrorResponse
+// @Failure      401 {object} ce.ErrorResponse
+// @Failure      428 {object} ce.ErrorResponse
+// @Failure      500 {object} ce.ErrorResponse
+// @Router       /lightwell/beacon/global_statistics/ [get]
+func (h *LightwellVulnerabilityHandler) globalStatistics(c echo.Context) error {
+	cid := strings.TrimSpace(c.QueryParam("cid"))
+	if cid == "" {
+		return ce.NewErrorResponse(http.StatusBadRequest, "Missing cid", "cid is required")
+	}
+	if !beaconCustomerAllowed(c, cid) {
+		return c.JSON(http.StatusOK, emptyBeaconGlobalStatistics())
+	}
+
+	resp, err := h.DaoRegistry.LightwellVulnerability.GlobalStatistics(c.Request().Context(), cid)
+	if err != nil {
+		return ce.NewErrorResponse(ce.HttpCodeForDaoError(err), "Error reading beacon global statistics", err.Error())
+	}
+	if resp.TotalVulnerabilities == nil {
+		resp.TotalVulnerabilities = []api.LightwellBeaconTotalVulnerabilityMonth{}
+	}
+	if resp.SharedVulnerabilities == nil {
+		resp.SharedVulnerabilities = []api.LightwellBeaconGlobalStatisticsMonth{}
+	}
+	if resp.SharedPackages == nil {
+		resp.SharedPackages = []api.LightwellBeaconGlobalStatisticsMonth{}
+	}
+	return c.JSON(http.StatusOK, resp)
+}
+
+func emptyBeaconGlobalStatistics() api.LightwellBeaconGlobalStatisticsResponse {
+	return api.LightwellBeaconGlobalStatisticsResponse{
+		TotalVulnerabilities:  []api.LightwellBeaconTotalVulnerabilityMonth{},
+		SharedVulnerabilities: []api.LightwellBeaconGlobalStatisticsMonth{},
+		SharedPackages:        []api.LightwellBeaconGlobalStatisticsMonth{},
+	}
 }
 
 // GetLightwellBeaconStatus godoc

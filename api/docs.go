@@ -410,6 +410,63 @@ const docTemplate = `{
                 }
             }
         },
+        "/lightwell/beacon/global_statistics/": {
+            "get": {
+                "description": "Monthly Beacon counts for one CID over the trailing 12 UTC calendar months, oldest first, with a zero for every month that has no rows.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "lightwell_vulnerabilities"
+                ],
+                "summary": "Get Lightwell beacon global statistics",
+                "operationId": "getLightwellBeaconGlobalStatistics",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Customer ID (required).",
+                        "name": "cid",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/api.LightwellBeaconGlobalStatisticsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "428": {
+                        "description": "Precondition Required",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/lightwell/beacon/packages/": {
             "get": {
                 "description": "Group matching vulnerability records by ecosystem, component name and component version.",
@@ -6083,6 +6140,45 @@ const docTemplate = `{
                 }
             }
         },
+        "api.LightwellBeaconGlobalStatisticsMonth": {
+            "type": "object",
+            "properties": {
+                "cid_count": {
+                    "description": "Count for the requested CID",
+                    "type": "integer"
+                },
+                "month": {
+                    "description": "Calendar month, 1-12",
+                    "type": "integer"
+                }
+            }
+        },
+        "api.LightwellBeaconGlobalStatisticsResponse": {
+            "type": "object",
+            "properties": {
+                "shared_packages": {
+                    "description": "Twelve months of packages another CID is also requesting fixes for, zero when none",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/api.LightwellBeaconGlobalStatisticsMonth"
+                    }
+                },
+                "shared_vulnerabilities": {
+                    "description": "Twelve months of vulnerabilities also submitted by another CID, zero when none",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/api.LightwellBeaconGlobalStatisticsMonth"
+                    }
+                },
+                "total_vulnerabilities": {
+                    "description": "Twelve months of shipped vulnerabilities, oldest first, counted in the month the first build shipped, zero when none shipped",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/api.LightwellBeaconTotalVulnerabilityMonth"
+                    }
+                }
+            }
+        },
         "api.LightwellBeaconPackage": {
             "type": "object",
             "properties": {
@@ -6267,6 +6363,23 @@ const docTemplate = `{
                 "last_processed_at": {
                     "description": "When the latest successful beacon sync started",
                     "type": "string"
+                }
+            }
+        },
+        "api.LightwellBeaconTotalVulnerabilityMonth": {
+            "type": "object",
+            "properties": {
+                "cid_count": {
+                    "description": "Those vulnerabilities linked to the requested CID",
+                    "type": "integer"
+                },
+                "global_count": {
+                    "description": "Non-duplicate vulnerabilities shipped to the Lightwell Network",
+                    "type": "integer"
+                },
+                "month": {
+                    "description": "Calendar month, 1-12",
+                    "type": "integer"
                 }
             }
         },

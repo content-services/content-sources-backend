@@ -764,3 +764,73 @@ func (suite *LightwellVulnerabilitiesSuite) TestBeaconPackageDetailPaginationPre
 	query.Set("offset", "1")
 	suite.Equal(query, next.Query())
 }
+
+func (suite *LightwellVulnerabilitiesSuite) TestGlobalStatistics() {
+	expected := api.LightwellBeaconGlobalStatisticsResponse{
+		TotalVulnerabilities: []api.LightwellBeaconTotalVulnerabilityMonth{
+			{Month: 11, GlobalCount: 4, CIDCount: 1},
+			{Month: 12, GlobalCount: 9, CIDCount: 2},
+		},
+		SharedVulnerabilities: []api.LightwellBeaconGlobalStatisticsMonth{{Month: 12, CIDCount: 3}},
+		SharedPackages:        []api.LightwellBeaconGlobalStatisticsMonth{{Month: 12, CIDCount: 2}},
+	}
+	suite.reg.LightwellVulnerability.On("GlobalStatistics", test.MockCtx(), "demo-customer-1").Return(expected, nil)
+
+	path := fmt.Sprintf("%s/lightwell/beacon/global_statistics/?cid=demo-customer-1", api.FullRootPath())
+	code, body, err := suite.serveRouter(suite.newGet(path))
+	assert.NoError(suite.T(), err)
+	assert.Equal(suite.T(), http.StatusOK, code)
+
+	var resp api.LightwellBeaconGlobalStatisticsResponse
+	assert.NoError(suite.T(), json.Unmarshal(body, &resp))
+	assert.Equal(suite.T(), expected, resp)
+}
+
+func (suite *LightwellVulnerabilitiesSuite) TestGlobalStatisticsRequiresCID() {
+	path := fmt.Sprintf("%s/lightwell/beacon/global_statistics/", api.FullRootPath())
+	code, body, err := suite.serveRouter(suite.newGet(path))
+	assert.NoError(suite.T(), err)
+	assert.Equal(suite.T(), http.StatusBadRequest, code)
+	assert.Contains(suite.T(), string(body), "cid is required")
+}
+
+func (suite *LightwellVulnerabilitiesSuite) TestGlobalStatisticsWhitespaceCID() {
+	path := fmt.Sprintf("%s/lightwell/beacon/global_statistics/?cid=%%20%%20", api.FullRootPath())
+	code, body, err := suite.serveRouter(suite.newGet(path))
+	assert.NoError(suite.T(), err)
+	assert.Equal(suite.T(), http.StatusBadRequest, code)
+	assert.Contains(suite.T(), string(body), "cid is required")
+}
+
+func (suite *LightwellVulnerabilitiesSuite) TestGlobalStatisticsHidesUnmappedCID() {
+	path := fmt.Sprintf("%s/lightwell/beacon/global_statistics/?cid=CID-99999", api.FullRootPath())
+	code, body, err := suite.serveRouter(suite.newGet(path))
+	assert.NoError(suite.T(), err)
+	assert.Equal(suite.T(), http.StatusOK, code)
+
+	var resp api.LightwellBeaconGlobalStatisticsResponse
+	assert.NoError(suite.T(), json.Unmarshal(body, &resp))
+	assert.NotNil(suite.T(), resp.TotalVulnerabilities)
+	assert.Empty(suite.T(), resp.TotalVulnerabilities)
+	assert.NotNil(suite.T(), resp.SharedVulnerabilities)
+	assert.Empty(suite.T(), resp.SharedVulnerabilities)
+	assert.NotNil(suite.T(), resp.SharedPackages)
+	assert.Empty(suite.T(), resp.SharedPackages)
+}
+
+func (suite *LightwellVulnerabilitiesSuite) TestGlobalStatisticsNotAccessible() {
+	path := fmt.Sprintf("%s/lightwell/beacon/global_statistics/?cid=demo-customer-1", api.FullRootPath())
+	code, body, err := suite.serveRouterWithAccess(suite.newGet(path), true, false)
+	assert.NoError(suite.T(), err)
+	assert.Equal(suite.T(), http.StatusBadRequest, code)
+	assert.Contains(suite.T(), string(body), "Neither the user nor account is allowed")
+}
+
+func (suite *LightwellVulnerabilitiesSuite) TestGlobalStatisticsDaoError() {
+	suite.reg.LightwellVulnerability.On("GlobalStatistics", test.MockCtx(), "demo-customer-1").Return(api.LightwellBeaconGlobalStatisticsResponse{}, &ce.DaoError{Message: "db down"})
+
+	path := fmt.Sprintf("%s/lightwell/beacon/global_statistics/?cid=demo-customer-1", api.FullRootPath())
+	code, _, err := suite.serveRouter(suite.newGet(path))
+	assert.NoError(suite.T(), err)
+	assert.Equal(suite.T(), http.StatusInternalServerError, code)
+}
