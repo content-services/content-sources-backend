@@ -65,12 +65,14 @@ func (e *Error) Error() string {
 func (e *Error) Unwrap() error { return e.cause }
 
 type client struct {
-	httpClient http.Client
-	origin     url.URL
-	prefix     []string
-	username   string
-	password   string
-	initErr    error
+	httpClient            http.Client
+	origin                url.URL
+	prefix                []string
+	username              string
+	password              string
+	initErr               error
+	unknownLengthMaxBytes int64
+	bodyIdleTimeout       time.Duration
 }
 
 // NewClient snapshots configuration and builds one reusable HTTP client.
@@ -91,6 +93,11 @@ func (*contentCertUser) Label() string { return "lightwell_content" }
 
 func (c *client) configure() error {
 	cfg := config.Get().Clients
+	if cfg.Lightwell.UnknownLengthDownloadMaxBytes <= 0 || cfg.Lightwell.DownloadBodyIdleTimeout <= 0 {
+		return &Error{Kind: ConfigurationError}
+	}
+	c.unknownLengthMaxBytes = cfg.Lightwell.UnknownLengthDownloadMaxBytes
+	c.bodyIdleTimeout = cfg.Lightwell.DownloadBodyIdleTimeout
 	origin := cfg.Pulp.LightwellContentOrigin
 	if origin == "" {
 		origin = cfg.Pulp.ContentOrigin
@@ -128,8 +135,8 @@ func (c *client) configure() error {
 	transport.MaxIdleConns = 100
 	httpClient.Transport = transport
 	// No total body deadline: large files may exceed the ordinary 90 seconds.
-	// The request context governs transfer lifetime; connection/TLS/headers are
-	// still bounded. Deployment gateway timeouts need independent verification.
+	// Individual body reads have an inactivity timeout. Connection/TLS/headers
+	// are also bounded. Deployment gateway timeouts need independent verification.
 	httpClient.Timeout = 0
 	httpClient.CheckRedirect = func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }
 	c.httpClient, c.origin = httpClient, *u
@@ -161,6 +168,13 @@ func (c *client) OpenPythonPackageFile(ctx context.Context, domain, basePath str
 	}
 	u := c.origin
 	u.Path, u.RawPath = "/"+strings.Join(parts, "/"), "/"+strings.Join(escaped, "/")
+	ctx, cancel := context.WithCancelCause(ctx)
+	bodyReturned := false
+	defer func() {
+		if !bodyReturned {
+			cancel(nil)
+		}
+	}()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return nil, &Error{Kind: MappingError}
@@ -192,7 +206,15 @@ func (c *client) OpenPythonPackageFile(ctx context.Context, domain, basePath str
 	if file.Size != nil {
 		length = *file.Size
 	}
-	return &FileResponse{Body: resp.Body, ContentLength: length}, nil
+	remaining := int64(-1)
+	if length < 0 {
+		remaining = c.unknownLengthMaxBytes
+	}
+	bodyReturned = true
+	return &FileResponse{Body: &downloadBody{
+		ReadCloser: resp.Body, ctx: ctx, cancel: cancel,
+		idleTimeout: c.bodyIdleTimeout, remaining: remaining,
+	}, ContentLength: length}, nil
 }
 
 func identityEncoding(values []string) bool {

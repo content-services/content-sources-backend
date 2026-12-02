@@ -47,7 +47,7 @@ func downloadPath(prefix, version, filename string) string {
 	return prefix + "/repositories/" + downloadRepoUUID + "/python_packages/Lightwell__Fixture/" + version + "/files/" + url.PathEscape(filename)
 }
 
-func downloadContentClient(t *testing.T, origin string) lightwell_content_client.Client {
+func downloadContentClient(t *testing.T, origin string, configure ...func(*config.Lightwell)) lightwell_content_client.Client {
 	t.Helper()
 	previous := config.Get().Clients
 	t.Cleanup(func() { config.Get().Clients = previous })
@@ -56,6 +56,9 @@ func downloadContentClient(t *testing.T, origin string) lightwell_content_client
 	cfg.Pulp.ContentPathPrefix = "/api/pulp-content/"
 	cfg.Pulp.Proxy, cfg.Pulp.CACert, cfg.Pulp.CACertPath = "", "", ""
 	cfg.Lightwell.Username, cfg.Lightwell.Password = "download-service", "service-password"
+	for _, apply := range configure {
+		apply(&cfg.Lightwell)
+	}
 	return lightwell_content_client.NewClient()
 }
 
@@ -243,7 +246,7 @@ func TestPythonFileDownloadHTTPMissingOrg(t *testing.T) {
 func TestPythonFileDownloadHTTPInterruptedStreams(t *testing.T) {
 	for _, prefix := range downloadPrefixes() {
 		for _, http2 := range []bool{false, true} {
-			for _, scenario := range []string{"known truncation", "unknown interruption", "inventory short body", "inventory overlong body"} {
+			for _, scenario := range []string{"known truncation", "unknown interruption", "inventory short body", "inventory overlong body", "unknown size limit", "unknown body inactivity", "known body inactivity"} {
 				t.Run(prefix+"/http2="+strconv.FormatBool(http2)+"/"+scenario, func(t *testing.T) {
 					var requests atomic.Int32
 					first := []byte("first-chunk\x00\xff")
@@ -265,18 +268,26 @@ func TestPythonFileDownloadHTTPInterruptedStreams(t *testing.T) {
 						if scenario == "unknown interruption" {
 							panic(http.ErrAbortHandler)
 						}
-						if scenario == "inventory overlong body" {
+						if scenario == "inventory overlong body" || scenario == "unknown size limit" {
 							_, _ = w.Write(bytes.Repeat([]byte("x"), 200))
+							if scenario == "unknown size limit" {
+								assert.NoError(t, http.NewResponseController(w).Flush())
+								<-r.Context().Done()
+							}
 						}
 						// Other cases end normally, including a clean chunked EOF
 						// inconsistent with inventory's declared size.
 					}))
 					defer upstream.Close()
 					file := zest.PythonPythonPackageContentResponse{Filename: zest.PtrString("file.whl")}
-					if scenario != "unknown interruption" {
+					if !strings.HasPrefix(scenario, "unknown") {
 						file.Size = zest.PtrInt64(100)
 					}
-					e := downloadHTTPRouter(t, downloadContentClient(t, upstream.URL), []zest.PythonPythonPackageContentResponse{file}, "3.0.1+rhlw.2", true)
+					content := downloadContentClient(t, upstream.URL, func(cfg *config.Lightwell) {
+						cfg.UnknownLengthDownloadMaxBytes = int64(len(first) + 5)
+						cfg.DownloadBodyIdleTimeout = 100 * time.Millisecond
+					})
+					e := downloadHTTPRouter(t, content, []zest.PythonPythonPackageContentResponse{file}, "3.0.1+rhlw.2", true)
 					server := httptest.NewUnstartedServer(e)
 					server.EnableHTTP2 = http2
 					if http2 {
@@ -299,15 +310,21 @@ func TestPythonFileDownloadHTTPInterruptedStreams(t *testing.T) {
 					_, err := io.ReadFull(resp.Body, initial)
 					require.NoError(t, err, "must deliver before upstream EOF")
 					assert.Equal(t, first, initial)
-					finish <- struct{}{}
+					if !strings.Contains(scenario, "inactivity") {
+						finish <- struct{}{}
+					}
 					rest, err := io.ReadAll(resp.Body)
 					require.Error(t, err, "a partial transfer must never finish successfully")
+					assert.NoError(t, resp.Request.Context().Err(), "transfer must abort before the caller's deadline")
 					if !http2 {
 						assert.ErrorIs(t, err, io.ErrUnexpectedEOF)
 					}
-					if scenario == "inventory overlong body" {
+					switch scenario {
+					case "inventory overlong body":
 						assert.Less(t, len(initial)+len(rest), 100, "withhold the final advertised byte until EOF passes")
-					} else {
+					case "unknown size limit":
+						assert.LessOrEqual(t, len(rest), 5, "must never forward bytes beyond the configured limit")
+					default:
 						assert.Empty(t, rest, "must not append JSON diagnostics")
 					}
 					assert.NotContains(t, string(rest), "errors")

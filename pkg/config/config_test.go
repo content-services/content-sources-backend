@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/content-services/content-sources-backend/pkg/errors"
 	"github.com/labstack/echo/v4"
@@ -15,6 +16,27 @@ import (
 )
 
 const MockCertData = "./test_files/cert.crt"
+
+func TestLightwellDownloadConfig(t *testing.T) {
+	for _, override := range []bool{false, true} {
+		t.Run(map[bool]string{false: "defaults", true: "environment"}[override], func(t *testing.T) {
+			v := viper.New()
+			v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
+			v.AutomaticEnv()
+			setDefaults(v)
+			wantBytes, wantTimeout := int64(1<<30), 60*time.Second
+			if override {
+				t.Setenv("CLIENTS_LIGHTWELL_UNKNOWN_LENGTH_DOWNLOAD_MAX_BYTES", "2147483648")
+				t.Setenv("CLIENTS_LIGHTWELL_DOWNLOAD_BODY_IDLE_TIMEOUT", "2m")
+				wantBytes, wantTimeout = 2<<30, 2*time.Minute
+			}
+			var loaded Configuration
+			assert.NoError(t, v.Unmarshal(&loaded))
+			assert.Equal(t, wantBytes, loaded.Clients.Lightwell.UnknownLengthDownloadMaxBytes)
+			assert.Equal(t, wantTimeout, loaded.Clients.Lightwell.DownloadBodyIdleTimeout)
+		})
+	}
+}
 
 func TestImageBuilderUsernameConfig(t *testing.T) {
 	t.Setenv("CLIENTS_PULP_IMAGE_BUILDER_USERNAME", "test-org|test-image-builder")

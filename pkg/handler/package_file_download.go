@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"mime"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -60,7 +61,7 @@ func (ph *PackageHandler) DownloadPythonPackageFile(c echo.Context) error {
 	if err != nil {
 		var lookupErr *pythonFilesLookupError
 		if errors.As(err, &lookupErr) {
-			return pythonFileDownloadServerError(c, "inventory")
+			return pythonFileDownloadServerError(c, lookupErr.stage, err)
 		}
 		return err
 	}
@@ -69,7 +70,7 @@ func (ph *PackageHandler) DownloadPythonPackageFile(c echo.Context) error {
 		return err
 	}
 	if ph.ContentClient == nil {
-		return pythonFileDownloadServerError(c, "configuration")
+		return pythonFileDownloadServerError(c, "configuration", nil)
 	}
 	ctx, cancel := context.WithCancel(c.Request().Context())
 	defer cancel()
@@ -77,12 +78,13 @@ func (ph *PackageHandler) DownloadPythonPackageFile(c echo.Context) error {
 	if err != nil {
 		var contentErr *lightwell_content_client.Error
 		if errors.As(err, &contentErr) && contentErr.Kind == lightwell_content_client.NotFoundError {
+			logPythonFileDownloadError(c, "open", err, "Python package file no longer available")
 			return ce.NewErrorResponse(http.StatusNotFound, "File not found", "The selected file is no longer available.")
 		}
-		return pythonFileDownloadServerError(c, "open")
+		return pythonFileDownloadServerError(c, "open", err)
 	}
 	if file == nil || file.Body == nil {
-		return pythonFileDownloadServerError(c, "metadata")
+		return pythonFileDownloadServerError(c, "metadata", nil)
 	}
 	defer func() {
 		cancel()
@@ -90,14 +92,17 @@ func (ph *PackageHandler) DownloadPythonPackageFile(c echo.Context) error {
 	}()
 	length := file.ContentLength
 	if length < -1 || (selected.Size != nil && (length != *selected.Size || length < 0)) {
-		return pythonFileDownloadServerError(c, "metadata")
+		return pythonFileDownloadServerError(c, "metadata", errPythonFileDownloadLengthMismatch)
 	}
 	if length == 0 {
 		// A zero Content-Length is complete as soon as headers arrive. Confirm
 		// EOF before committing so an invalid empty stream can still fail.
 		var probe [1]byte
 		if n, err := io.ReadFull(file.Body, probe[:]); n != 0 || err != io.EOF {
-			return pythonFileDownloadServerError(c, "empty body")
+			if n != 0 || err == nil {
+				err = errPythonFileDownloadLengthMismatch
+			}
+			return pythonFileDownloadServerError(c, "empty body", err)
 		}
 	}
 	header := c.Response().Header()
@@ -116,10 +121,10 @@ func (ph *PackageHandler) DownloadPythonPackageFile(c echo.Context) error {
 	// Commit unknown sizes as streaming responses, including small files, rather
 	// than allowing net/http to synthesize a Content-Length after buffering.
 	if err := writer.flush(); err != nil {
-		abortPythonFileDownload(c)
+		abortPythonFileDownload(c, err)
 	}
 	if err := copyPythonFileDownload(writer, file.Body, length); err != nil {
-		abortPythonFileDownload(c)
+		abortPythonFileDownload(c, err)
 	}
 	return nil
 }
@@ -129,15 +134,47 @@ func validPythonDownloadFilename(filename string) bool {
 		!strings.ContainsAny(filename, "/\\") && !strings.ContainsFunc(filename, unicode.IsControl)
 }
 
-// Log only the operation stage. Wrapped inventory/transport/read errors may
-// contain upstream URLs, credentials, or response bodies, including in logs.
-func pythonFileDownloadServerError(c echo.Context, stage string) error {
-	log.Ctx(c.Request().Context()).Error().Str("stage", stage).Msg("Error downloading Python package file")
+var errPythonFileDownloadLengthMismatch = errors.New("download length mismatch")
+
+// Wrapped inventory/transport/read errors may contain secrets. Log only static
+// classifications and the content client's safe kind and HTTP status fields.
+func logPythonFileDownloadError(c echo.Context, stage string, err error, message string) {
+	event := log.Ctx(c.Request().Context()).Error().Str("stage", stage).
+		Str("error_class", pythonFileDownloadErrorClass(c.Request().Context(), err))
+	var contentErr *lightwell_content_client.Error
+	if errors.As(err, &contentErr) {
+		event = event.Str("kind", string(contentErr.Kind)).Int("status_code", contentErr.StatusCode)
+	}
+	event.Msg(message)
+}
+
+func pythonFileDownloadErrorClass(ctx context.Context, err error) string {
+	switch {
+	case errors.Is(err, lightwell_content_client.ErrBodyInactivityTimeout):
+		return "body_inactivity_timeout"
+	case errors.Is(err, lightwell_content_client.ErrDownloadSizeLimit):
+		return "size_limit"
+	case errors.Is(err, context.Canceled) || errors.Is(ctx.Err(), context.Canceled):
+		return "canceled"
+	case errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return "timeout"
+	case errors.Is(err, errPythonFileDownloadLengthMismatch) || errors.Is(err, io.ErrUnexpectedEOF):
+		return "length_mismatch"
+	}
+	var timeout net.Error
+	if errors.As(err, &timeout) && timeout.Timeout() {
+		return "timeout"
+	}
+	return "other"
+}
+
+func pythonFileDownloadServerError(c echo.Context, stage string, err error) error {
+	logPythonFileDownloadError(c, stage, err, "Error downloading Python package file")
 	return ce.NewErrorResponse(http.StatusInternalServerError, "Error downloading package file", "Unable to download package file.")
 }
 
-func abortPythonFileDownload(c echo.Context) {
-	log.Ctx(c.Request().Context()).Error().Msg("Python package file transfer interrupted")
+func abortPythonFileDownload(c echo.Context, err error) {
+	logPythonFileDownloadError(c, "stream", err, "Python package file transfer interrupted")
 	// net/http closes HTTP/1 connections or resets HTTP/2 streams for this
 	// sentinel. Returning an error would let a chunked response finish normally.
 	panic(http.ErrAbortHandler)
@@ -176,8 +213,11 @@ func copyPythonFileDownload(writer io.Writer, body io.Reader, length int64) erro
 	// errored upstream could look complete to a Content-Length-aware client.
 	var tail [2]byte
 	nTail, err := io.ReadFull(body, tail[:])
+	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+		return err
+	}
 	if nTail != 1 || err != io.ErrUnexpectedEOF {
-		return errors.New("download length or final read mismatch")
+		return errPythonFileDownloadLengthMismatch
 	}
 	_, err = writer.Write(tail[:1])
 	return err

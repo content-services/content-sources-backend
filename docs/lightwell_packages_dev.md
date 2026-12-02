@@ -79,12 +79,33 @@ other failures; diagnostic errors contain classifications/status rather than
 upstream bodies, URLs, or redirect locations. The stream is not buffered or
 automatically retried after opening, and SHA-256 is not verified before delivery.
 
-There is no total HTTP body timeout. Connection establishment is limited to
-30 seconds, TLS handshake to 10 seconds, and response headers to 60 seconds;
-request-context cancellation governs body transfer. Confirm gateway/service
-timeouts before rollout. Configuration is captured once at route registration;
+Unknown-length downloads (no inventory size and no upstream `Content-Length`)
+are limited by `clients.lightwell.unknown_length_download_max_bytes`, default
+`1073741824` (1 GiB). The equivalent environment variable is
+`CLIENTS_LIGHTWELL_UNKNOWN_LENGTH_DOWNLOAD_MAX_BYTES`. The exact limit is allowed;
+one additional byte is probed but never forwarded. Exceeding the limit aborts
+the transfer; reaching the limit is not treated as a successful EOF. Known
+lengths retain their existing exact-size checks and are not subject to this cap.
+
+`clients.lightwell.download_body_idle_timeout` defaults to `60s` and can also be
+set with `CLIENTS_LIGHTWELL_DOWNLOAD_BODY_IDLE_TIMEOUT` (a Go duration, such as
+`2m`). It cancels any upstream body read that does not complete within the
+allowance, for both known and unknown sizes, including the final EOF probe.
+Each read gets a fresh allowance; time writing to a slow downstream client does
+not consume it. Both settings must be positive; zero or negative values fail
+closed when opening content. Large downloads can continue while making progress;
+there is no total HTTP body deadline. Connection establishment is limited to
+30 seconds, TLS handshake to 10 seconds, and response headers to 60 seconds.
+Caller cancellation still stops the transfer. Confirm gateway/service timeouts
+before rollout. Configuration is captured once at route registration;
 invalid optional content configuration produces a typed failure when opening a
 file, while unrelated routes can still start.
+
+Download error logs include the operation stage, a safe error class, and the
+content client's kind/status code when present. Stream failures distinguish
+cancellation, timeout, inactivity timeout, length mismatch, size limit, and other
+I/O errors. Raw causes, upstream URLs, credentials, and response bodies are not
+logged or returned by the download handler.
 
 Local Pulp core `3.123.1` / Python plugin `3.38.0` verified the direct path
 `http://localhost:8081/api/pulp-content/lightwell/python/remediated/lightwell_fixture-3.0.1%2Brhlw.2-py3-none-any.whl`

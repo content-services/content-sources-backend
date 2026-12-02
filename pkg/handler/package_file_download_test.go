@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"net/http"
@@ -179,6 +181,20 @@ func TestPythonFileDownloadGuards(t *testing.T) {
 			}
 			servePythonDownload(f)
 			assert.Equal(t, status, f.rr.Code, f.rr.Body.String())
+			if status == http.StatusInternalServerError {
+				var diagnostic map[string]any
+				require.NoError(t, json.Unmarshal(logs.Bytes(), &diagnostic))
+				stage := "mapping"
+				switch scenario {
+				case "DAO failure":
+					stage = "repository"
+				case "domain failure":
+					stage = "domain"
+				case "inventory failure":
+					stage = "inventory"
+				}
+				assert.Equal(t, stage, diagnostic["stage"])
+			}
 			for _, private := range []string{"secret", "password", "internal.invalid", "raw-body"} {
 				assert.NotContains(t, f.rr.Body.String()+logs.String(), private)
 			}
@@ -191,13 +207,16 @@ func TestPythonFileDownloadOpenErrors(t *testing.T) {
 	for _, kind := range []lightwell_content_client.ErrorKind{lightwell_content_client.ConfigurationError, lightwell_content_client.MappingError, lightwell_content_client.NotFoundError, lightwell_content_client.UpstreamError, lightwell_content_client.TransportError, lightwell_content_client.MetadataError, "untyped", "nil client"} {
 		t.Run(string(kind), func(t *testing.T) {
 			f := newPythonDownloadTest(t, "A.whl")
+			var logs bytes.Buffer
+			logger := zerolog.New(&logs)
+			f.c.SetRequest(f.c.Request().WithContext(logger.WithContext(f.c.Request().Context())))
 			f.expectRepository()
 			f.expectInventory(pythonFilesTestInventory(), nil)
 			f.handler.ContentClient = pythonDownloadClientFunc(func(context.Context, string, string, zest.PythonPythonPackageContentResponse) (*lightwell_content_client.FileResponse, error) {
 				if kind == "untyped" {
 					return nil, ce.NewErrorResponse(400, "secret", "https://user:password@internal.invalid")
 				}
-				return nil, &lightwell_content_client.Error{Kind: kind, StatusCode: 502}
+				return nil, fmt.Errorf("secret https://user:password@internal.invalid: %w", &lightwell_content_client.Error{Kind: kind, StatusCode: 502})
 			})
 			if kind == "nil client" {
 				f.handler.ContentClient = nil
@@ -208,8 +227,15 @@ func TestPythonFileDownloadOpenErrors(t *testing.T) {
 				status = http.StatusNotFound
 			}
 			assert.Equal(t, status, f.rr.Code)
-			assert.NotContains(t, f.rr.Body.String(), "secret")
-			assert.NotContains(t, f.rr.Body.String(), "internal.invalid")
+			var diagnostic map[string]any
+			require.NoError(t, json.Unmarshal(logs.Bytes(), &diagnostic))
+			if kind != "untyped" && kind != "nil client" {
+				assert.Equal(t, string(kind), diagnostic["kind"])
+				assert.Equal(t, float64(502), diagnostic["status_code"])
+				assert.Equal(t, "open", diagnostic["stage"])
+			}
+			assert.NotContains(t, f.rr.Body.String()+logs.String(), "secret")
+			assert.NotContains(t, f.rr.Body.String()+logs.String(), "internal.invalid")
 			assert.Empty(t, f.rr.Header().Get("Content-Disposition"))
 		})
 	}
@@ -285,6 +311,55 @@ func TestPythonFileDownloadStreamFailuresCloseBody(t *testing.T) {
 			assert.ErrorIs(t, openedCtx.Err(), context.Canceled)
 			assert.NotContains(t, f.rr.Body.String(), "secret")
 			assert.NotContains(t, f.rr.Body.String(), "errors")
+		})
+	}
+}
+
+type pythonDownloadErrorReader struct{ err error }
+
+func (r pythonDownloadErrorReader) Read([]byte) (int, error) { return 0, r.err }
+
+func TestPythonFileDownloadAbortDiagnostics(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		length   int64
+		reader   io.Reader
+		canceled bool
+	}{
+		{"canceled", -1, pythonDownloadErrorReader{context.Canceled}, false},
+		{"canceled", -1, errorPythonDownloadReader{}, true},
+		{"timeout", -1, pythonDownloadErrorReader{context.DeadlineExceeded}, false},
+		{"body_inactivity_timeout", -1, pythonDownloadErrorReader{lightwell_content_client.ErrBodyInactivityTimeout}, false},
+		{"size_limit", -1, pythonDownloadErrorReader{lightwell_content_client.ErrDownloadSizeLimit}, false},
+		{"length_mismatch", 3, strings.NewReader("ab"), false},
+		{"length_mismatch", 3, strings.NewReader("abcd"), false},
+		// Cancellation during the final EOF probe must retain its class.
+		{"canceled", 3, io.MultiReader(strings.NewReader("ab"), pythonDownloadErrorReader{context.Canceled}), false},
+		{"other", -1, errorPythonDownloadReader{}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newPythonDownloadTest(t, "A.whl")
+			var logs bytes.Buffer
+			logger := zerolog.New(&logs)
+			ctx, cancel := context.WithCancel(logger.WithContext(f.c.Request().Context()))
+			defer cancel()
+			f.c.SetRequest(f.c.Request().WithContext(ctx))
+			f.expectRepository()
+			f.expectInventory(pythonFilesTestInventory(), nil)
+			body := &pythonDownloadBody{Reader: tc.reader}
+			f.handler.ContentClient = pythonDownloadClientFunc(func(context.Context, string, string, zest.PythonPythonPackageContentResponse) (*lightwell_content_client.FileResponse, error) {
+				if tc.canceled {
+					cancel()
+				}
+				return &lightwell_content_client.FileResponse{Body: body, ContentLength: tc.length}, nil
+			})
+			require.PanicsWithValue(t, http.ErrAbortHandler, func() { servePythonDownload(f) })
+			assert.True(t, body.closed)
+			var diagnostic map[string]any
+			require.NoError(t, json.Unmarshal(logs.Bytes(), &diagnostic))
+			assert.Equal(t, tc.name, diagnostic["error_class"])
+			assert.Equal(t, "stream", diagnostic["stage"])
+			assert.NotContains(t, logs.String()+f.rr.Body.String(), "secret")
 		})
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -35,6 +36,8 @@ func testConfig(t *testing.T, origin string) {
 	config.Get().Clients.Pulp.Password = "management-password"
 	config.Get().Clients.Lightwell.Username = "service-user"
 	config.Get().Clients.Lightwell.Password = "service-password"
+	config.Get().Clients.Lightwell.UnknownLengthDownloadMaxBytes = 1 << 30
+	config.Get().Clients.Lightwell.DownloadBodyIdleTimeout = 60 * time.Second
 }
 
 func testClient(t *testing.T) *client {
@@ -292,7 +295,6 @@ func TestOpenPythonPackageFileMetadataAndOwnership(t *testing.T) {
 			} else {
 				require.NoError(t, err)
 				assert.Equal(t, tc.wantLength, opened.ContentLength)
-				assert.Same(t, body, opened.Body)
 				assert.Zero(t, body.closes, "successful body belongs to caller")
 				require.NoError(t, opened.Body.Close())
 				assert.Equal(t, 1, body.closes)
@@ -485,8 +487,8 @@ func TestContentClientBodyOutlivesHeaderTimeout(t *testing.T) {
 	opened, err := c.OpenPythonPackageFile(ctx, "lightwell", "python/remediated", selectedFile("file.whl", nil))
 	require.NoError(t, err)
 	defer opened.Body.Close()
-	// Hold the body open beyond the header timeout. Only the context governs
-	// body lifetime, so the remaining bytes must still arrive after release.
+	// Hold the body open beyond the header timeout, but within the body read
+	// allowance, so the remaining bytes must still arrive after release.
 	<-time.After(2 * transport.ResponseHeaderTimeout)
 	close(release)
 	data, err := io.ReadAll(opened.Body)
@@ -544,4 +546,116 @@ func TestContentClientTruncatedBodyDoesNotRetry(t *testing.T) {
 	assert.Equal(t, "abc", string(data))
 	assert.ErrorIs(t, err, io.ErrUnexpectedEOF)
 	assert.EqualValues(t, 1, requests.Load())
+}
+
+func TestContentClientRejectsInvalidDownloadLimits(t *testing.T) {
+	for _, value := range []int64{0, -1} {
+		for _, field := range []string{"size", "timeout"} {
+			t.Run(field+strconv.FormatInt(value, 10), func(t *testing.T) {
+				testConfig(t, "http://content.invalid")
+				if field == "size" {
+					config.Get().Clients.Lightwell.UnknownLengthDownloadMaxBytes = value
+				} else {
+					config.Get().Clients.Lightwell.DownloadBodyIdleTimeout = time.Duration(value)
+				}
+				_, err := NewClient().OpenPythonPackageFile(context.Background(), "owner", "python", selectedFile("file.whl", nil))
+				assertKind(t, err, ConfigurationError)
+			})
+		}
+	}
+}
+
+func TestContentClientUnknownLengthLimit(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		data  string
+		known string
+	}{
+		{"empty", "", ""},
+		{"below limit", "abc", ""},
+		{"exact limit", "abcd", ""},
+		{"over limit", "abcde", ""},
+		{"known inventory above limit", "abcde", "inventory"},
+		{"known upstream above limit", "abcde", "upstream"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if tc.known == "upstream" {
+					w.Header().Set("Content-Length", strconv.Itoa(len(tc.data)))
+				}
+				assert.NoError(t, http.NewResponseController(w).Flush())
+				_, _ = io.WriteString(w, tc.data)
+			}))
+			defer server.Close()
+			testConfig(t, server.URL)
+			config.Get().Clients.Lightwell.UnknownLengthDownloadMaxBytes = 4
+			c := testClient(t)
+			// Limits are captured at construction, not read from mutable globals.
+			config.Get().Clients.Lightwell.UnknownLengthDownloadMaxBytes = 100
+			var size *int64
+			if tc.known == "inventory" {
+				size = zest.PtrInt64(int64(len(tc.data)))
+			}
+			opened, err := c.OpenPythonPackageFile(context.Background(), "owner", "python", selectedFile("file.whl", size))
+			require.NoError(t, err)
+			defer opened.Body.Close()
+			data, err := io.ReadAll(opened.Body)
+			if tc.name == "over limit" {
+				assert.ErrorIs(t, err, ErrDownloadSizeLimit)
+				assert.Equal(t, "abcd", string(data))
+			} else {
+				assert.NoError(t, err)
+				assert.Equal(t, tc.data, string(data))
+			}
+		})
+	}
+}
+
+func TestContentClientBodyInactivityTimeout(t *testing.T) {
+	for _, http2 := range []bool{false, true} {
+		for _, length := range []int64{-1, 0, 6} {
+			t.Run(fmt.Sprintf("http2=%t/length=%d", http2, length), func(t *testing.T) {
+				cancelled := make(chan struct{})
+				server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					assert.Equal(t, http2, r.ProtoMajor == 2)
+					// Chunked HTTP/1 or HTTP/2 with no content length can stall
+					// even when inventory declares an empty file.
+					if length > 0 {
+						w.Header().Set("Content-Length", strconv.FormatInt(length, 10))
+						_, _ = io.WriteString(w, "abc")
+					}
+					assert.NoError(t, http.NewResponseController(w).Flush())
+					<-r.Context().Done()
+					close(cancelled)
+				}))
+				server.EnableHTTP2 = http2
+				server.StartTLS()
+				defer server.Close()
+				testConfig(t, server.URL)
+				config.Get().Clients.Pulp.CACert = string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}))
+				config.Get().Clients.Lightwell.DownloadBodyIdleTimeout = 50 * time.Millisecond
+				c := testClient(t)
+				transport, ok := c.httpClient.Transport.(*http.Transport)
+				require.True(t, ok)
+				transport.ForceAttemptHTTP2 = http2
+				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+				defer cancel()
+				var size *int64
+				if length >= 0 {
+					size = zest.PtrInt64(length)
+				}
+				opened, err := c.OpenPythonPackageFile(ctx, "owner", "python", selectedFile("file.whl", size))
+				require.NoError(t, err)
+				defer opened.Body.Close()
+				_, err = io.ReadAll(opened.Body)
+				assert.ErrorIs(t, err, ErrBodyInactivityTimeout)
+				assert.NoError(t, ctx.Err(), "body timeout must precede the parent deadline")
+				select {
+				case <-cancelled:
+				case <-ctx.Done():
+					t.Fatal("body timeout did not cancel upstream")
+				}
+			})
+		}
+	}
 }

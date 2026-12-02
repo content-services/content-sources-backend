@@ -32,6 +32,7 @@ type pythonFilesInventory struct {
 // pythonFilesLookupError keeps internal failures separate from public guard
 // errors. Each operation must sanitize and log its cause at its own boundary.
 type pythonFilesLookupError struct {
+	stage string
 	cause error
 }
 
@@ -64,7 +65,7 @@ func (ph *PackageHandler) lookupPythonPackageFiles(c echo.Context, coordinates p
 		if errors.As(err, &daoErr) && daoErr.NotFound {
 			return nil, ce.NewErrorResponse(http.StatusNotFound, "Repository not found", "Repository not found")
 		}
-		return nil, &pythonFilesLookupError{cause: err}
+		return nil, &pythonFilesLookupError{stage: "repository", cause: err}
 	}
 	if repo.Origin != config.OriginLightwell {
 		return nil, ce.NewErrorResponse(http.StatusNotFound, "Repository not found", "Repository not found")
@@ -73,21 +74,21 @@ func (ph *PackageHandler) lookupPythonPackageFiles(c echo.Context, coordinates p
 		return nil, ce.NewErrorResponse(http.StatusBadRequest, "Bad Request", "Repository is not a Python repository")
 	}
 	if repo.OrgID == "" || repo.PublishedDistBasePath == "" {
-		return nil, &pythonFilesLookupError{cause: errors.New("missing Python repository owner or distribution mapping")}
+		return nil, &pythonFilesLookupError{stage: "mapping", cause: errors.New("missing Python repository owner or distribution mapping")}
 	}
 	ctx := c.Request().Context()
 	// The visible repository can belong to a shared or demo org. Read its
 	// trusted owner mapping; never create a domain or use the caller's org.
 	domain, err := ph.DaoRegistry.Domain.Fetch(ctx, repo.OrgID)
 	if err != nil {
-		return nil, &pythonFilesLookupError{cause: err}
+		return nil, &pythonFilesLookupError{stage: "domain", cause: err}
 	}
 	if domain == "" {
-		return nil, &pythonFilesLookupError{cause: errors.New("missing Python repository domain mapping")}
+		return nil, &pythonFilesLookupError{stage: "mapping", cause: errors.New("missing Python repository domain mapping")}
 	}
 	files, err := ph.PulpClient.WithDomain(domain).ListPythonPackageFiles(ctx, repo.PublishedDistBasePath, coordinates.name, coordinates.version)
 	if err != nil {
-		return nil, &pythonFilesLookupError{cause: err}
+		return nil, &pythonFilesLookupError{stage: "inventory", cause: err}
 	}
 	if len(files) == 0 {
 		return nil, ce.NewErrorResponse(http.StatusNotFound, "Package release not found", "No files were found for the requested package release.")

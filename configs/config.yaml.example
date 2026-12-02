@@ -151,6 +151,9 @@ clients:
   lightwell:
     username:
     password:
+    # Positive limits for file downloads; known lengths are checked separately.
+    unknown_length_download_max_bytes: 1073741824 # 1 GiB
+    download_body_idle_timeout: 60s
     s3:
       coverage_uploads:
         url: http://localhost:9002
