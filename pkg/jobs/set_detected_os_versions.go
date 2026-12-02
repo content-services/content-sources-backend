@@ -16,13 +16,16 @@ func SetDetectedOSVersions(_ []string) {
 		log.Fatal().Err(err).Msg("failed to connect to database")
 	}
 
-	err = config.ConfigureTang()
-	if err != nil {
-		log.Fatal().Err(err).Msg("failed to configure tang")
-	}
-
 	daoReg := dao.GetDaoRegistry(db.DB)
 	ctx := context.Background()
+
+	// OS detection only needs Tang when RPM listing has not moved to Pulp.
+	if !config.FeatureAccessible(ctx, config.Get().Features.TangToZestRpmList) {
+		err = config.ConfigureTang()
+		if err != nil {
+			log.Fatal().Err(err).Msg("failed to configure tang")
+		}
+	}
 
 	pageData := api.PaginationData{
 		Limit: -1,

@@ -64,6 +64,111 @@ func TestListVersionPackagesWithFilters(t *testing.T) {
 	assert.ElementsMatch(t, RpmFields, requestQuery["fields"])
 }
 
+func TestListContentSearchPackages(t *testing.T) {
+	versions := []string{
+		"/api/pulp/owner/api/v3/repositories/rpm/rpm/a/versions/1/",
+		"/api/pulp/redhat/api/v3/repositories/rpm/rpm/b/versions/2/",
+	}
+	// Pulp's full, filtered result: the same NEVRA in two distinct content units, plus a newer build.
+	rows := []zest.ContentViewPackageResponse{
+		{PulpHref: zest.PtrString("/api/pulp/redhat/api/v3/content/rpm/packages/a/"), Name: "redhat-release", Version: "9.4", Release: "0.4.el9", Arch: "x86_64", Epoch: "0"},
+		{PulpHref: zest.PtrString("/api/pulp/owner/api/v3/content/rpm/packages/b/"), Name: "redhat-release", Version: "9.4", Release: "0.4.el9", Arch: "x86_64", Epoch: "0"},
+		{PulpHref: zest.PtrString("/api/pulp/redhat/api/v3/content/rpm/packages/c/"), Name: "redhat-release", Version: "9.5", Release: "0.1.el9", Arch: "x86_64", Epoch: "0"},
+	}
+	for _, tc := range []struct {
+		name          string
+		search        string
+		offset, limit int
+		wantLimit     string
+		wantRows      []zest.ContentViewPackageResponse
+	}{
+		{name: "sends the prefix search, page and all versions", search: "Red", offset: 1, limit: 2, wantLimit: "2", wantRows: rows[1:3]},
+		{name: "omits an empty search", limit: 10, wantLimit: "10", wantRows: rows},
+		{name: "caps the limit at the Pulp maximum", limit: 1500, wantLimit: "1000", wantRows: rows},
+		{name: "offset past the end", offset: 10, limit: 5, wantLimit: "5", wantRows: []zest.ContentViewPackageResponse{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls++
+				query := r.URL.Query()
+				assert.Equal(t, "/api/pulp/owner/api/v3/rpm/content-search/packages/", r.URL.Path)
+				assert.Equal(t, versions, query["repository_version"])
+				// search is the case-insensitive prefix filter; name would be an exact match.
+				assert.False(t, query.Has("name"))
+				assert.Equal(t, tc.search != "", query.Has("search"))
+				assert.Equal(t, tc.search, query.Get("search"))
+				assert.Equal(t, strconv.Itoa(tc.offset), query.Get("offset"))
+				assert.Equal(t, tc.wantLimit, query.Get("limit"))
+				limit, err := strconv.Atoi(query.Get("limit"))
+				require.NoError(t, err)
+				start := min(tc.offset, len(rows))
+				end := min(start+limit, len(rows))
+				w.Header().Set("Content-Type", "application/json")
+				assert.NoError(t, json.NewEncoder(w).Encode(map[string]interface{}{
+					"count": len(rows), "results": rows[start:end],
+				}))
+			}))
+			defer server.Close()
+			pulpConfig := config.Get().Clients.Pulp
+			config.Get().Clients.Pulp.Server = server.URL
+			config.Get().Clients.Pulp.Username = "test-user"
+			config.Get().Clients.Pulp.Password = "test-password"
+			config.Get().Clients.Pulp.CACert = ""
+			config.Get().Clients.Pulp.CACertPath = ""
+			config.Get().Clients.Pulp.Proxy = ""
+			t.Cleanup(func() { config.Get().Clients.Pulp = pulpConfig })
+
+			packages, total, err := GetPulpClientWithDomain("owner").ListContentSearchPackages(context.Background(), versions, tc.search, tc.offset, tc.limit)
+
+			require.NoError(t, err)
+			assert.Equal(t, 1, calls)
+			assert.Equal(t, len(rows), total)
+			require.Len(t, packages, len(tc.wantRows))
+			for i, expected := range tc.wantRows {
+				assert.Equal(t, expected.GetPulpHref(), packages[i].GetPulpHref())
+				assert.Equal(t, expected.Name, packages[i].Name)
+				assert.Equal(t, expected.Version, packages[i].Version)
+			}
+		})
+	}
+}
+
+func TestListContentSearchPackagesErrors(t *testing.T) {
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		http.Error(w, "pulp failure", http.StatusInternalServerError)
+	}))
+	defer server.Close()
+	pulpConfig := config.Get().Clients.Pulp
+	config.Get().Clients.Pulp.Server = server.URL
+	config.Get().Clients.Pulp.Username = "test-user"
+	config.Get().Clients.Pulp.Password = "test-password"
+	config.Get().Clients.Pulp.CACert = ""
+	config.Get().Clients.Pulp.CACertPath = ""
+	config.Get().Clients.Pulp.Proxy = ""
+	t.Cleanup(func() { config.Get().Clients.Pulp = pulpConfig })
+	client := GetPulpClientWithDomain("owner")
+
+	// Nothing to list makes no request.
+	packages, total, err := client.ListContentSearchPackages(context.Background(), nil, "", 0, 100)
+	require.NoError(t, err)
+	assert.Empty(t, packages)
+	assert.Zero(t, total)
+	assert.Zero(t, calls)
+
+	_, _, err = client.ListContentSearchPackages(context.Background(), []string{"/version/1/"}, "", 0, 100)
+	require.ErrorContains(t, err, "pulp failure")
+	assert.Equal(t, 1, calls)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, _, err = client.ListContentSearchPackages(ctx, []string{"/version/1/"}, "", 0, 100)
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Equal(t, 1, calls)
+}
+
 func TestListVersionPackagesWithFiltersWithoutOptionalFilters(t *testing.T) {
 	var requestQuery url.Values
 	var requestPath string
