@@ -87,9 +87,15 @@ func notScanned(reason string) FileResult {
 // scanTar adds up the findings in the UTF-8 text members of a plain tar. A tar
 // that cannot be read to its end is partial: the members read before the error
 // are counted.
+//
+// The logical size of a member can be far larger than the tar itself, since
+// sparse members are expanded with zeros when read, so at most MaxFileBytes of
+// member content is read in total. Members that do not fit are skipped, which
+// makes the result partial.
 func scanTar(data []byte) FileResult {
 	sc := newScanner()
 	partial := false
+	remaining := int64(MaxFileBytes)
 	tr := tar.NewReader(bytes.NewReader(data))
 	for {
 		hdr, err := tr.Next()
@@ -103,11 +109,16 @@ func scanTar(data []byte) FileResult {
 		if hdr.Typeflag != tar.TypeReg {
 			continue
 		}
-		body, err := io.ReadAll(tr)
-		if err != nil {
+		if hdr.Size > remaining {
+			partial = true
+			continue
+		}
+		body, err := io.ReadAll(io.LimitReader(tr, remaining+1))
+		if err != nil || int64(len(body)) > remaining {
 			partial = true
 			break
 		}
+		remaining -= int64(len(body))
 		if isCompressed(body) || !isText(body) {
 			partial = true
 			continue
