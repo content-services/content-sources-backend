@@ -325,6 +325,11 @@ features:
     enabled: false
     accounts: #["lightwellNotifAccount"]
     organizations: #["lightwellNotifOrg"]
+  partner_repositories:
+    enabled: false
+    accounts: #["partnerRepoAccount"]
+    users: #["partnerRepoUser"]
+    organizations: #["partnerRepoOrg"]
   admin_partner_repositories:
     enabled: false
     accounts: #["partnerRepoAdminAccount"]
