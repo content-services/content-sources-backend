@@ -88,8 +88,8 @@ github.com/content-services/tang v0.0.31 h1:qZcdUAtC85ht3YuFAZ7qfKmq9X1mdSo+/bYP
 github.com/content-services/tang v0.0.31/go.mod h1:Z969TdEJaoRHxhpZ89Gi25RFVj1dBjEiFzhsGppyz8g=
 github.com/content-services/yummy v1.0.21 h1:xrO0AkNKddzrpZ3vfmG9Ngfj4NSQdwf/n+m7AtG9ap8=
 github.com/content-services/yummy v1.0.21/go.mod h1:27Kym9Ba+gIo41iuT+l0SxtpbyE3LLOay3v2PnHOvik=
-github.com/content-services/zest/release/v2026 v2026.11.1795434251 h1:ALO9H9g+LIgr/ROGK6C4ORJBUuBlu93WtigoDx+Q6AA=
-github.com/content-services/zest/release/v2026 v2026.11.1795434251/go.mod h1:i8k1LtrCSvCKr3lYqDpeVw3qWIyUAPxk1uF/oyRE3ME=
+github.com/content-services/zest/release/v2026 v2026.11.1795787774 h1:f0Y9AywU52okMAw99LJtgc4cI/LM1Uf0ip01uQNeABo=
+github.com/content-services/zest/release/v2026 v2026.11.1795787774/go.mod h1:i8k1LtrCSvCKr3lYqDpeVw3qWIyUAPxk1uF/oyRE3ME=
 github.com/cpuguy83/go-md2man/v2 v2.0.7 h1:zbFlGlXEAKlwXpmvle3d8Oe3YnkKIK4xSRTd3sHPnBo=
 github.com/cpuguy83/go-md2man/v2 v2.0.7/go.mod h1:oOW0eioCTA6cOiMLiUPZOpcVxMig6NIQQ7OS05n1F4g=
 github.com/ctreminiom/go-atlassian/v2 v2.12.0 h1:qMh5QYNMeJEaSWzeLw4IoNh31Behgd2ymUHbOzDQ2/M=
