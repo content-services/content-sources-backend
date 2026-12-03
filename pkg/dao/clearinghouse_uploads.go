@@ -42,6 +42,12 @@ type ClearinghouseUploadFile struct {
 	Username   string
 	Submission bool
 	CreatedAt  time.Time
+	// ScanStatus, NotScannedReason, and FindingsSummary are the scan of a
+	// reproducer file. They are nil for the submission JSON, whose findings are
+	// stored on the upload, and for files uploaded before scanning was added.
+	ScanStatus       *string
+	NotScannedReason *string
+	FindingsSummary  *api.ClearinghouseFindingsSummary
 }
 
 type CreateClearinghouseUploadParams struct {
@@ -82,6 +88,12 @@ type CreateClearinghouseUploadFileParams struct {
 	Filepath   string
 	Username   string
 	Submission bool
+	// ScanStatus, NotScannedReason, and FindingsSummary are the scan of a
+	// reproducer file. They are nil for the submission JSON, whose findings are
+	// stored on the upload, and for files uploaded before scanning was added.
+	ScanStatus       *string
+	NotScannedReason *string
+	FindingsSummary  *api.ClearinghouseFindingsSummary
 }
 
 // ClearinghouseUploadPackage is one unique package parsed from a submission.
@@ -208,18 +220,19 @@ func (d clearinghouseUploadDaoImpl) CreateWithFiles(ctx context.Context, upload 
 	}
 	out := make([]ClearinghouseUploadFile, 0, len(files))
 	for _, file := range files {
-		fileRow, err := q.CreateClearinghouseUploadFile(ctx, store.CreateClearinghouseUploadFileParams{
-			Uuid:                    file.UUID,
-			ClearinghouseUploadUuid: file.UploadUUID,
-			Filename:                file.Filename,
-			Filepath:                file.Filepath,
-			Username:                file.Username,
-			Submission:              file.Submission,
-		})
+		fileParams, err := clearinghouseUploadFileToStore(file)
 		if err != nil {
 			return ClearinghouseUpload{}, nil, err
 		}
-		out = append(out, clearinghouseUploadFileFromStore(fileRow))
+		fileRow, err := q.CreateClearinghouseUploadFile(ctx, fileParams)
+		if err != nil {
+			return ClearinghouseUpload{}, nil, err
+		}
+		stored, err := clearinghouseUploadFileFromStore(fileRow)
+		if err != nil {
+			return ClearinghouseUpload{}, nil, err
+		}
+		out = append(out, stored)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return ClearinghouseUpload{}, nil, err
@@ -300,18 +313,15 @@ func (d clearinghouseUploadDaoImpl) CreateFile(ctx context.Context, params Creat
 	if err := d.requireQuerier(); err != nil {
 		return ClearinghouseUploadFile{}, err
 	}
-	row, err := d.querier.CreateClearinghouseUploadFile(ctx, store.CreateClearinghouseUploadFileParams{
-		Uuid:                    params.UUID,
-		ClearinghouseUploadUuid: params.UploadUUID,
-		Filename:                params.Filename,
-		Filepath:                params.Filepath,
-		Username:                params.Username,
-		Submission:              params.Submission,
-	})
+	fileParams, err := clearinghouseUploadFileToStore(params)
 	if err != nil {
 		return ClearinghouseUploadFile{}, err
 	}
-	return clearinghouseUploadFileFromStore(row), nil
+	row, err := d.querier.CreateClearinghouseUploadFile(ctx, fileParams)
+	if err != nil {
+		return ClearinghouseUploadFile{}, err
+	}
+	return clearinghouseUploadFileFromStore(row)
 }
 
 func (d clearinghouseUploadDaoImpl) CreateFiles(ctx context.Context, params []CreateClearinghouseUploadFileParams, afterCommit func([]ClearinghouseUploadFile) error) ([]ClearinghouseUploadFile, error) {
@@ -344,18 +354,19 @@ func (d clearinghouseUploadDaoImpl) CreateFiles(ctx context.Context, params []Cr
 	}
 	out := make([]ClearinghouseUploadFile, 0, len(params))
 	for _, file := range params {
-		row, err := q.CreateClearinghouseUploadFile(ctx, store.CreateClearinghouseUploadFileParams{
-			Uuid:                    file.UUID,
-			ClearinghouseUploadUuid: file.UploadUUID,
-			Filename:                file.Filename,
-			Filepath:                file.Filepath,
-			Username:                file.Username,
-			Submission:              file.Submission,
-		})
+		fileParams, err := clearinghouseUploadFileToStore(file)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, clearinghouseUploadFileFromStore(row))
+		row, err := q.CreateClearinghouseUploadFile(ctx, fileParams)
+		if err != nil {
+			return nil, err
+		}
+		stored, err := clearinghouseUploadFileFromStore(row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, stored)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
@@ -384,7 +395,9 @@ func (d clearinghouseUploadDaoImpl) DeleteIfUploading(ctx context.Context, uploa
 		if err != nil {
 			return err
 		}
-		files = clearinghouseUploadFilesFromStore(rows)
+		if files, err = clearinghouseUploadFilesFromStore(rows); err != nil {
+			return err
+		}
 		return q.DeleteClearinghouseUpload(ctx, uploadID)
 	})
 	if err != nil {
@@ -406,7 +419,9 @@ func (d clearinghouseUploadDaoImpl) DeleteFileIfUploading(ctx context.Context, u
 		if err != nil {
 			return err
 		}
-		file = clearinghouseUploadFileFromStore(row)
+		if file, err = clearinghouseUploadFileFromStore(row); err != nil {
+			return err
+		}
 		return q.DeleteClearinghouseUploadFile(ctx, file.UUID)
 	})
 	if err != nil {
@@ -460,7 +475,7 @@ func (d clearinghouseUploadDaoImpl) ListFiles(ctx context.Context, uploadID uuid
 	if err != nil {
 		return nil, err
 	}
-	return clearinghouseUploadFilesFromStore(rows), nil
+	return clearinghouseUploadFilesFromStore(rows)
 }
 
 func (d clearinghouseUploadDaoImpl) ListFilesByUploads(ctx context.Context, uploadIDs []uuid.UUID) ([]ClearinghouseUploadFile, error) {
@@ -471,7 +486,7 @@ func (d clearinghouseUploadDaoImpl) ListFilesByUploads(ctx context.Context, uplo
 	if err != nil {
 		return nil, err
 	}
-	return clearinghouseUploadFilesFromStore(rows), nil
+	return clearinghouseUploadFilesFromStore(rows)
 }
 
 func (d clearinghouseUploadDaoImpl) GetFileByName(ctx context.Context, uploadID uuid.UUID, filename string) (ClearinghouseUploadFile, error) {
@@ -485,7 +500,7 @@ func (d clearinghouseUploadDaoImpl) GetFileByName(ctx context.Context, uploadID 
 	if err != nil {
 		return ClearinghouseUploadFile{}, err
 	}
-	return clearinghouseUploadFileFromStore(row), nil
+	return clearinghouseUploadFileFromStore(row)
 }
 
 func (d clearinghouseUploadDaoImpl) ListPackages(ctx context.Context, uploadID uuid.UUID, params ListClearinghouseUploadPackagesParams) ([]ClearinghouseUploadPackage, int64, error) {
@@ -623,22 +638,57 @@ func clearinghouseUploadFromStore(row store.ClearinghouseUpload) (ClearinghouseU
 	}, nil
 }
 
-func clearinghouseUploadFilesFromStore(rows []store.ClearinghouseUploadFile) []ClearinghouseUploadFile {
+func clearinghouseUploadFilesFromStore(rows []store.ClearinghouseUploadFile) ([]ClearinghouseUploadFile, error) {
 	out := make([]ClearinghouseUploadFile, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, clearinghouseUploadFileFromStore(row))
+		file, err := clearinghouseUploadFileFromStore(row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, file)
 	}
-	return out
+	return out, nil
 }
 
-func clearinghouseUploadFileFromStore(row store.ClearinghouseUploadFile) ClearinghouseUploadFile {
-	return ClearinghouseUploadFile{
-		UUID:       row.Uuid,
-		UploadUUID: row.ClearinghouseUploadUuid,
-		Filename:   row.Filename,
-		Filepath:   row.Filepath,
-		Username:   row.Username,
-		Submission: row.Submission,
-		CreatedAt:  row.CreatedAt,
+func clearinghouseUploadFileFromStore(row store.ClearinghouseUploadFile) (ClearinghouseUploadFile, error) {
+	var findingsSummary *api.ClearinghouseFindingsSummary
+	if len(row.FindingsSummary) > 0 {
+		findingsSummary = &api.ClearinghouseFindingsSummary{}
+		if err := json.Unmarshal(row.FindingsSummary, findingsSummary); err != nil {
+			return ClearinghouseUploadFile{}, fmt.Errorf("decoding findings summary of clearinghouse upload file %s: %w", row.Uuid, err)
+		}
 	}
+	return ClearinghouseUploadFile{
+		UUID:             row.Uuid,
+		UploadUUID:       row.ClearinghouseUploadUuid,
+		Filename:         row.Filename,
+		Filepath:         row.Filepath,
+		Username:         row.Username,
+		Submission:       row.Submission,
+		CreatedAt:        row.CreatedAt,
+		ScanStatus:       row.ScanStatus,
+		NotScannedReason: row.NotScannedReason,
+		FindingsSummary:  findingsSummary,
+	}, nil
+}
+
+func clearinghouseUploadFileToStore(file CreateClearinghouseUploadFileParams) (store.CreateClearinghouseUploadFileParams, error) {
+	var findingsSummary []byte
+	if file.FindingsSummary != nil {
+		var err error
+		if findingsSummary, err = json.Marshal(file.FindingsSummary); err != nil {
+			return store.CreateClearinghouseUploadFileParams{}, err
+		}
+	}
+	return store.CreateClearinghouseUploadFileParams{
+		Uuid:                    file.UUID,
+		ClearinghouseUploadUuid: file.UploadUUID,
+		Filename:                file.Filename,
+		Filepath:                file.Filepath,
+		Username:                file.Username,
+		Submission:              file.Submission,
+		ScanStatus:              file.ScanStatus,
+		NotScannedReason:        file.NotScannedReason,
+		FindingsSummary:         findingsSummary,
+	}, nil
 }

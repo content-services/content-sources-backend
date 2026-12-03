@@ -300,3 +300,88 @@ func TestClearinghouseUploadDaoWithoutPackages(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, created.PackageSummary)
 }
+
+func TestClearinghouseUploadDaoFileScanResult(t *testing.T) {
+	ctx := context.Background()
+	uploads := GetDaoRegistry(db.DB).ClearinghouseUpload
+	pool := db.LightwellPool()
+	require.NotNil(t, pool)
+
+	uploadID := uuid.New()
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), "DELETE FROM clearinghouse_uploads WHERE uuid = $1", uploadID)
+	})
+	_, _, err := uploads.CreateWithFiles(ctx, CreateClearinghouseUploadParams{
+		UUID:     uploadID,
+		OrgID:    "clearinghouse-dao-" + uuid.NewString(),
+		Username: "author",
+		Name:     "Scanned",
+		Filename: "submission.json",
+		Status:   api.ClearinghouseSubmissionStatusPending,
+	}, []CreateClearinghouseUploadFileParams{{
+		UUID:       uuid.New(),
+		UploadUUID: uploadID,
+		Filename:   "submission.json",
+		Filepath:   "uploads/" + uploadID.String() + "/submission.json",
+		Username:   "author",
+		Submission: true,
+	}}, nil)
+	require.NoError(t, err)
+
+	scanned, partial, notScanned := "scanned", "partially_scanned", "not_scanned"
+	compressed := "compressed"
+	findings := &api.ClearinghouseFindingsSummary{Total: 3, Emails: 2, IPAddresses: 1}
+	file := func(name string) CreateClearinghouseUploadFileParams {
+		return CreateClearinghouseUploadFileParams{
+			UUID:       uuid.New(),
+			UploadUUID: uploadID,
+			Filename:   name,
+			Filepath:   "uploads/" + uploadID.String() + "/" + name,
+			Username:   "author",
+		}
+	}
+	text := file("poc.sh")
+	text.ScanStatus = &scanned
+	text.FindingsSummary = findings
+	tarball := file("poc.tar")
+	tarball.ScanStatus = &partial
+	tarball.FindingsSummary = &api.ClearinghouseFindingsSummary{}
+	archive := file("poc.zip")
+	archive.ScanStatus = &notScanned
+	archive.NotScannedReason = &compressed
+	created, err := uploads.CreateFiles(ctx, []CreateClearinghouseUploadFileParams{text, tarball, archive}, nil)
+	require.NoError(t, err)
+	require.Len(t, created, 3)
+	assert.Equal(t, findings, created[0].FindingsSummary)
+
+	files, err := uploads.ListFiles(ctx, uploadID)
+	require.NoError(t, err)
+	byName := map[string]ClearinghouseUploadFile{}
+	for _, f := range files {
+		byName[f.Filename] = f
+	}
+
+	// The submission JSON has no file scan result; its findings are on the upload.
+	assert.Nil(t, byName["submission.json"].ScanStatus)
+	assert.Nil(t, byName["submission.json"].NotScannedReason)
+	assert.Nil(t, byName["submission.json"].FindingsSummary)
+
+	assert.Equal(t, &scanned, byName["poc.sh"].ScanStatus)
+	assert.Nil(t, byName["poc.sh"].NotScannedReason)
+	assert.Equal(t, findings, byName["poc.sh"].FindingsSummary)
+
+	assert.Equal(t, &partial, byName["poc.tar"].ScanStatus)
+	assert.Equal(t, &api.ClearinghouseFindingsSummary{}, byName["poc.tar"].FindingsSummary)
+
+	assert.Equal(t, &notScanned, byName["poc.zip"].ScanStatus)
+	assert.Equal(t, &compressed, byName["poc.zip"].NotScannedReason)
+	assert.Nil(t, byName["poc.zip"].FindingsSummary)
+
+	invalid := "maybe"
+	bad := file("bad.txt")
+	bad.ScanStatus = &invalid
+	_, err = uploads.CreateFiles(ctx, []CreateClearinghouseUploadFileParams{bad}, nil)
+	var pgErr *pgconn.PgError
+	require.ErrorAs(t, err, &pgErr)
+	assert.Equal(t, "23514", pgErr.Code)
+}

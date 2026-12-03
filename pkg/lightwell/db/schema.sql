@@ -247,7 +247,10 @@ CREATE TABLE clearinghouse_upload_files (
     filepath TEXT NOT NULL,
     username TEXT NOT NULL,
     submission BOOLEAN NOT NULL DEFAULT false,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    scan_status TEXT CHECK (scan_status IN ('scanned', 'partially_scanned', 'not_scanned')),
+    not_scanned_reason TEXT,
+    findings_summary JSONB
 );
 
 CREATE UNIQUE INDEX idx_clearinghouse_upload_files_upload_uuid_filename

@@ -797,6 +797,7 @@ func prepareClearinghouseFiles(headers []*multipart.FileHeader) ([]preparedClear
 type openedClearinghouseFile struct {
 	body multipart.File
 	size int64
+	scan scan.FileResult
 }
 
 func (h *ClearinghouseHandler) storeNewClearinghouseJSONSubmission(c echo.Context, upload dao.CreateClearinghouseUploadParams, body []byte) (dao.ClearinghouseUpload, []dao.ClearinghouseUploadFile, error) {
@@ -869,7 +870,13 @@ func (h *ClearinghouseHandler) prepareClearinghouseStore(c echo.Context, uploadI
 			closeOpened()
 			return nil, nil, nil, err
 		}
-		opened = append(opened, openedClearinghouseFile{body: body, size: size})
+		result, err := scanClearinghouseFile(body, size)
+		if err != nil {
+			body.Close()
+			closeOpened()
+			return nil, nil, nil, err
+		}
+		opened = append(opened, openedClearinghouseFile{body: body, size: size, scan: result})
 	}
 	params := make([]dao.CreateClearinghouseUploadFileParams, len(files))
 	for i := range files {
@@ -880,6 +887,7 @@ func (h *ClearinghouseHandler) prepareClearinghouseStore(c echo.Context, uploadI
 			Filepath:   clearinghouseStorageKey(uploadID, files[i].name),
 			Username:   username,
 		}
+		setClearinghouseFileScan(&params[i], opened[i].scan)
 	}
 	return opened, params, closeOpened, nil
 }
@@ -938,6 +946,30 @@ func openClearinghouseFile(file preparedClearinghouseFile) (multipart.File, int6
 		return nil, 0, ce.NewErrorResponse(http.StatusInternalServerError, "Error uploading clearinghouse submission", err.Error())
 	}
 	return body, n, nil
+}
+
+// scanClearinghouseFile counts the possible personal data and secrets in an
+// opened reproducer file, then rewinds it so it is stored unchanged.
+func scanClearinghouseFile(body multipart.File, size int64) (scan.FileResult, error) {
+	result, err := scan.File(body, size)
+	if err != nil {
+		return scan.FileResult{}, ce.NewErrorResponse(http.StatusBadRequest, "Error reading upload", err.Error())
+	}
+	if _, err = body.Seek(0, io.SeekStart); err != nil {
+		return scan.FileResult{}, ce.NewErrorResponse(http.StatusInternalServerError, "Error uploading clearinghouse submission", err.Error())
+	}
+	return result, nil
+}
+
+// setClearinghouseFileScan stores a file's scan result on its row.
+func setClearinghouseFileScan(params *dao.CreateClearinghouseUploadFileParams, result scan.FileResult) {
+	params.ScanStatus = &result.Status
+	if result.Reason != "" {
+		params.NotScannedReason = &result.Reason
+	}
+	if result.Stats != nil {
+		params.FindingsSummary = clearinghouseFindingsSummary(result.Stats)
+	}
 }
 
 func (h *ClearinghouseHandler) visibleUpload(c echo.Context, caller clearinghouseCaller) (dao.ClearinghouseUpload, error) {

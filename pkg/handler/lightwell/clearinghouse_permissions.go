@@ -227,13 +227,16 @@ func (p clearinghouseCaller) submission(upload dao.ClearinghouseUpload, files []
 	outFiles := make([]api.ClearinghouseSubmissionFile, 0, len(files))
 	for _, file := range files {
 		outFiles = append(outFiles, api.ClearinghouseSubmissionFile{
-			UUID:        file.UUID.String(),
-			Filename:    file.Filename,
-			Username:    file.Username,
-			Submission:  file.Submission,
-			CreatedAt:   file.CreatedAt,
-			CanDelete:   canDeleteFile,
-			CanDownload: canDownload,
+			UUID:             file.UUID.String(),
+			Filename:         file.Filename,
+			Username:         file.Username,
+			Submission:       file.Submission,
+			CreatedAt:        file.CreatedAt,
+			ScanStatus:       file.ScanStatus,
+			NotScannedReason: file.NotScannedReason,
+			FindingsSummary:  file.FindingsSummary,
+			CanDelete:        canDeleteFile,
+			CanDownload:      canDownload,
 		})
 	}
 	var count *int

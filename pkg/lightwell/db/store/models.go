@@ -37,6 +37,9 @@ type ClearinghouseUploadFile struct {
 	Username                string    `json:"username"`
 	Submission              bool      `json:"submission"`
 	CreatedAt               time.Time `json:"created_at"`
+	ScanStatus              *string   `json:"scan_status"`
+	NotScannedReason        *string   `json:"not_scanned_reason"`
+	FindingsSummary         []byte    `json:"findings_summary"`
 }
 
 type ClearinghouseUploadPackage struct {
