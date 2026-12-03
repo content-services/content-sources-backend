@@ -21,7 +21,7 @@ services:
       timeout: 3s
 
   migration_service:
-    image: "quay.io/redhat-services-prod/pulp-services-tenant/pulp:latest"
+    image: "quay.io/redhat-services-prod/pulp-services-tenant/pulp:370c42f"
     pull_policy: always
     platform: linux/amd64
     depends_on:
@@ -35,7 +35,7 @@ services:
       - "pulp:/var/lib/pulp"
 
   set_init_password_service:
-    image: "quay.io/redhat-services-prod/pulp-services-tenant/pulp:latest"
+    image: "quay.io/redhat-services-prod/pulp-services-tenant/pulp:370c42f"
     pull_policy: always
     platform: linux/amd64
     command: set_init_password.sh
@@ -50,7 +50,7 @@ services:
       - "pulp:/var/lib/pulp"
 
   init_service_account:
-    image: "quay.io/redhat-services-prod/pulp-services-tenant/pulp:latest"
+    image: "quay.io/redhat-services-prod/pulp-services-tenant/pulp:370c42f"
     pull_policy: always
     platform: linux/amd64
     command: python3 /etc/pulp/init_service_account.py
@@ -80,7 +80,7 @@ services:
       test: ["CMD", "redis-cli", "--raw", "incr", "ping"]
 
   pulp_api:
-    image: "quay.io/redhat-services-prod/pulp-services-tenant/pulp:latest"
+    image: "quay.io/redhat-services-prod/pulp-services-tenant/pulp:370c42f"
     pull_policy: always
     platform: linux/amd64
     deploy:
@@ -111,7 +111,7 @@ services:
     restart: always
 
   pulp_content:
-    image: "quay.io/redhat-services-prod/pulp-services-tenant/pulp:latest"
+    image: "quay.io/redhat-services-prod/pulp-services-tenant/pulp:370c42f"
     pull_policy: always
     platform: linux/amd64
     deploy:
@@ -138,7 +138,7 @@ services:
     restart: always
 
   pulp_worker:
-    image: "quay.io/redhat-services-prod/pulp-services-tenant/pulp:latest"
+    image: "quay.io/redhat-services-prod/pulp-services-tenant/pulp:370c42f"
     pull_policy: always
     platform: linux/amd64
     deploy:
