@@ -40,7 +40,8 @@ func TestTermsMiddlewareRoutes(t *testing.T) {
 		}
 	}
 
-	RegisterPackageRoutes(group, reg.ToDaoRegistry(), nil, nil, guard)
+	RegisterPackageRoutes(group, reg.ToDaoRegistry(), nil, nil, nil, guard)
+	RegisterPackageRoutes(router.Group(api.MajorRootPath()), reg.ToDaoRegistry(), nil, nil, nil, guard)
 	RegisterLightwellPackageRoutes(group, reg.ToDaoRegistry(), nil, nil, &fsClient, guard)
 	RegisterCoverageReportRoutes(group, reg.ToDaoRegistry(), &taskClient, nil, &fsClient, guard)
 	RegisterLightwellVulnerabilityRoutes(group, reg.ToDaoRegistry(), guard)
@@ -59,6 +60,7 @@ func TestTermsMiddlewareRoutes(t *testing.T) {
 		{http.MethodGet, "/repositories/repo/python_packages/name", nil},
 		{http.MethodGet, "/repositories/repo/python_packages/name/version", nil},
 		{http.MethodGet, "/repositories/repo/python_packages/name/version/files", nil},
+		{http.MethodGet, "/repositories/repo/python_packages/name/version/files/file.whl", nil},
 		{http.MethodGet, "/repositories/repo/javascript_packages/scope/name", nil},
 		{http.MethodGet, "/repositories/repo/javascript_packages/scope/name/version", nil},
 		{http.MethodGet, "/lightwell/packages", nil},
@@ -100,6 +102,13 @@ func TestTermsMiddlewareRoutes(t *testing.T) {
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, api.FullRootPath()+"/repositories/", nil))
 		assert.Equal(t, http.StatusOK, recorder.Code)
+	})
+	t.Run("download v1 alias uses terms guard", func(t *testing.T) {
+		rr := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, api.MajorRootPath()+"/repositories/repo/python_packages/name/version/files/file.whl", nil)
+		router.ServeHTTP(rr, req)
+		assert.Equal(t, http.StatusPreconditionRequired, rr.Code)
+		assert.Equal(t, "terms guard invoked", rr.Body.String())
 	})
 	t.Run("terms check remains unguarded", func(t *testing.T) {
 		recorder := httptest.NewRecorder()

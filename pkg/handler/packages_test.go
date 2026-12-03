@@ -59,7 +59,7 @@ func (suite *PackagesSuite) recordPackages(req *http.Request) *httptest.Response
 	router.HTTPErrorHandler = config.CustomHTTPErrorHandler
 	pathPrefix := router.Group(api.FullRootPath())
 
-	RegisterPackageRoutes(pathPrefix, suite.reg.ToDaoRegistry(), suite.tangClient, suite.pulpClient)
+	RegisterPackageRoutes(pathPrefix, suite.reg.ToDaoRegistry(), suite.tangClient, suite.pulpClient, nil)
 
 	rr := httptest.NewRecorder()
 	router.ServeHTTP(rr, req)

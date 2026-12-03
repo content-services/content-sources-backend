@@ -191,9 +191,11 @@ func (p Pulp) ImageBuilderIdentity() (string, string, error) {
 }
 
 type Lightwell struct {
-	Username string
-	Password string
-	S3       S3 `mapstructure:"s3"`
+	Username                      string
+	Password                      string
+	S3                            S3            `mapstructure:"s3"`
+	UnknownLengthDownloadMaxBytes int64         `mapstructure:"unknown_length_download_max_bytes"`
+	DownloadBodyIdleTimeout       time.Duration `mapstructure:"download_body_idle_timeout"`
 	// CIDOrgID is the mapping object from the cid-org-id-mapping secret
 	// (app-interface/lightwell-stams/<env>/cid_org_id, key mapping).
 	// Shape: {"CID-00000": ["20007461", "20012872"]}.
@@ -503,6 +505,8 @@ func setDefaults(v *viper.Viper) {
 
 	v.SetDefault("clients.lightwell.username", "")
 	v.SetDefault("clients.lightwell.password", "")
+	v.SetDefault("clients.lightwell.unknown_length_download_max_bytes", int64(1<<30))
+	v.SetDefault("clients.lightwell.download_body_idle_timeout", 60*time.Second)
 
 	v.SetDefault("clients.pulp.server", "")
 	v.SetDefault("clients.pulp.download_policy", "immediate")

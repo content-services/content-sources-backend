@@ -5,6 +5,7 @@ import (
 
 	"github.com/content-services/content-sources-backend/pkg/api"
 	"github.com/content-services/content-sources-backend/pkg/clients/feature_service_client"
+	"github.com/content-services/content-sources-backend/pkg/clients/lightwell_content_client"
 	"github.com/content-services/content-sources-backend/pkg/clients/pulp_client"
 	"github.com/content-services/content-sources-backend/pkg/dao"
 	ce "github.com/content-services/content-sources-backend/pkg/errors"
@@ -24,7 +25,7 @@ type LightwellPackageHandler struct {
 	PackageHandler handler.PackageHandler
 }
 
-func RegisterLightwellPackageRoutes(engine *echo.Group, daoReg *dao.DaoRegistry, tangClient tangy.Tangy, pulpClient pulp_client.PulpClient, fsClient *feature_service_client.FeatureServiceClient, middleware ...echo.MiddlewareFunc) {
+func RegisterLightwellPackageRoutes(engine *echo.Group, daoReg *dao.DaoRegistry, tangClient tangy.Tangy, pulpClient pulp_client.PulpClient, contentClient lightwell_content_client.Client, fsClient *feature_service_client.FeatureServiceClient, middleware ...echo.MiddlewareFunc) {
 	h := LightwellPackageHandler{
 		LightwellPackagesHandler: handler.LightwellPackagesHandler{
 			DaoRegistry:          *daoReg,
@@ -33,9 +34,10 @@ func RegisterLightwellPackageRoutes(engine *echo.Group, daoReg *dao.DaoRegistry,
 			FeatureServiceClient: *fsClient,
 		},
 		PackageHandler: handler.PackageHandler{
-			DaoRegistry: *daoReg,
-			TangClient:  tangClient,
-			PulpClient:  pulpClient,
+			DaoRegistry:   *daoReg,
+			TangClient:    tangClient,
+			PulpClient:    pulpClient,
+			ContentClient: contentClient,
 		},
 	}
 	addLightwellRoute(engine, http.MethodGet, "/packages", h.listPackages, rbac.RbacVerbRead, middleware...)
@@ -45,6 +47,7 @@ func RegisterLightwellPackageRoutes(engine *echo.Group, daoReg *dao.DaoRegistry,
 	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/java_packages/:group/:name/:version", h.getJavaPackageDetail, rbac.RbacVerbRead, middleware...)
 	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/python_packages/:name/:version", h.getPythonPackageDetail, rbac.RbacVerbRead, middleware...)
 	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/python_packages/:name/:version/files", h.listPythonPackageFiles, rbac.RbacVerbRead, middleware...)
+	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/python_packages/:name/:version/files/:filename", h.downloadPythonPackageFile, rbac.RbacVerbRead, middleware...)
 	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/python_packages/:name", h.getPythonPackageVersions, rbac.RbacVerbRead, middleware...)
 	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/javascript_packages/:scope/:name/:version", h.getJsPackageDetail, rbac.RbacVerbRead, middleware...)
 	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/javascript_packages/:scope/:name", h.getJsPackageVersions, rbac.RbacVerbRead, middleware...)
@@ -185,7 +188,7 @@ func (h *LightwellPackageHandler) getPythonPackageDetail(c echo.Context) error {
 // listPythonPackageFiles godoc
 // @Summary      List Python Package Files
 // @ID           listLightwellPythonPackageFiles
-// @Description  List Python distribution files for one exact full package version, including its Lightwell build suffix. Downloads and security artifacts are not included.
+// @Description  List Python distribution files for one exact full package version, including its Lightwell build suffix. Returns metadata; append /{filename} to this route to download a selected file and verify its SHA-256 when available. Security artifacts are not included.
 // @Tags         lightwell
 // @Param        uuid path string true "Repository configuration UUID"
 // @Param        name path string true "Python package name, normalized before lookup"

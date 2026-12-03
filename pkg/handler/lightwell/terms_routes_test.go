@@ -32,7 +32,7 @@ func TestTermsMiddlewareRoutes(t *testing.T) {
 			return c.String(http.StatusPreconditionRequired, "terms guard invoked")
 		}
 	}
-	RegisterLightwellPackageRoutes(group, reg.ToDaoRegistry(), nil, nil, &fsClient, guard)
+	RegisterLightwellPackageRoutes(group, reg.ToDaoRegistry(), nil, nil, nil, &fsClient, guard)
 	RegisterLightwellAdvisoryRoutes(group, reg.ToDaoRegistry(), &fsClient, guard)
 	RegisterLightwellRepositoryRoutes(group, reg.ToDaoRegistry())
 	RegisterLightwellTermsRoutes(group, &tsClient, &fsClient)
@@ -46,6 +46,7 @@ func TestTermsMiddlewareRoutes(t *testing.T) {
 		"/repositories/repo/python_packages/name",
 		"/repositories/repo/python_packages/name/version",
 		"/repositories/repo/python_packages/name/version/files",
+		"/repositories/repo/python_packages/name/version/files/file.whl",
 		"/repositories/repo/javascript_packages/scope/name",
 		"/repositories/repo/javascript_packages/scope/name/version",
 		"/advisories",
