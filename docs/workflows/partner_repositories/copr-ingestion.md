@@ -7,6 +7,8 @@ Content Sources listens for these events and turns each successful build into a 
 
 In short: **Copr builds and publishes the content, Content Sources snapshots and serves it.**
 
+This document covers how ingestion works. For running it locally or against the IT-managed Kafka instance, see [Testing Copr Ingestion](testing-copr-ingestion.md).
+
 ## The Copr Ecosystem
 
 ### What Copr Is
@@ -138,6 +140,9 @@ Snapshots:
 - `copr_ingest.enabled` — turns the consumer on (default `false`). It runs as the `copr-ingest` option of `content-sources`.
 - `copr_ingest.topic` — the Kafka topic with the build end events (default `copr.build.events`).
 - `copr_ingest.consumer_group_id` — the Kafka consumer group (default `content-sources-copr`).
+- `copr_ingest.kafka_cluster` — which Kafka cluster the consumer connects to: `clowder` (default) or `it_managed`. One at a time, never both.
+- `it_kafka.bootstrap.servers` / `it_kafka.sasl.username` / `it_kafka.sasl.password` — the IT-managed cluster. All three are required when `kafka_cluster` is `it_managed`; if any is missing the consumer logs an error and doesn't start, rather than falling back to the Clowder cluster, which doesn't carry the topic. The rest of the process keeps running.
+- `it_kafka.sasl.mechanism` (default `SCRAM-SHA-512`), `it_kafka.sasl.protocol` (default `SASL_SSL`), `it_kafka.capath` (default empty — the IT brokers present a publicly trusted chain, so the system trust store is used; only set this for the local dev broker).
 - `clients.pulp.copr_domain` — the Copr Pulp domain (default `cs-partner`). Copr creates it; Content Sources creates it only if it's missing.
 - `clients.pulp.copr_org_id` — the org that owns the Copr repositories (default `-5`). The content guard checks this org ID, so it goes together with `copr_domain`.
 
@@ -145,13 +150,30 @@ Both are set in the deployment template through the `CLIENTS_PULP_COPR_DOMAIN` a
 
 ### Kafka Setup
 
-The consumer connects to HCC Kafka, but accepts both raw Copr messages and CloudEvents. Copr still publishes to the IT-managed Kafka, so no events arrive yet; the integration details (e.g., broker and auth settings) still need to be agreed with the Copr team.
+The consumer connects to exactly one cluster, chosen by `copr_ingest.kafka_cluster`. The default is `clowder`, so the IT path is opt-in. Only the connection and the authentication differ between the two: either cluster accepts both message formats, and the handler, the metrics, and the snapshot task are shared verbatim.
 
-- It reads from our own cluster, with the shared `kafka` brokers and auth settings (from Clowder in the deployments), and Clowder provisions the `COPR_INGEST_TOPIC` topic there.
-- It accepts two message formats:
-  - Structured-mode CloudEvents, as other HCC services send. A message is a CloudEvent if it has the `specversion` attribute. The other required attributes (`id`, `source`, `type`) are then validated, so an incomplete CloudEvent is skipped as an invalid CloudEvent.
-  - Raw messages, as Copr's MsgBusKafka publishes them (`backend/copr_backend/msgbus.py` in fedora-copr/copr): the record value is the build data JSON (the Fedora message body), and the event type is in the Kafka record header `topic`, e.g. `copr.build.end`. Raw messages have no ID, so the request ID is `copr-build-<build>-<chroot>`, e.g. `copr-build-1001-rhel-9-x86_64`.
-- Messages in neither format are skipped as invalid.
+- Structured-mode CloudEvents, as other HCC services send. A message is a CloudEvent if it has the `specversion` attribute. The other required attributes (`id`, `source`, `type`) are then validated, so an incomplete CloudEvent is skipped as an invalid CloudEvent.
+- Raw messages, as Copr's MsgBusKafka publishes them (`backend/copr_backend/msgbus.py` in fedora-copr/copr): the record value is the build data JSON (the Fedora message body), and the event type is in the Kafka record header `topic`, e.g. `copr.build.end`. Raw messages have no ID, so the request ID is `copr-build-<build>-<chroot>`, e.g. `copr-build-1001-rhel-9-x86_64`.
+
+Messages in neither format are skipped as invalid.
+
+#### HCC (Clowder) cluster — `kafka_cluster: clowder`
+
+It reads from our own cluster, with the shared `kafka` brokers and auth settings (from Clowder in the deployments), and Clowder provisions the `COPR_INGEST_TOPIC` topic there.
+
+This assumes Copr is onboarded to HCC Kafka. Copr currently publishes to the IT-managed instance instead, so on this cluster the consumer receives no events today.
+
+#### IT-managed cluster — `kafka_cluster: it_managed`
+
+The build events will come from IT Managed Kafka. Clowder binds a ClowdApp to a single Kafka cluster, so this one is configured entirely outside Clowder, from `it_kafka.*` or the matching `IT_KAFKA_*` environment variables.
+
+- **Credentials are required.** With no brokers, username or password the consumer logs `copr-ingest: unusable kafka cluster` and doesn't start. It deliberately does **not** fall back to the Clowder cluster, which doesn't carry the topic — falling back would look like success and silently process nothing.
+- **Clowder topic-name translation is turned off** for this cluster, via `kafka.WithoutTopicTranslation()`. `${COPR_INGEST_TOPIC}` is in our ClowdApp's `kafkaTopics`, so Clowder renames it in ephemeral and stage environments. That renaming is correct for the HCC cluster and wrong for IT's, where the literal topic name is the real one. Same config key, opposite handling.
+- **Leave `${COPR_INGEST_TOPIC}` in `kafkaTopics`.** The `clowder` path still needs Clowder to provision it. Don't add a second entry for the IT cluster's topic — Clowder would try to provision and rename a topic it doesn't own.
+
+#### Trying either cluster
+
+The compose broker exposes a SASL_SSL listener that exercises the IT path without VPN or real credentials. For that, for the fixtures, and for connecting to the real IT instance, see [Testing Copr Ingestion](testing-copr-ingestion.md).
 
 ## Metrics
 
