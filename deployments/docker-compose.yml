@@ -43,16 +43,36 @@ services:
     pull_policy: always
     ports:
       - "9092:9092"
+      - "9094:9094"
+    volumes:
+      - ../compose_files/kafka/secrets:/etc/kafka/secrets:z
     environment:
       KAFKA_BROKER_ID: 1
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: 'broker,controller'
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: 'CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT'
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: 'CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT,SASL_SSL:SASL_SSL'
       KAFKA_CONTROLLER_QUORUM_VOTERS: '1@kafka:9093'
-      KAFKA_LISTENERS: 'PLAINTEXT://:19092,CONTROLLER://:9093,PLAINTEXT_HOST://:9092'
+      KAFKA_LISTENERS: 'PLAINTEXT://:19092,CONTROLLER://:9093,PLAINTEXT_HOST://:9092,SASL_SSL://:9094'
       KAFKA_INTER_BROKER_LISTENER_NAME: 'PLAINTEXT'
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:19092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:19092,PLAINTEXT_HOST://localhost:9092,SASL_SSL://localhost:9094
       KAFKA_CONTROLLER_LISTENER_NAMES: 'CONTROLLER'
+      # SASL_SSL listener on 9094, used to exercise the IT-managed Kafka code path locally. The
+      # plaintext listeners above are unchanged; inter-broker traffic stays on PLAINTEXT, so the
+      # broker needs no client JAAS config or truststore.
+      # Certificates come from scripts/generate_kafka_certs.sh, the SCRAM user from
+      # 'make kafka-scram-user-create'. Both run as part of compose-up.
+      KAFKA_SASL_ENABLED_MECHANISMS: 'SCRAM-SHA-512'
+      # Sets listener.name.sasl_ssl.scram-sha-512.sasl.jaas.config: the image lowercases the name
+      # after KAFKA_ and maps "_" -> ".", then "___" -> "-", then "__" -> "_".
+      # No username or password here; SCRAM credentials live in the KRaft metadata log.
+      KAFKA_LISTENER_NAME_SASL__SSL_SCRAM___SHA___512_SASL_JAAS_CONFIG: 'org.apache.kafka.common.security.scram.ScramLoginModule required;'
+      KAFKA_SSL_KEYSTORE_FILENAME: 'kafka.keystore.p12'
+      KAFKA_SSL_KEYSTORE_TYPE: 'PKCS12'
+      KAFKA_SSL_KEYSTORE_CREDENTIALS: 'keystore_creds'
+      KAFKA_SSL_KEY_CREDENTIALS: 'key_creds'
+      # The image's entrypoint requires KAFKA_OPTS when a SASL listener is configured. The value
+      # doesn't matter; no JAAS file is needed because the credentials are in the metadata log.
+      KAFKA_OPTS: '-Dcontent_sources.local=true'
       CLUSTER_ID: '4L6g3nShT-eMCtK--X86sw'
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
