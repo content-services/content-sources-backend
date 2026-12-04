@@ -122,9 +122,8 @@ objects:
               - /content-sources
               - api
               - instrumentation
-              - jfrog-bridge
-              - sonatype-bridge
               - copr-ingest
+              - content-bridge
             livenessProbe:
               failureThreshold: 3
               httpGet:
