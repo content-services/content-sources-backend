@@ -1,0 +1,175 @@
+# Testing Copr Ingestion
+
+Test the Copr build ingestion path against local compose, the local SASL_SSL listener (stands in for IT-managed Kafka), or the real IT cluster. See [Copr Ingestion](copr-ingestion.md) for what the pipeline does.
+
+## Fixtures
+
+Fixtures in [`test/kafka/copr/`](../../../test/kafka/copr/) cover successful builds, invalid messages, and skipped event types. They work identically on both Kafka clusters.
+
+| File | Expected result |
+|------|-----------------|
+| `generated/build-end.json` | Creates repository and first snapshot for Copr org (`clients.pulp.copr_org_id`, default `-5`) |
+| `generated/build-end-second-build.json` | Adds second snapshot to same repository |
+| `build-end-missing-fields.json` | Skipped; logs `skipping invalid message` |
+| `build-end-data-only.json` | Skipped; logs `skipping invalid message` |
+| `build-end-unexpected-type.json` | Skipped; logs `skipping event type` (debug) |
+
+Only `rhel-*` chroots create repositories (`CoprChrootDistros` in `pkg/config/value_constraints.go`). Repositories are named by Copr project (with owner) and chroot: `@nvidia/cuda for RHEL 9 x86_64`.
+
+`make copr-pulp-setup` simulates two Copr builds in Pulp (domain `clients.pulp.copr_domain`) and writes `generated/build-end.json` and `generated/build-end-second-build.json` with real Pulp hrefs. `copr-send` and `copr-verify` use these automatically. Other fixtures keep fake hrefs since they're skipped before Pulp access.
+
+Send `build-end.json` before `build-end-second-build.json`. Resending either won't create another snapshot. Skipped messages are still committed; check logs for results.
+
+## End-to-end test
+
+With compose services up and `copr_ingest.enabled: true` in `configs/config.yaml`:
+
+```sh
+make copr-pulp-setup   # once, or after recreating Pulp
+make copr-verify
+```
+
+`copr-verify` starts consumer and task worker, waits for consumer group join, sends all fixtures in order, waits for each snapshot task to complete, checks outcome, and stops:
+
+```
+==> Starting the consumer and task worker, logging to /tmp/copr-verify.wl7HBM.log
+==> Waiting for it to join group content-sources-copr joined
+==> Consuming from cluster it_managed
+==> Sending build-end
+    waiting for its snapshot task. done
+...
+==> Result
+    partition 0: 19 committed, 0 not committed yet (consumer sarama-4060cee8-... on /10.89.0.3)
+    content_sources_copr_build_end_events_total{outcome="enqueued"} 2
+    content_sources_copr_build_end_events_total{outcome="failed"} 0
+    content_sources_copr_build_end_events_total{outcome="invalid"} 2
+
+ok: 2 builds enqueued and snapshotted, 2 invalid messages skipped, 1 event type ignored
+```
+
+Fails loudly on errors, keeps the app log, and prints the path when tasks fail or counts mismatch. Waiting ensures reliability: consumer groups start at topic end, so fixtures must be sent after join. The two builds share a repository created by the first.
+
+**Stop `make run` first** — both bind `:8000` for liveness, causing the second to exit. `copr-verify` detects this.
+
+Works identically on `clowder` and `it_managed` clusters; reports which cluster was used.
+
+## Manual testing
+
+Watch individual messages move through the system. `make run` includes `copr-ingest`, `task-worker`, and `instrumentation`:
+
+```sh
+make run
+```
+
+In another terminal:
+
+```sh
+make copr-send                              # defaults to build-end
+make copr-send FIXTURE=build-end-data-only
+make copr-status   # committed offsets, connected consumer, metrics
+make copr-watch    # follow topic without affecting consumer group
+```
+
+`copr-send` fills in topic and unique message key, auto-selects `generated/` copies for Pulp-backed fixtures. Send only after consumer is running.
+
+Check app logs for task progress and skip reasons.
+
+| Target | Does |
+|--------|------|
+| `make copr-pulp-setup` | Create Copr repo in Pulp, write `generated/` fixtures |
+| `make copr-verify` | End-to-end test with assertions |
+| `make copr-send FIXTURE=` | Send one fixture to topic |
+| `make copr-status` | Show committed offsets, consumer, metrics |
+| `make copr-watch` | Follow topic (read-only) |
+
+Override `COPR_TOPIC`, `COPR_GROUP_ID`, `COPR_FIXTURE_DIR`, `COPR_METRICS_URL` (from `mk/variables.mk`) if your `configs/config.yaml` differs.
+
+## Testing IT-Kafka path locally
+
+Copr publishes to IT-managed Kafka (SASL/SCRAM-SHA-512 over TLS). The compose broker exposes a matching **SASL_SSL listener on `localhost:9094`** with `copr`/`copr-password` SCRAM user and self-signed CA, so this code path can be tested without VPN.
+
+`make compose-up` runs `scripts/generate_kafka_certs.sh` (writes certs to `compose_files/kafka/secrets/`) and `make kafka-scram-user-create` (creates user).
+
+Point the consumer at it in `configs/config.yaml`:
+
+```yaml
+copr_ingest:
+  enabled: true
+  kafka_cluster: it_managed
+
+it_kafka:
+  bootstrap:
+    servers: localhost:9094
+  sasl:
+    username: copr
+    password: copr-password
+    mechanism: SCRAM-SHA-512
+    protocol: SASL_SSL
+  capath: compose_files/kafka/secrets/ca.crt
+```
+
+Check the listener first:
+
+```sh
+make kafka-sasl-check   # opens SCRAM-SHA-512/TLS connection; pass = certs and user are good
+```
+
+For `make copr-watch-it` against this listener:
+
+```sh
+export KAFKA_IT_BOOTSTRAP_SERVERS="localhost:9094"
+export KAFKA_IT_SASL_USERNAME="copr"
+export KAFKA_IT_SASL_PASSWORD="copr-password"
+export KAFKA_IT_CAPATH="compose_files/kafka/secrets/ca.crt"
+```
+
+Then run fixtures as above. `make copr-verify` reports `cluster=it_managed`; `make run` logs `cluster=it_managed brokers=localhost:9094`. If either says `cluster=clowder`, config isn't loaded.
+
+Startup logs precede connection attempts. Verify SASL_SSL with `make copr-status`: `sarama-<uuid>` consumer owning partition = success. Bad credentials fail: `SASL Authentication failed`, no consumer start.
+
+**Expected behaviors:**
+
+- **SCRAM user recreates on container recreate** — credentials live in KRaft metadata log (not persisted). `compose-up` handles it; manually run `make kafka-scram-user-create` if needed. Check with `make kafka-scram-user-describe`.
+- **Fixtures still produce over plaintext 9092** — both listeners front the same broker/topics. A PLAINTEXT-produced message is consumed over SASL_SSL identically. SASL listener only exercises consumer auth (the difference between clusters). Producing over SASL adds no coverage.
+
+## Running against real IT Kafka
+
+1. Connect to VPN
+2. In `configs/config.yaml`:
+   - Set `copr_ingest.enabled: true` and `copr_ingest.kafka_cluster: it_managed`
+   - Set `it_kafka.bootstrap.servers`, username, password from shared credential store
+   - **Leave `it_kafka.capath` empty** — IT brokers present publicly trusted chain (system trust store works). Only difference from local setup.
+
+### Watching IT topic
+
+All other targets (`mk/copr.mk`, `mk/kafka.mk`) talk to compose broker. `copr-watch-it` talks to IT:
+
+**Environment variables:**
+
+```sh
+export KAFKA_IT_BOOTSTRAP_SERVERS="kafka-broker1.example.com:9094,kafka-broker2.example.com:9094"
+export KAFKA_IT_SASL_USERNAME="your-username"
+export KAFKA_IT_SASL_PASSWORD="your-password"
+# Optional (defaults):
+export KAFKA_IT_SASL_MECHANISM="SCRAM-SHA-512"
+export KAFKA_IT_SASL_PROTOCOL="SASL_SSL"
+export KAFKA_IT_CAPATH=""  # empty = system trust store
+```
+
+```sh
+make copr-watch-it                          # new messages (latest)
+make copr-watch-it KAFKA_IT_OFFSET=earliest # whole retained topic
+```
+
+Runs Kafka CLI in container on host network (follows VPN route). Credentials passed via file in `0700` directory (not CLI args visible in `ps`).
+
+Reads under throwaway group `content-sources-watch-$USER` with auto-commit off — never steals partitions or moves `copr-ingest` offsets.
+
+**Notes:**
+
+- Credentials need read access to both topic and the throwaway group. If ACL is scoped to `content-sources-copr` only, pass `KAFKA_IT_GROUP_ID` matching the ACL (but not `content-sources-copr` while consumer is running).
+- Group lingers empty on cluster after stopping (harmless).
+
+**Failures:** `SASL authentication error` = bad credentials. `TLS handshake error` = `KAFKA_IT_CAPATH` points at compose CA (should be empty). Success = VPN route, TLS chain, SCRAM credentials all good.
+
+**Note:** `kcat` 1.7.1 (last release) bundles librdkafka 1.8.2, whose SCRAM-SHA-512 Kafka 4.x brokers reject — fails locally and against IT.

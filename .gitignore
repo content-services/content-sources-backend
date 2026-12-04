@@ -61,6 +61,9 @@ content-sources-frontend
 # local dev certs for testing pulp cert auth
 compose_files/pulp/assets/certs/dev_certs
 
+# local dev certs for the kafka broker's SASL_SSL listener
+compose_files/kafka/secrets
+
 # local dev data and keys
 /pkg/jfrog_bridge/testdata
 *.key

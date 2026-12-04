@@ -23,6 +23,16 @@ func addEventConfigDefaults(options *viper.Viper) {
 	options.SetDefault("kafka.message.send.max.retries", 15)
 	options.SetDefault("kafka.retry.backoff.ms", 100)
 	options.SetDefault("kafka.consumer.retry.backoff.ms", 2000)
+
+	options.SetDefault("it_kafka.bootstrap.servers", "")
+	options.SetDefault("it_kafka.sasl.username", "")
+	options.SetDefault("it_kafka.sasl.password", "")
+	options.SetDefault("it_kafka.sasl.mechanism", "SCRAM-SHA-512")
+	options.SetDefault("it_kafka.sasl.protocol", "SASL_SSL")
+	options.SetDefault("it_kafka.capath", "")
+	options.SetDefault("it_kafka.auto.offset.reset", "latest")
+	options.SetDefault("it_kafka.consumer.retry.backoff.ms", 2000)
+
 	if clowder.IsClowderEnabled() {
 		cfg := clowder.LoadedConfig
 		kafka.TopicTranslationConfig = kafka.NewTopicTranslationWithClowder(cfg)

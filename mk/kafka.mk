@@ -25,6 +25,58 @@ kafka-topics-create:  ## Create the kafka topics in KAFKA_TOPICS
 	    $(COMPOSE_COMMAND) exec kafka /opt/kafka/bin/kafka-topics.sh --create --if-not-exists --topic $$topic --bootstrap-server localhost:9092; \
 	done
 
+# Admin commands run inside the container over the plaintext listener on 9092: both listeners front
+# the same broker and the same metadata, so routing admin through TLS would need a client
+# truststore for no benefit.
+.PHONY: kafka-scram-user-create
+kafka-scram-user-create:  ## Create the SCRAM-SHA-512 user for the local SASL_SSL listener (credentials are lost when the broker is recreated)
+	$(COMPOSE_COMMAND) exec kafka /opt/kafka/bin/kafka-configs.sh --bootstrap-server localhost:9092 \
+	  --alter --add-config 'SCRAM-SHA-512=[password=$(KAFKA_SCRAM_PASSWORD)]' \
+	  --entity-type users --entity-name $(KAFKA_SCRAM_USER)
+
+.PHONY: kafka-scram-user-describe
+kafka-scram-user-describe:  ## Show the SCRAM credentials configured for KAFKA_SCRAM_USER
+	$(COMPOSE_COMMAND) exec kafka /opt/kafka/bin/kafka-configs.sh --bootstrap-server localhost:9092 \
+	  --describe --entity-type users --entity-name $(KAFKA_SCRAM_USER)
+
+# Opens a real SCRAM-SHA-512-over-TLS connection to the SASL_SSL listener, which is the only
+# thing that differs between the local broker and IT-managed Kafka. It runs inside the container
+# so the CA that generate_kafka_certs.sh wrote can be used as a PEM truststore directly; checking
+# from the host would need a Java truststore or a CA mounted into another image.
+# Failure means the certificates, the SCRAM user, or the listener itself is broken, in that order
+# of likelihood.
+.PHONY: kafka-sasl-check
+kafka-sasl-check:  ## Authenticate against the local SASL_SSL listener as KAFKA_SCRAM_USER and report whether the IT-Kafka code path can work
+	@if $(COMPOSE_COMMAND) exec -T kafka bash -c 'printf "%s\n" \
+	    "security.protocol=SASL_SSL" \
+	    "sasl.mechanism=SCRAM-SHA-512" \
+	    "sasl.jaas.config=org.apache.kafka.common.security.scram.ScramLoginModule required username=\"$(KAFKA_SCRAM_USER)\" password=\"$(KAFKA_SCRAM_PASSWORD)\";" \
+	    "ssl.truststore.type=PEM" \
+	    "ssl.truststore.location=/etc/kafka/secrets/ca.crt" > /tmp/cs-sasl-check.properties && \
+	  /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:$(KAFKA_SASL_PORT) \
+	    --command-config /tmp/cs-sasl-check.properties' >/tmp/cs-sasl-check.out 2>&1; then \
+	  echo "ok: authenticated to localhost:$(KAFKA_SASL_PORT) as \"$(KAFKA_SCRAM_USER)\" over SASL_SSL with SCRAM-SHA-512"; \
+	  echo "    the consumer can use this listener with copr_ingest.kafka_cluster: it_managed"; \
+	else \
+	  echo "FAILED to authenticate to localhost:$(KAFKA_SASL_PORT) as \"$(KAFKA_SCRAM_USER)\" over SASL_SSL:"; \
+	  grep -iE "authentication|SSLHandshake|certificate|Connection to node|Timed out" /tmp/cs-sasl-check.out \
+	    | sed -E -e 's/^\[[0-9][^]]*\] [A-Z]+ \[[^]]*\] //' -e 's/ \(org\.apache[^)]*\)$$//' \
+	             -e 's/^[a-zA-Z0-9.]*Exception: //' -e 's/^/    /' \
+	    | sort -u | head -2; \
+	  echo "  the SCRAM user is lost whenever the broker container is recreated:"; \
+	  echo "    make kafka-scram-user-describe   # does it exist?"; \
+	  echo "    make kafka-scram-user-create     # recreate it"; \
+	  echo "  a partial certificate set has the same symptom:"; \
+	  echo "    rm -rf compose_files/kafka/secrets && ./scripts/generate_kafka_certs.sh && make compose-up"; \
+	  exit 1; \
+	fi
+
+# kafka-configs.sh fails if the broker isn't accepting connections yet
+.PHONY: .kafka-health-wait
+.kafka-health-wait:
+	@until $(COMPOSE_COMMAND) exec -T kafka /opt/kafka/bin/kafka-broker-api-versions.sh \
+	  --bootstrap-server localhost:9092 >/dev/null 2>&1; do printf "."; sleep 1; done
+
 .PHONY: kafka-topics-describe
 kafka-topics-describe:  ## Execute kafka-topics.sh for KAFKA_TOPICS
 	for topic in $(KAFKA_TOPICS); do \
@@ -46,6 +98,70 @@ kafka-topic-consume:  ## Print every message in KAFKA_TOPIC (default: first of K
 	  --topic "$(KAFKA_TOPIC)" \
 	  --from-beginning \
 	  $(KAFKA_CONSUMER_PRINT_FLAGS)
+
+# IT-managed Kafka is somebody else's cluster, so unlike every other rule here this one can't go
+# through 'compose exec'. It runs the same CLI from a throwaway container on the host network
+# instead, which is also what lets it use the VPN route.
+#
+# The connection settings are read from environment variables when the rule runs, so the password
+# stays out of the environment of every other rule, and they reach the client through a file in a
+# 0700 directory, because an argument is visible in 'ps' to everyone on the machine. --user 0 is
+# what lets the container read that directory: rootless podman maps container root to the user who
+# owns it.
+#
+# It consumes under its own throwaway group, never COPR_GROUP_ID, with auto-commit off, so
+# watching can't take partitions away from a running copr-ingest or move its offsets.
+.PHONY: kafka-it-consume
+kafka-it-consume: KAFKA_IT_OFFSET ?= latest
+kafka-it-consume: KAFKA_IT_GROUP_ID ?= content-sources-watch-$(or $(USER),$(shell id -un))
+kafka-it-consume:  ## Follow KAFKA_TOPIC on IT-managed Kafka using KAFKA_IT_* environment variables (KAFKA_IT_OFFSET: latest or earliest, KAFKA_IT_GROUP_ID: the throwaway group to read under)
+	@[ -n "$(KAFKA_TOPIC)" ] || { echo "error: set KAFKA_TOPIC"; exit 1; }
+	@case "$(KAFKA_IT_OFFSET)" in latest|earliest) ;; \
+	  *) echo "error: KAFKA_IT_OFFSET must be latest or earliest, not \"$(KAFKA_IT_OFFSET)\""; exit 1 ;; esac
+	@servers="$${KAFKA_IT_BOOTSTRAP_SERVERS}"; \
+	username="$${KAFKA_IT_SASL_USERNAME}"; \
+	password="$${KAFKA_IT_SASL_PASSWORD}"; \
+	mechanism="$${KAFKA_IT_SASL_MECHANISM:-SCRAM-SHA-512}"; \
+	protocol="$${KAFKA_IT_SASL_PROTOCOL:-SASL_SSL}"; \
+	capath="$${KAFKA_IT_CAPATH}"; \
+	missing=; \
+	[ -n "$$servers" ] || missing="$$missing KAFKA_IT_BOOTSTRAP_SERVERS"; \
+	[ -n "$$username" ] || missing="$$missing KAFKA_IT_SASL_USERNAME"; \
+	[ -n "$$password" ] || missing="$$missing KAFKA_IT_SASL_PASSWORD"; \
+	if [ -n "$$missing" ]; then \
+	  echo "error: required environment variables not set:$$missing"; exit 1; \
+	fi; \
+	case "$$mechanism" in SCRAM-*) ;; \
+	  *) echo "error: KAFKA_IT_SASL_MECHANISM \"$$mechanism\" isn't supported here, expected SCRAM-*"; exit 1 ;; esac; \
+	dir=$$(mktemp -d -t cs-kafka-it.XXXXXX) || exit 1; \
+	trap 'rm -rf "$$dir"' EXIT INT TERM; \
+	escaped=$$(printf '%s' "$$password" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'); \
+	{ printf 'security.protocol=%s\n' "$$protocol"; \
+	  printf 'sasl.mechanism=%s\n' "$$mechanism"; \
+	  printf 'sasl.jaas.config=org.apache.kafka.common.security.scram.ScramLoginModule required username="%s" password="%s";\n' \
+	    "$$username" "$$escaped"; } > "$$dir/client.properties"; \
+	if [ -n "$$capath" ]; then \
+	  case "$$capath" in /*) ca="$$capath" ;; *) ca="$(PROJECT_DIR)/$$capath" ;; esac; \
+	  [ -f "$$ca" ] || { echo "error: KAFKA_IT_CAPATH \"$$capath\" isn't a file"; exit 1; }; \
+	  cp "$$ca" "$$dir/ca.crt" || exit 1; \
+	  { printf 'ssl.truststore.type=PEM\n'; \
+	    printf 'ssl.truststore.location=/etc/kafka-it/ca.crt\n'; } >> "$$dir/client.properties"; \
+	  echo "Verifying the brokers against $$capath, from KAFKA_IT_CAPATH"; \
+	else \
+	  echo "Verifying the brokers against the default trust store, since KAFKA_IT_CAPATH is empty"; \
+	fi; \
+	from_beginning=; [ "$(KAFKA_IT_OFFSET)" != earliest ] || from_beginning=--from-beginning; \
+	echo "Following $(KAFKA_TOPIC) on $$servers as \"$$username\" from $(KAFKA_IT_OFFSET),"; \
+	echo "under group $(KAFKA_IT_GROUP_ID) without committing offsets. Ctrl-C to stop."; \
+	echo; \
+	$(DOCKER) run -i --rm --net=host --user 0 -v "$$dir:/etc/kafka-it:ro,Z" $(KAFKA_CLI_IMAGE) \
+	  /opt/kafka/bin/kafka-console-consumer.sh \
+	    --bootstrap-server "$$servers" \
+	    --topic "$(KAFKA_TOPIC)" \
+	    --group "$(KAFKA_IT_GROUP_ID)" \
+	    --command-config /etc/kafka-it/client.properties \
+	    $$from_beginning \
+	    $(KAFKA_CONSUMER_PRINT_FLAGS)
 
 KAFKA_MESSAGE_FORMAT ?= json
 
