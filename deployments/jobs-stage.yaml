@@ -113,4 +113,13 @@ objects:
       appName: content-sources-backend
       jobs:
         - update-domains
-
+  - apiVersion: cloud.redhat.com/v1alpha1
+    kind: ClowdJobInvocation
+    metadata:
+      labels:
+        app: content-sources-backend
+      name: update-image-builder-guards-2026-12-02
+    spec:
+      appName: content-sources-backend
+      jobs:
+        - update-image-builder-guards
