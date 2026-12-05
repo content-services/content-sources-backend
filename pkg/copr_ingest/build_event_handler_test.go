@@ -12,14 +12,16 @@ import (
 	"github.com/content-services/content-sources-backend/pkg/config"
 	"github.com/content-services/content-sources-backend/pkg/tasks/client"
 	"github.com/content-services/content-sources-backend/pkg/tasks/payloads"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 const (
-	testChroot      = "rhel-9-x86_64"
-	testEventID     = "test-event-001"
-	testEventSource = "urn:content-sources:test"
+	testChroot       = "rhel-9-x86_64"
+	testEventID      = "test-event-001"
+	testEventSource  = "urn:content-sources:test"
+	testRawRequestID = "copr-build-1001-rhel-9-x86_64"
 )
 
 func validBuildEndData() buildEndData {
@@ -178,4 +180,82 @@ func TestBuildEventHandler_HandleCloudEvent_UnrelatedEventTypeSkipped(t *testing
 	err = h.handleCloudEvent(context.Background(), msg)
 	assert.NoError(t, err)
 	taskClient.AssertNumberOfCalls(t, "Enqueue", 0)
+}
+
+func TestHandleMessage_CloudEventDispatched(t *testing.T) {
+	h, taskClient := newTestHandler(t)
+	taskClient.EXPECT().Enqueue(expectedTask(testEventID)).Return(uuid.New(), nil).Once()
+	ce := cloudevents.NewEvent()
+	ce.SetID(testEventID)
+	ce.SetSource(testEventSource)
+	ce.SetType(BuildEndEventType)
+	require.NoError(t, ce.SetData(cloudevents.ApplicationJSON, validBuildEndData()))
+	value, err := json.Marshal(ce)
+	require.NoError(t, err)
+
+	err = h.handleMessage(context.Background(), &sarama.ConsumerMessage{Value: value})
+	assert.NoError(t, err)
+}
+
+func TestHandleMessage_InvalidJSON(t *testing.T) {
+	h, _ := newTestHandler(t)
+
+	err := h.handleMessage(context.Background(), &sarama.ConsumerMessage{Value: []byte(`{"body": `)})
+	assert.ErrorIs(t, err, errInvalidMessage)
+	assert.ErrorContains(t, err, "cannot decode message")
+}
+
+func TestHandleMessage_MissingAttributeInvalidCloudEvent(t *testing.T) {
+	h, _ := newTestHandler(t)
+	value := []byte(`{"specversion": "1.0", "source": "urn:content-sources:test", "type": "copr.build.end", "data": {"build": 1001}}`)
+
+	err := h.handleMessage(context.Background(), &sarama.ConsumerMessage{Value: value})
+	assert.ErrorIs(t, err, errInvalidMessage)
+	assert.ErrorContains(t, err, "invalid cloudevent")
+}
+
+func rawBuildEndValue(t *testing.T) []byte {
+	t.Helper()
+	value, err := json.Marshal(validBuildEndData())
+	require.NoError(t, err)
+	return value
+}
+
+func topicHeader(topic string) []*sarama.RecordHeader {
+	return []*sarama.RecordHeader{{Key: []byte("topic"), Value: []byte(topic)}}
+}
+
+func TestHandleMessage_RawDispatched(t *testing.T) {
+	h, taskClient := newTestHandler(t)
+	taskClient.EXPECT().Enqueue(expectedTask(testRawRequestID)).Return(uuid.New(), nil).Once()
+	msg := &sarama.ConsumerMessage{Value: rawBuildEndValue(t), Headers: topicHeader(BuildEndEventType)}
+
+	err := h.handleMessage(context.Background(), msg)
+	assert.NoError(t, err)
+}
+
+func TestHandleMessage_RawUnrelatedTypeSkipped(t *testing.T) {
+	h, taskClient := newTestHandler(t)
+	msg := &sarama.ConsumerMessage{Value: []byte(`{"build": "not-a-number"}`), Headers: topicHeader("copr.build.start")}
+
+	err := h.handleMessage(context.Background(), msg)
+	assert.NoError(t, err)
+	taskClient.AssertNumberOfCalls(t, "Enqueue", 0)
+}
+
+func TestHandleMessage_RawMissingTopicInvalid(t *testing.T) {
+	h, _ := newTestHandler(t)
+
+	err := h.handleMessage(context.Background(), &sarama.ConsumerMessage{Value: rawBuildEndValue(t)})
+	assert.ErrorIs(t, err, errInvalidMessage)
+	assert.ErrorContains(t, err, "invalid raw message: missing topic header")
+}
+
+func TestHandleMessage_RawUndecodableBuildEndInvalid(t *testing.T) {
+	h, _ := newTestHandler(t)
+	msg := &sarama.ConsumerMessage{Value: []byte(`{"build": "not-a-number"}`), Headers: topicHeader(BuildEndEventType)}
+
+	err := h.handleMessage(context.Background(), msg)
+	assert.ErrorIs(t, err, errInvalidMessage)
+	assert.ErrorContains(t, err, "cannot decode build end data")
 }
