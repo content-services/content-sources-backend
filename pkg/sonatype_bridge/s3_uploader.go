@@ -16,7 +16,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
-	"github.com/rs/zerolog/log"
 )
 
 // S3Uploader abstracts calls to the partner-owned S3 bucket.
@@ -137,7 +136,7 @@ func (u *awsS3Uploader) putObject(ctx context.Context, objKey string, data []byt
 	if !same {
 		return &ObjectConflictError{Key: objKey}
 	}
-	log.Info().Str("key", objKey).Msg("object already delivered with identical content, skipping")
+	logger().Info().Str("key", objKey).Msg("object already delivered with identical content, skipping")
 	return nil
 }
 

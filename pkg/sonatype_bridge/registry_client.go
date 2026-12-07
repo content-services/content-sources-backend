@@ -26,7 +26,6 @@ import (
 
 	"github.com/content-services/content-sources-backend/pkg/external_repos/vulnerability_parser"
 	"github.com/package-url/packageurl-go"
-	"github.com/rs/zerolog/log"
 )
 
 const (
@@ -166,13 +165,13 @@ func (c *httpRegistryClient) FetchOSVRecords(ctx context.Context, groupID, artif
 		data, err := c.getWithRetry(ctx, fileURL)
 		if err != nil {
 			failed++
-			log.Warn().Err(err).Str("file", entry.Filename).Msg("skipping OSV file")
+			logger().Warn().Err(err).Str("file", entry.Filename).Msg("skipping OSV file")
 			continue
 		}
 		recs, matched, err := parseOSVRecordsForPackage(data, groupID, artifactID, baseVersion)
 		if err != nil {
 			failed++
-			log.Warn().Err(err).Str("file", entry.Filename).Msg("skipping malformed OSV")
+			logger().Warn().Err(err).Str("file", entry.Filename).Msg("skipping malformed OSV")
 			continue
 		}
 		if !matched {
@@ -225,7 +224,7 @@ func (c *httpRegistryClient) FetchVEX(ctx context.Context, cveIDs []string, grou
 			return VEXDocument{}, fmt.Errorf("fetch VEX %s: %w", cand.Filename, err)
 		}
 		if !ok {
-			log.Debug().Str("file", cand.Filename).Msg("VEX document does not match this SBOM")
+			logger().Debug().Str("file", cand.Filename).Msg("VEX document does not match this SBOM")
 			continue
 		}
 		var name string
@@ -237,7 +236,7 @@ func (c *httpRegistryClient) FetchVEX(ctx context.Context, cveIDs []string, grou
 		if err != nil {
 			return VEXDocument{}, fmt.Errorf("fetch VEX %s: %w", cand.Filename, err)
 		}
-		log.Info().Str("file", cand.Filename).Str("name", name).Msg("selected VEX document")
+		logger().Info().Str("file", cand.Filename).Str("name", name).Msg("selected VEX document")
 		return VEXDocument{Name: name, Data: data}, nil
 	}
 	return VEXDocument{}, fmt.Errorf("fetch VEX: no document matches SBOM %s", uuid)

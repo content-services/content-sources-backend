@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/IBM/sarama"
-	"github.com/rs/zerolog/log"
 )
 
 const (
@@ -55,7 +54,7 @@ func (h *BridgeHandler) ConsumeClaim(session sarama.ConsumerGroupSession, claim 
 
 		remediations, shouldCommit, err := h.filterAndParse(msg.Value)
 		if err != nil {
-			log.Warn().Err(err).Msg("message rejected")
+			logger().Warn().Err(err).Msg("message rejected")
 			if shouldCommit {
 				session.MarkMessage(msg, "")
 			}
@@ -66,12 +65,12 @@ func (h *BridgeHandler) ConsumeClaim(session sarama.ConsumerGroupSession, claim 
 		for _, rem := range remediations {
 			gav := gavKey(rem)
 			if h.processed.Contains(gav) {
-				log.Debug().Str("gav", gav).Msg("skipping already-processed GAV")
+				logger().Debug().Str("gav", gav).Msg("skipping already-processed GAV")
 				continue
 			}
 
 			if err := ValidateNotificationCVEs(rem); err != nil {
-				log.Error().Err(err).Str("gav", gav).Msg("embargo check failed")
+				logger().Error().Err(err).Str("gav", gav).Msg("embargo check failed")
 				h.metrics.embargoRejections.Inc()
 				h.metrics.messagesFailed.Inc()
 				continue
@@ -80,26 +79,26 @@ func (h *BridgeHandler) ConsumeClaim(session sarama.ConsumerGroupSession, claim 
 			if err := h.processRemediation(session.Context(), rem); err != nil {
 				var embargoErr *EmbargoError
 				if errors.As(err, &embargoErr) {
-					log.Error().Err(err).Str("gav", gav).Msg("embargo check failed (content)")
+					logger().Error().Err(err).Str("gav", gav).Msg("embargo check failed (content)")
 					h.metrics.embargoRejections.Inc()
 					h.metrics.messagesFailed.Inc()
 					continue
 				}
 				var checksumErr *ChecksumMismatchError
 				if errors.As(err, &checksumErr) {
-					log.Error().Err(err).Str("gav", gav).Msg("JAR checksum mismatch")
+					logger().Error().Err(err).Str("gav", gav).Msg("JAR checksum mismatch")
 					h.metrics.checksumRejections.Inc()
 					h.metrics.messagesFailed.Inc()
 					continue
 				}
 				var conflictErr *ObjectConflictError
 				if errors.As(err, &conflictErr) {
-					log.Error().Err(err).Str("gav", gav).Msg("partner bucket object conflict")
+					logger().Error().Err(err).Str("gav", gav).Msg("partner bucket object conflict")
 					h.metrics.conflictRejections.Inc()
 					h.metrics.messagesFailed.Inc()
 					continue
 				}
-				log.Error().Err(err).Str("gav", gav).Msg("pipeline failed")
+				logger().Error().Err(err).Str("gav", gav).Msg("pipeline failed")
 				h.metrics.messagesFailed.Inc()
 				allSucceeded = false
 				continue
@@ -107,7 +106,7 @@ func (h *BridgeHandler) ConsumeClaim(session sarama.ConsumerGroupSession, claim 
 
 			h.processed.Add(gav)
 			h.metrics.messagesProcessed.Inc()
-			log.Info().Str("gav", gav).Msg("pipeline completed")
+			logger().Info().Str("gav", gav).Msg("pipeline completed")
 		}
 
 		if allSucceeded {
@@ -146,7 +145,7 @@ func (h *BridgeHandler) processRemediation(ctx context.Context, rem Remediation)
 	}()
 
 	gav := gavKey(rem)
-	log.Info().Str("gav", gav).Msg("processing remediation")
+	logger().Info().Str("gav", gav).Msg("processing remediation")
 
 	// 1a. Fetch JAR from registry
 	jarData, jarSHA256, err := h.registry.FetchJAR(ctx, rem.GroupID, rem.ArtifactID, rem.Version)
@@ -293,7 +292,7 @@ func sbomTimestamp(data []byte) time.Time {
 // (older producers), verification is skipped for backward compatibility.
 func verifyJARChecksum(filename, actualSHA256 string, checksums map[string]string) error {
 	if len(checksums) == 0 {
-		log.Warn().Str("file", filename).Msg("no checksums in notification, skipping verification")
+		logger().Warn().Str("file", filename).Msg("no checksums in notification, skipping verification")
 		return nil
 	}
 	expected, ok := checksums[filename]
