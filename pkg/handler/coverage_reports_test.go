@@ -106,7 +106,7 @@ func (suite *CoverageReportSuite) TestGetCoverageReport() {
 		Total:  15,
 	}
 
-	suite.reg.CoverageReport.On("Fetch", test.MockCtx(), orgID, reportUUID).Return(expected, nil)
+	suite.reg.CoverageReport.On("Fetch", test.MockCtx(), orgID, reportUUID, "user", false).Return(expected, nil)
 
 	req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("%s/coverage_reports/%s", api.FullRootPath(), reportUUID), nil)
 	req.Header.Set(api.IdentityHeader, test_handler.EncodedIdentity(t))
@@ -127,7 +127,7 @@ func (suite *CoverageReportSuite) TestGetCoverageReportNotFound() {
 	orgID := test_handler.MockOrgId
 	reportUUID := "00000000-0000-0000-0000-000000000099"
 
-	suite.reg.CoverageReport.On("Fetch", test.MockCtx(), orgID, reportUUID).
+	suite.reg.CoverageReport.On("Fetch", test.MockCtx(), orgID, reportUUID, "user", false).
 		Return(api.CoverageReportResponse{}, &ce.DaoError{Message: "not found", NotFound: true})
 
 	req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("%s/coverage_reports/%s", api.FullRootPath(), reportUUID), nil)
@@ -163,7 +163,7 @@ func (suite *CoverageReportSuite) TestListCoverageReportPackages() {
 	}
 	expectedResp := api.CoverageReportPackageCollectionResponse{Data: expectedData}
 
-	suite.reg.CoverageReport.On("ListPackages", test.MockCtx(), orgID, reportUUID,
+	suite.reg.CoverageReport.On("ListPackages", test.MockCtx(), orgID, reportUUID, "user", false,
 		api.PaginationData{Limit: DefaultLimit, Offset: DefaultOffset, SortBy: DefaultSortBy},
 		api.ListCoverageReportPackagesRequest{},
 	).Return(expectedResp, int64(2), nil)
@@ -198,7 +198,7 @@ func (suite *CoverageReportSuite) TestListCoverageReportPackagesLimit() {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			suite.reg.CoverageReport.On("ListPackages", test.MockCtx(), orgID, reportUUID,
+			suite.reg.CoverageReport.On("ListPackages", test.MockCtx(), orgID, reportUUID, "user", false,
 				api.PaginationData{Limit: tc.expectedLimit, Offset: DefaultOffset, SortBy: DefaultSortBy},
 				api.ListCoverageReportPackagesRequest{},
 			).Return(api.CoverageReportPackageCollectionResponse{}, int64(2500), nil).Once()
@@ -224,7 +224,7 @@ func (suite *CoverageReportSuite) TestListCoverageReportPackagesNotFound() {
 	orgID := test_handler.MockOrgId
 	reportUUID := "00000000-0000-0000-0000-000000000099"
 
-	suite.reg.CoverageReport.On("ListPackages", test.MockCtx(), orgID, reportUUID,
+	suite.reg.CoverageReport.On("ListPackages", test.MockCtx(), orgID, reportUUID, "user", false,
 		api.PaginationData{Limit: DefaultLimit, Offset: DefaultOffset, SortBy: DefaultSortBy},
 		api.ListCoverageReportPackagesRequest{},
 	).Return(api.CoverageReportPackageCollectionResponse{}, int64(0), &ce.DaoError{Message: "not found", NotFound: true})
@@ -264,7 +264,7 @@ func (suite *CoverageReportSuite) TestListCoverageReportPackagesWithFilters() {
 		},
 	}
 
-	suite.reg.CoverageReport.On("ListPackages", test.MockCtx(), orgID, reportUUID,
+	suite.reg.CoverageReport.On("ListPackages", test.MockCtx(), orgID, reportUUID, "user", false,
 		api.PaginationData{Limit: DefaultLimit, Offset: DefaultOffset, SortBy: DefaultSortBy},
 		api.ListCoverageReportPackagesRequest{Ecosystem: "Java", Search: "spring", CveSeverities: "critical"},
 	).Return(expectedResp, int64(1), nil)
@@ -513,4 +513,86 @@ func (suite *CoverageReportSuite) TestCreateCoverageReportEmptyBody() {
 	code, _, err := suite.serveCoverageReportRouter(req, true, true)
 	assert.NoError(t, err)
 	assert.Equal(t, http.StatusBadRequest, code)
+}
+
+func (suite *CoverageReportSuite) TestListCoverageReports() {
+	t := suite.T()
+	orgID := test_handler.MockOrgId
+	createdBy := "user"
+	expected := api.CoverageReportCollectionResponse{
+		Data: []api.CoverageReportResponse{{UUID: "550e8400-e29b-41d4-a716-446655440000", Status: "completed"}},
+	}
+	suite.reg.CoverageReport.On("List", test.MockCtx(), orgID, createdBy, false,
+		api.PaginationData{Limit: DefaultLimit, Offset: DefaultOffset, SortBy: DefaultSortBy}).
+		Return(expected, int64(1), nil).Once()
+
+	req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("%s/coverage_reports/", api.FullRootPath()), nil)
+	req.Header.Set(api.IdentityHeader, test_handler.EncodedIdentity(t))
+
+	code, body, err := suite.serveCoverageReportRouter(req, true, true)
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusOK, code)
+
+	var resp api.CoverageReportCollectionResponse
+	assert.NoError(t, json.Unmarshal(body, &resp))
+	assert.Equal(t, 1, len(resp.Data))
+	assert.Equal(t, int64(1), resp.Meta.Count)
+}
+
+func (suite *CoverageReportSuite) TestListCoverageReportsNotAccessible() {
+	t := suite.T()
+	suite.fsMock.On("GetEntitledFeatures", mock.Anything, test_handler.MockOrgId).Return([]string{}, nil).Once()
+
+	req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("%s/coverage_reports/", api.FullRootPath()), nil)
+	req.Header.Set(api.IdentityHeader, test_handler.EncodedIdentity(t))
+
+	code, body, err := suite.serveCoverageReportRouter(req, true, false)
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusBadRequest, code)
+	assert.Contains(t, string(body), "Neither the user nor account is allowed")
+}
+
+func (suite *CoverageReportSuite) TestDeleteCoverageReport() {
+	t := suite.T()
+	orgID := test_handler.MockOrgId
+	reportUUID := "550e8400-e29b-41d4-a716-446655440000"
+
+	suite.reg.CoverageReport.On("Delete", test.MockCtx(), orgID, "user", false, reportUUID).Return(nil).Once()
+
+	req := httptest.NewRequest(http.MethodDelete, fmt.Sprintf("%s/coverage_reports/%s", api.FullRootPath(), reportUUID), nil)
+	req.Header.Set(api.IdentityHeader, test_handler.EncodedIdentity(t))
+
+	code, _, err := suite.serveCoverageReportRouter(req, true, true)
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusNoContent, code)
+}
+
+func (suite *CoverageReportSuite) TestDeleteCoverageReportNotFound() {
+	t := suite.T()
+	orgID := test_handler.MockOrgId
+	reportUUID := "00000000-0000-0000-0000-000000000099"
+
+	suite.reg.CoverageReport.On("Delete", test.MockCtx(), orgID, "user", false, reportUUID).
+		Return(&ce.DaoError{NotFound: true, Message: "not found"}).Once()
+
+	req := httptest.NewRequest(http.MethodDelete, fmt.Sprintf("%s/coverage_reports/%s", api.FullRootPath(), reportUUID), nil)
+	req.Header.Set(api.IdentityHeader, test_handler.EncodedIdentity(t))
+
+	code, _, err := suite.serveCoverageReportRouter(req, true, true)
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusNotFound, code)
+}
+
+func (suite *CoverageReportSuite) TestDeleteCoverageReportNotAccessible() {
+	t := suite.T()
+	reportUUID := "550e8400-e29b-41d4-a716-446655440000"
+	suite.fsMock.On("GetEntitledFeatures", mock.Anything, test_handler.MockOrgId).Return([]string{}, nil).Once()
+
+	req := httptest.NewRequest(http.MethodDelete, fmt.Sprintf("%s/coverage_reports/%s", api.FullRootPath(), reportUUID), nil)
+	req.Header.Set(api.IdentityHeader, test_handler.EncodedIdentity(t))
+
+	code, body, err := suite.serveCoverageReportRouter(req, true, false)
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusBadRequest, code)
+	assert.Contains(t, string(body), "Neither the user nor account is allowed")
 }
