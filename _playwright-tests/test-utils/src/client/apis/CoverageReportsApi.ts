@@ -14,6 +14,11 @@
 
 import * as runtime from '../runtime';
 import {
+    type ApiCoverageReportCollectionResponse,
+    ApiCoverageReportCollectionResponseFromJSON,
+    ApiCoverageReportCollectionResponseToJSON,
+} from '../models/ApiCoverageReportCollectionResponse';
+import {
     type ApiCoverageReportPackageCollectionResponse,
     ApiCoverageReportPackageCollectionResponseFromJSON,
     ApiCoverageReportPackageCollectionResponseToJSON,
@@ -34,6 +39,10 @@ export interface CreateCoverageReportRequest {
     catalogSource?: string;
 }
 
+export interface DeleteCoverageReportRequest {
+    uuid: string;
+}
+
 export interface GetCoverageReportRequest {
     uuid: string;
 }
@@ -44,6 +53,11 @@ export interface ListCoverageReportPackagesRequest {
     ecosystem?: string;
     matchStatus?: string;
     cveSeverities?: string;
+    offset?: number;
+    limit?: number;
+}
+
+export interface ListCoverageReportsRequest {
     offset?: number;
     limit?: number;
 }
@@ -122,6 +136,52 @@ export class CoverageReportsApi extends runtime.BaseAPI {
     async createCoverageReport(requestParameters: CreateCoverageReportRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ApiCoverageReportResponse> {
         const response = await this.createCoverageReportRaw(requestParameters, initOverrides);
         return await response.value();
+    }
+
+    /**
+     * Creates request options for deleteCoverageReport without sending the request
+     */
+    async deleteCoverageReportRequestOpts(requestParameters: DeleteCoverageReportRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['uuid'] == null) {
+            throw new runtime.RequiredError(
+                'uuid',
+                'Required parameter "uuid" was null or undefined when calling deleteCoverageReport().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/coverage_reports/{uuid}`;
+        urlPath = urlPath.replace('{uuid}', encodeURIComponent(String(requestParameters['uuid'])));
+
+        return {
+            path: urlPath,
+            method: 'DELETE',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     * Delete a coverage report.
+     * Delete coverage report
+     */
+    async deleteCoverageReportRaw(requestParameters: DeleteCoverageReportRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.deleteCoverageReportRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     * Delete a coverage report.
+     * Delete coverage report
+     */
+    async deleteCoverageReport(requestParameters: DeleteCoverageReportRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.deleteCoverageReportRaw(requestParameters, initOverrides);
     }
 
     /**
@@ -239,6 +299,53 @@ export class CoverageReportsApi extends runtime.BaseAPI {
      */
     async listCoverageReportPackages(requestParameters: ListCoverageReportPackagesRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ApiCoverageReportPackageCollectionResponse> {
         const response = await this.listCoverageReportPackagesRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for listCoverageReports without sending the request
+     */
+    async listCoverageReportsRequestOpts(requestParameters: ListCoverageReportsRequest): Promise<runtime.RequestOpts> {
+        const queryParameters: any = {};
+
+        if (requestParameters['offset'] != null) {
+            queryParameters['offset'] = requestParameters['offset'];
+        }
+
+        if (requestParameters['limit'] != null) {
+            queryParameters['limit'] = requestParameters['limit'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/coverage_reports/`;
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     * List coverage reports.
+     * List coverage reports
+     */
+    async listCoverageReportsRaw(requestParameters: ListCoverageReportsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<ApiCoverageReportCollectionResponse>> {
+        const requestOptions = await this.listCoverageReportsRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => ApiCoverageReportCollectionResponseFromJSON(jsonValue));
+    }
+
+    /**
+     * List coverage reports.
+     * List coverage reports
+     */
+    async listCoverageReports(requestParameters: ListCoverageReportsRequest = {}, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ApiCoverageReportCollectionResponse> {
+        const response = await this.listCoverageReportsRaw(requestParameters, initOverrides);
         return await response.value();
     }
 

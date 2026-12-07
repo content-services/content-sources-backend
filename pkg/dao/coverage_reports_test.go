@@ -36,10 +36,22 @@ func (s *CoverageReportDaoSuite) dao() coverageReportDaoImpl {
 	return coverageReportDaoImpl{db: s.tx}
 }
 
-func (s *CoverageReportDaoSuite) createReport(orgID string, status string) models.CoverageReport {
+func (s *CoverageReportDaoSuite) createReport(orgID string, status string, options ...*models.CoverageReport) models.CoverageReport {
 	report := models.CoverageReport{
 		OrgID:  orgID,
 		Status: status,
+	}
+	if len(options) > 0 && options[0] != nil {
+		o := options[0]
+		if o.CreatedBy != nil {
+			report.CreatedBy = o.CreatedBy
+		}
+		if o.Filename != nil {
+			report.Filename = o.Filename
+		}
+		if !o.CreatedAt.IsZero() {
+			report.CreatedAt = o.CreatedAt
+		}
 	}
 	err := s.tx.Create(&report).Error
 	require.NoError(s.T(), err)
@@ -88,7 +100,7 @@ func (s *CoverageReportDaoSuite) TestFetch() {
 	}
 	require.NoError(s.T(), s.tx.Save(&report).Error)
 
-	resp, err := s.dao().Fetch(context.Background(), orgID, report.UUID)
+	resp, err := s.dao().Fetch(context.Background(), orgID, report.UUID, "test-user-1", false)
 	require.NoError(s.T(), err)
 	assert.Equal(s.T(), report.UUID, resp.UUID)
 	assert.Equal(s.T(), "completed", resp.Status)
@@ -136,7 +148,7 @@ func (s *CoverageReportDaoSuite) TestFetchCoveragePercentages() {
 	}
 	s.createPackage(report.UUID, "lodash", "4.17.21", "JavaScript", models.CoverageMatchStatusNone, 0, 0, 0, 0)
 
-	resp, err := s.dao().Fetch(context.Background(), orgID, report.UUID)
+	resp, err := s.dao().Fetch(context.Background(), orgID, report.UUID, "test-user-1", false)
 	require.NoError(s.T(), err)
 	require.Len(s.T(), resp.EcosystemCoveragePercentages, 3)
 
@@ -160,7 +172,7 @@ func (s *CoverageReportDaoSuite) TestFetchCoveragePercentages() {
 }
 
 func (s *CoverageReportDaoSuite) TestFetchNotFound() {
-	_, err := s.dao().Fetch(context.Background(), seeds.RandomOrgId(), "00000000-0000-0000-0000-000000000099")
+	_, err := s.dao().Fetch(context.Background(), seeds.RandomOrgId(), "00000000-0000-0000-0000-000000000099", "test-user-1", false)
 	require.Error(s.T(), err)
 	var daoErr *ce.DaoError
 	ok := errors.As(err, &daoErr)
@@ -171,7 +183,7 @@ func (s *CoverageReportDaoSuite) TestFetchNotFound() {
 func (s *CoverageReportDaoSuite) TestFetchWrongOrg() {
 	report := s.createReport("org-1", config.TaskStatusCompleted)
 
-	_, err := s.dao().Fetch(context.Background(), "org-2", report.UUID)
+	_, err := s.dao().Fetch(context.Background(), "org-2", report.UUID, "test-user-1", false)
 	require.Error(s.T(), err)
 	var daoErr *ce.DaoError
 	ok := errors.As(err, &daoErr)
@@ -187,7 +199,7 @@ func (s *CoverageReportDaoSuite) TestListPackages() {
 	s.createPackage(report.UUID, "idna", "3.7", "Python", models.CoverageMatchStatusPartial, 0, 0, 0, 0)
 	s.createPackage(report.UUID, "lodash", "4.17.21", "JavaScript", models.CoverageMatchStatusNone, 0, 0, 0, 0)
 
-	resp, total, err := s.dao().ListPackages(context.Background(), orgID, report.UUID,
+	resp, total, err := s.dao().ListPackages(context.Background(), orgID, report.UUID, "test-user-1", false,
 		api.PaginationData{Limit: 100, Offset: 0}, api.ListCoverageReportPackagesRequest{})
 	require.NoError(s.T(), err)
 	assert.Equal(s.T(), int64(3), total)
@@ -219,14 +231,14 @@ func (s *CoverageReportDaoSuite) TestListPackagesFilterByEcosystem() {
 	s.createPackage(report.UUID, "spring-core", "6.1.5", "Java", models.CoverageMatchStatusExact, 0, 0, 0, 0)
 	s.createPackage(report.UUID, "lodash", "4.17.21", "JavaScript", models.CoverageMatchStatusNone, 0, 0, 0, 0)
 
-	resp, total, err := s.dao().ListPackages(context.Background(), orgID, report.UUID,
+	resp, total, err := s.dao().ListPackages(context.Background(), orgID, report.UUID, "test-user-1", false,
 		api.PaginationData{Limit: 100, Offset: 0},
 		api.ListCoverageReportPackagesRequest{Ecosystem: "Java"})
 	require.NoError(s.T(), err)
 	assert.Equal(s.T(), int64(1), total)
 	assert.Equal(s.T(), "Java", resp.Data[0].Ecosystem)
 
-	resp, total, err = s.dao().ListPackages(context.Background(), orgID, report.UUID,
+	resp, total, err = s.dao().ListPackages(context.Background(), orgID, report.UUID, "test-user-1", false,
 		api.PaginationData{Limit: 100, Offset: 0},
 		api.ListCoverageReportPackagesRequest{Ecosystem: "Java,JavaScript"})
 	require.NoError(s.T(), err)
@@ -240,7 +252,7 @@ func (s *CoverageReportDaoSuite) TestListPackagesFilterBySearch() {
 	s.createPackage(report.UUID, "spring-core", "6.1.5", "Java", models.CoverageMatchStatusExact, 0, 0, 0, 0)
 	s.createPackage(report.UUID, "lodash", "4.17.21", "JavaScript", models.CoverageMatchStatusNone, 0, 0, 0, 0)
 
-	resp, total, err := s.dao().ListPackages(context.Background(), orgID, report.UUID,
+	resp, total, err := s.dao().ListPackages(context.Background(), orgID, report.UUID, "test-user-1", false,
 		api.PaginationData{Limit: 100, Offset: 0},
 		api.ListCoverageReportPackagesRequest{Search: "spring"})
 	require.NoError(s.T(), err)
@@ -255,21 +267,21 @@ func (s *CoverageReportDaoSuite) TestListPackagesFilterByMatchStatus() {
 	s.createPackage(report.UUID, "spring-core", "6.1.5", "Java", models.CoverageMatchStatusExact, 0, 0, 0, 0)
 	s.createPackage(report.UUID, "idna", "3.7", "Python", models.CoverageMatchStatusPartial, 0, 0, 0, 0)
 
-	resp, total, err := s.dao().ListPackages(context.Background(), orgID, report.UUID,
+	resp, total, err := s.dao().ListPackages(context.Background(), orgID, report.UUID, "test-user-1", false,
 		api.PaginationData{Limit: 100, Offset: 0},
 		api.ListCoverageReportPackagesRequest{MatchStatus: "exact"})
 	require.NoError(s.T(), err)
 	assert.Equal(s.T(), int64(1), total)
 	assert.Equal(s.T(), "spring-core", resp.Data[0].Name)
 
-	resp, total, err = s.dao().ListPackages(context.Background(), orgID, report.UUID,
+	resp, total, err = s.dao().ListPackages(context.Background(), orgID, report.UUID, "test-user-1", false,
 		api.PaginationData{Limit: 100, Offset: 0},
 		api.ListCoverageReportPackagesRequest{MatchStatus: "partial"})
 	require.NoError(s.T(), err)
 	assert.Equal(s.T(), int64(1), total)
 	assert.Equal(s.T(), "idna", resp.Data[0].Name)
 
-	resp, total, err = s.dao().ListPackages(context.Background(), orgID, report.UUID,
+	resp, total, err = s.dao().ListPackages(context.Background(), orgID, report.UUID, "test-user-1", false,
 		api.PaginationData{Limit: 100, Offset: 0},
 		api.ListCoverageReportPackagesRequest{MatchStatus: "partial,exact"})
 	require.NoError(s.T(), err)
@@ -284,21 +296,21 @@ func (s *CoverageReportDaoSuite) TestListPackagesFilterByCveSeverities() {
 	s.createPackage(report.UUID, "pkg-low", "1.0.0", "Java", models.CoverageMatchStatusExact, 0, 0, 0, 2)
 	s.createPackage(report.UUID, "pkg-none", "1.0.0", "Java", models.CoverageMatchStatusExact, 0, 0, 0, 0)
 
-	resp, total, err := s.dao().ListPackages(context.Background(), orgID, report.UUID,
+	resp, total, err := s.dao().ListPackages(context.Background(), orgID, report.UUID, "test-user-1", false,
 		api.PaginationData{Limit: 100, Offset: 0},
 		api.ListCoverageReportPackagesRequest{CveSeverities: "critical"})
 	require.NoError(s.T(), err)
 	assert.Equal(s.T(), int64(1), total)
 	assert.Equal(s.T(), "pkg-critical", resp.Data[0].Name)
 
-	resp, total, err = s.dao().ListPackages(context.Background(), orgID, report.UUID,
+	resp, total, err = s.dao().ListPackages(context.Background(), orgID, report.UUID, "test-user-1", false,
 		api.PaginationData{Limit: 100, Offset: 0},
 		api.ListCoverageReportPackagesRequest{CveSeverities: "low"})
 	require.NoError(s.T(), err)
 	assert.Equal(s.T(), int64(1), total)
 	assert.Equal(s.T(), "pkg-low", resp.Data[0].Name)
 
-	resp, total, err = s.dao().ListPackages(context.Background(), orgID, report.UUID,
+	resp, total, err = s.dao().ListPackages(context.Background(), orgID, report.UUID, "test-user-1", false,
 		api.PaginationData{Limit: 100, Offset: 0},
 		api.ListCoverageReportPackagesRequest{CveSeverities: "critical,low"})
 	require.NoError(s.T(), err)
@@ -313,7 +325,7 @@ func (s *CoverageReportDaoSuite) TestListPackagesPagination() {
 	s.createPackage(report.UUID, "bbb", "2.0.0", "Java", models.CoverageMatchStatusExact, 0, 0, 0, 0)
 	s.createPackage(report.UUID, "ccc", "3.0.0", "Java", models.CoverageMatchStatusExact, 0, 0, 0, 0)
 
-	resp, total, err := s.dao().ListPackages(context.Background(), orgID, report.UUID,
+	resp, total, err := s.dao().ListPackages(context.Background(), orgID, report.UUID, "test-user-1", false,
 		api.PaginationData{Limit: 2, Offset: 0}, api.ListCoverageReportPackagesRequest{})
 	require.NoError(s.T(), err)
 	assert.Equal(s.T(), int64(3), total)
@@ -321,7 +333,7 @@ func (s *CoverageReportDaoSuite) TestListPackagesPagination() {
 	assert.Equal(s.T(), "aaa", resp.Data[0].Name)
 	assert.Equal(s.T(), "bbb", resp.Data[1].Name)
 
-	resp, total, err = s.dao().ListPackages(context.Background(), orgID, report.UUID,
+	resp, total, err = s.dao().ListPackages(context.Background(), orgID, report.UUID, "test-user-1", false,
 		api.PaginationData{Limit: 2, Offset: 2}, api.ListCoverageReportPackagesRequest{})
 	require.NoError(s.T(), err)
 	assert.Equal(s.T(), int64(3), total)
@@ -330,7 +342,7 @@ func (s *CoverageReportDaoSuite) TestListPackagesPagination() {
 }
 
 func (s *CoverageReportDaoSuite) TestListPackagesReportNotFound() {
-	_, _, err := s.dao().ListPackages(context.Background(), seeds.RandomOrgId(), "00000000-0000-0000-0000-000000000099",
+	_, _, err := s.dao().ListPackages(context.Background(), seeds.RandomOrgId(), "00000000-0000-0000-0000-000000000099", "test-user-1", false,
 		api.PaginationData{Limit: 100, Offset: 0}, api.ListCoverageReportPackagesRequest{})
 	require.Error(s.T(), err)
 	daoErr, ok := err.(*ce.DaoError)
@@ -535,7 +547,7 @@ func (s *CoverageReportDaoSuite) TestSaveCoverageAnalysis() {
 	assert.Equal(s.T(), models.CoverageMatchStatusExact, packages[3].MatchStatus)
 
 	var signals []models.CoverageDemandSignal
-	err = s.tx.Order("name ASC").Find(&signals).Error
+	err = s.tx.Where("created_at > ?", snapshotAt).Order("name ASC").Find(&signals).Error
 	require.NoError(s.T(), err)
 	require.Len(s.T(), signals, 3)
 	for _, signal := range signals {
@@ -582,7 +594,7 @@ func (s *CoverageReportDaoSuite) TestSaveCoverageAnalysisPersistsNearestVersion(
 	})
 	require.NoError(s.T(), err)
 
-	resp, total, err := s.dao().ListPackages(context.Background(), orgID, report.UUID,
+	resp, total, err := s.dao().ListPackages(context.Background(), orgID, report.UUID, "test-user-1", false,
 		api.PaginationData{Limit: 100, Offset: 0}, api.ListCoverageReportPackagesRequest{})
 	require.NoError(s.T(), err)
 	assert.Equal(s.T(), int64(2), total)
@@ -626,12 +638,12 @@ func (s *CoverageReportDaoSuite) TestSaveCoverageAnalysisPersistsCVEData() {
 	require.NoError(s.T(), err)
 
 	// Report-level cve_summary is surfaced by Fetch.
-	resp, err := s.dao().Fetch(context.Background(), orgID, report.UUID)
+	resp, err := s.dao().Fetch(context.Background(), orgID, report.UUID, "test-user-1", false)
 	require.NoError(s.T(), err)
 	assert.Equal(s.T(), api.CveCount{Critical: 1, Important: 3, Moderate: 6, Low: 20}, resp.CveSummary)
 
 	// Per-package cve_count and cve_range are surfaced by ListPackages.
-	pkgResp, _, err := s.dao().ListPackages(context.Background(), orgID, report.UUID,
+	pkgResp, _, err := s.dao().ListPackages(context.Background(), orgID, report.UUID, "test-user-1", false,
 		api.PaginationData{Limit: 100, Offset: 0}, api.ListCoverageReportPackagesRequest{})
 	require.NoError(s.T(), err)
 	byName := map[string]api.CoverageReportPackageResponse{}
@@ -699,7 +711,7 @@ func (s *CoverageReportDaoSuite) TestListPackagesFullNameOrder() {
 
 	var names, versions []string
 	for offset := 0; offset < 3; offset++ {
-		resp, total, err := s.dao().ListPackages(context.Background(), orgID, report.UUID,
+		resp, total, err := s.dao().ListPackages(context.Background(), orgID, report.UUID, "test-user-1", false,
 			api.PaginationData{Limit: 1, Offset: offset}, api.ListCoverageReportPackagesRequest{})
 		require.NoError(s.T(), err)
 		require.Equal(s.T(), int64(3), total)
@@ -730,7 +742,7 @@ func (s *CoverageReportDaoSuite) TestListPackagesNamespacedIdentity() {
 		other := s.createPackage(otherReport.UUID, tc.name, "2.0.0", tc.ecosystem, models.CoverageMatchStatusNone, 0, 0, 0, 0)
 		require.NoError(s.T(), s.tx.Model(&other).Update("namespace", tc.namespace).Error)
 		for _, search := range []string{tc.namespace, tc.fullName} {
-			resp, total, err := s.dao().ListPackages(context.Background(), orgID, report.UUID,
+			resp, total, err := s.dao().ListPackages(context.Background(), orgID, report.UUID, "test-user-1", false,
 				api.PaginationData{Limit: 100}, api.ListCoverageReportPackagesRequest{Search: search})
 			require.NoError(s.T(), err)
 			require.Equal(s.T(), int64(1), total)
@@ -899,4 +911,65 @@ func (s *CoverageReportDaoSuite) TestListDemandSignalsByCoverageReport() {
 	}
 	assert.Equal(s.T(), map[string]int64{ids[0]: 2, ids[1]: 1, ids[2]: 1}, counts)
 	assert.Equal(s.T(), map[string]*string{ids[0]: &hash, ids[1]: &hash, ids[2]: nil}, hashes)
+}
+
+func (s *CoverageReportDaoSuite) TestListPagination() {
+	orgID := seeds.RandomOrgId()
+	s.createReport(orgID, config.TaskStatusCompleted, &models.CoverageReport{CreatedBy: utils.Ptr("test-user-1"), Filename: utils.Ptr("test-1.json")})
+	s.createReport(orgID, config.TaskStatusCompleted, &models.CoverageReport{CreatedBy: utils.Ptr("test-user-1"), Filename: utils.Ptr("test-2.json")})
+	s.createReport(orgID, config.TaskStatusCompleted, &models.CoverageReport{CreatedBy: utils.Ptr("test-user-1"), Filename: utils.Ptr("test-3.json")})
+
+	resp, total, err := s.dao().List(context.Background(), orgID, "test-user-1", false, api.PaginationData{Limit: 2, Offset: 0})
+	require.NoError(s.T(), err)
+	assert.Equal(s.T(), int64(3), total)
+	assert.Equal(s.T(), 2, len(resp.Data))
+
+	resp, total, err = s.dao().List(context.Background(), orgID, "test-user-1", false, api.PaginationData{Limit: 2, Offset: 2})
+	require.NoError(s.T(), err)
+	assert.Equal(s.T(), int64(3), total)
+	assert.Equal(s.T(), 1, len(resp.Data))
+}
+
+func (s *CoverageReportDaoSuite) TestListOrgIsolation() {
+	org1 := seeds.RandomOrgId()
+	org2 := seeds.RandomOrgId()
+	s.createReport(org1, config.TaskStatusCompleted, &models.CoverageReport{CreatedBy: utils.Ptr("test-user-1"), Filename: utils.Ptr("test-1.json")})
+	s.createReport(org2, config.TaskStatusCompleted, &models.CoverageReport{CreatedBy: utils.Ptr("test-user-1"), Filename: utils.Ptr("test-2.json")})
+
+	resp, total, err := s.dao().List(context.Background(), org1, "test-user-1", false, api.PaginationData{Limit: 10, Offset: 0})
+	require.NoError(s.T(), err)
+	assert.Equal(s.T(), int64(1), total)
+	require.Len(s.T(), resp.Data, 1)
+	assert.Equal(s.T(), "test-1.json", *resp.Data[0].Filename)
+
+	resp, total, err = s.dao().List(context.Background(), org2, "test-user-1", false, api.PaginationData{Limit: 10, Offset: 0})
+	require.NoError(s.T(), err)
+	assert.Equal(s.T(), int64(1), total)
+	require.Len(s.T(), resp.Data, 1)
+	assert.Equal(s.T(), "test-2.json", *resp.Data[0].Filename)
+}
+
+func (s *CoverageReportDaoSuite) TestDelete() {
+	orgID := seeds.RandomOrgId()
+	r := s.createReport(orgID, config.TaskStatusCompleted, &models.CoverageReport{CreatedBy: utils.Ptr("test-user-1"), Filename: utils.Ptr("test.json")})
+	s.createPackage(r.UUID, "pkg-a", "1.0.0", "Java", models.CoverageMatchStatusExact, 0, 0, 0, 0)
+	s.createPackage(r.UUID, "pkg-b", "2.0.0", "Java", models.CoverageMatchStatusNone, 0, 0, 0, 0)
+
+	err := s.dao().Delete(context.Background(), orgID, "test-user-1", false, r.UUID)
+	require.NoError(s.T(), err)
+
+	var count int64
+	s.tx.Model(&models.CoverageReport{}).Where("uuid = ?", r.UUID).Count(&count)
+	assert.Equal(s.T(), int64(0), count)
+
+	s.tx.Model(&models.CoverageReportPackage{}).Where("coverage_report_uuid = ?", r.UUID).Count(&count)
+	assert.Equal(s.T(), int64(0), count)
+}
+
+func (s *CoverageReportDaoSuite) TestDeleteNotFound() {
+	err := s.dao().Delete(context.Background(), seeds.RandomOrgId(), "test-user-1", false, uuid.NewString())
+	require.Error(s.T(), err)
+	var daoErr *ce.DaoError
+	require.True(s.T(), errors.As(err, &daoErr))
+	assert.True(s.T(), daoErr.NotFound)
 }

@@ -59,6 +59,13 @@ import {
     ErrorsErrorResponseToJSON,
 } from '../models/ErrorsErrorResponse';
 
+export interface DownloadPythonPackageFileRequest {
+    uuid: string;
+    name: string;
+    version: string;
+    filename: string;
+}
+
 export interface GetJavaPackageDetailRequest {
     uuid: string;
     group: string;
@@ -117,6 +124,81 @@ export interface ListPythonPackageFilesRequest {
  * 
  */
 export class PackagesApi extends runtime.BaseAPI {
+
+    /**
+     * Creates request options for downloadPythonPackageFile without sending the request
+     */
+    async downloadPythonPackageFileRequestOpts(requestParameters: DownloadPythonPackageFileRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['uuid'] == null) {
+            throw new runtime.RequiredError(
+                'uuid',
+                'Required parameter "uuid" was null or undefined when calling downloadPythonPackageFile().'
+            );
+        }
+
+        if (requestParameters['name'] == null) {
+            throw new runtime.RequiredError(
+                'name',
+                'Required parameter "name" was null or undefined when calling downloadPythonPackageFile().'
+            );
+        }
+
+        if (requestParameters['version'] == null) {
+            throw new runtime.RequiredError(
+                'version',
+                'Required parameter "version" was null or undefined when calling downloadPythonPackageFile().'
+            );
+        }
+
+        if (requestParameters['filename'] == null) {
+            throw new runtime.RequiredError(
+                'filename',
+                'Required parameter "filename" was null or undefined when calling downloadPythonPackageFile().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        if (this.configuration && this.configuration.apiKey) {
+            headerParameters["x-rh-identity"] = await this.configuration.apiKey("x-rh-identity"); // RhIdentity authentication
+        }
+
+
+        let urlPath = `/repositories/{uuid}/python_packages/{name}/{version}/files/{filename}`;
+        urlPath = urlPath.replace('{uuid}', encodeURIComponent(String(requestParameters['uuid'])));
+        urlPath = urlPath.replace('{name}', encodeURIComponent(String(requestParameters['name'])));
+        urlPath = urlPath.replace('{version}', encodeURIComponent(String(requestParameters['version'])));
+        urlPath = urlPath.replace('{filename}', encodeURIComponent(String(requestParameters['filename'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     * Stream one exact, case-sensitive filename from the complete authorized Python inventory for an exact full release, including its build suffix; there is no latest-build fallback. Percent-encode each path segment once, including + as %2B. Listing pagination and sorting do not constrain selection. Returns the full 200 representation even when Range or conditional headers are supplied; range/resume and conditional downloads are not supported. Errors before streaming use the JSON error envelope. An interrupted transfer closes the connection or resets the stream without appending JSON; check read errors and verify the completed file against listing\'s SHA-256 when available. Inventory and content are separate requests against a mutable distribution.
+     * Download a Python Package File
+     */
+    async downloadPythonPackageFileRaw(requestParameters: DownloadPythonPackageFileRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Blob>> {
+        const requestOptions = await this.downloadPythonPackageFileRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.BlobApiResponse(response);
+    }
+
+    /**
+     * Stream one exact, case-sensitive filename from the complete authorized Python inventory for an exact full release, including its build suffix; there is no latest-build fallback. Percent-encode each path segment once, including + as %2B. Listing pagination and sorting do not constrain selection. Returns the full 200 representation even when Range or conditional headers are supplied; range/resume and conditional downloads are not supported. Errors before streaming use the JSON error envelope. An interrupted transfer closes the connection or resets the stream without appending JSON; check read errors and verify the completed file against listing\'s SHA-256 when available. Inventory and content are separate requests against a mutable distribution.
+     * Download a Python Package File
+     */
+    async downloadPythonPackageFile(requestParameters: DownloadPythonPackageFileRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Blob> {
+        const response = await this.downloadPythonPackageFileRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
 
     /**
      * Creates request options for getJavaPackageDetail without sending the request
@@ -623,7 +705,7 @@ export class PackagesApi extends runtime.BaseAPI {
     }
 
     /**
-     * List actual Python distribution files for one exact full release, including its build suffix. Downloads and security artifacts are not included. Unknown metadata is null. Uses the complete Pulp inventory independently of the package mirror.
+     * List actual Python distribution files for one exact full release, including its build suffix. Returns metadata; append /{filename} to this route to download a selected file and verify its SHA-256 when available. Security artifacts are not included. Unknown metadata is null. Uses the complete Pulp inventory independently of the package mirror.
      * List Python Package Files
      */
     async listPythonPackageFilesRaw(requestParameters: ListPythonPackageFilesRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<ApiPythonPackageFileCollectionResponse>> {
@@ -634,7 +716,7 @@ export class PackagesApi extends runtime.BaseAPI {
     }
 
     /**
-     * List actual Python distribution files for one exact full release, including its build suffix. Downloads and security artifacts are not included. Unknown metadata is null. Uses the complete Pulp inventory independently of the package mirror.
+     * List actual Python distribution files for one exact full release, including its build suffix. Returns metadata; append /{filename} to this route to download a selected file and verify its SHA-256 when available. Security artifacts are not included. Unknown metadata is null. Uses the complete Pulp inventory independently of the package mirror.
      * List Python Package Files
      */
     async listPythonPackageFiles(requestParameters: ListPythonPackageFilesRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ApiPythonPackageFileCollectionResponse> {

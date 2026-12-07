@@ -14,6 +14,11 @@
 
 import * as runtime from '../runtime';
 import {
+    type ApiLightwellBeaconGlobalStatisticsResponse,
+    ApiLightwellBeaconGlobalStatisticsResponseFromJSON,
+    ApiLightwellBeaconGlobalStatisticsResponseToJSON,
+} from '../models/ApiLightwellBeaconGlobalStatisticsResponse';
+import {
     type ApiLightwellBeaconPackageCollection,
     ApiLightwellBeaconPackageCollectionFromJSON,
     ApiLightwellBeaconPackageCollectionToJSON,
@@ -48,6 +53,10 @@ import {
     ErrorsErrorResponseFromJSON,
     ErrorsErrorResponseToJSON,
 } from '../models/ErrorsErrorResponse';
+
+export interface GetLightwellBeaconGlobalStatisticsRequest {
+    cid: string;
+}
 
 export interface ListLightwellLtwlsuptTicketIdsRequest {
     customerId: string;
@@ -92,6 +101,56 @@ export interface ListLightwellVulnerabilitiesRequest {
  * 
  */
 export class LightwellVulnerabilitiesApi extends runtime.BaseAPI {
+
+    /**
+     * Creates request options for getLightwellBeaconGlobalStatistics without sending the request
+     */
+    async getLightwellBeaconGlobalStatisticsRequestOpts(requestParameters: GetLightwellBeaconGlobalStatisticsRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['cid'] == null) {
+            throw new runtime.RequiredError(
+                'cid',
+                'Required parameter "cid" was null or undefined when calling getLightwellBeaconGlobalStatistics().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['cid'] != null) {
+            queryParameters['cid'] = requestParameters['cid'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+
+        let urlPath = `/lightwell/beacon/global_statistics/`;
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     * Monthly Beacon counts for one CID over the trailing 12 UTC calendar months, oldest first, with a zero for every month that has no rows.
+     * Get Lightwell beacon global statistics
+     */
+    async getLightwellBeaconGlobalStatisticsRaw(requestParameters: GetLightwellBeaconGlobalStatisticsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<ApiLightwellBeaconGlobalStatisticsResponse>> {
+        const requestOptions = await this.getLightwellBeaconGlobalStatisticsRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => ApiLightwellBeaconGlobalStatisticsResponseFromJSON(jsonValue));
+    }
+
+    /**
+     * Monthly Beacon counts for one CID over the trailing 12 UTC calendar months, oldest first, with a zero for every month that has no rows.
+     * Get Lightwell beacon global statistics
+     */
+    async getLightwellBeaconGlobalStatistics(requestParameters: GetLightwellBeaconGlobalStatisticsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ApiLightwellBeaconGlobalStatisticsResponse> {
+        const response = await this.getLightwellBeaconGlobalStatisticsRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
 
     /**
      * Creates request options for getLightwellBeaconStatus without sending the request
