@@ -86,8 +86,8 @@ github.com/content-services/lecho/v3 v3.5.2 h1:lNGYoG/6RnPtnGtWkKSUwO2Huw6lxDrW1
 github.com/content-services/lecho/v3 v3.5.2/go.mod h1:hALn6ZuFGV3AIYlkhZDU1C5JoWM4TeIx//VO2xt8oZA=
 github.com/content-services/tang v0.0.31 h1:qZcdUAtC85ht3YuFAZ7qfKmq9X1mdSo+/bYPFX8Chq4=
 github.com/content-services/tang v0.0.31/go.mod h1:Z969TdEJaoRHxhpZ89Gi25RFVj1dBjEiFzhsGppyz8g=
-github.com/content-services/yummy v1.0.21 h1:xrO0AkNKddzrpZ3vfmG9Ngfj4NSQdwf/n+m7AtG9ap8=
-github.com/content-services/yummy v1.0.21/go.mod h1:27Kym9Ba+gIo41iuT+l0SxtpbyE3LLOay3v2PnHOvik=
+github.com/content-services/yummy v1.0.22 h1:/4hX5gvICunuduvW4EWSlS5qx6rIVpBW+hFpKX66+vQ=
+github.com/content-services/yummy v1.0.22/go.mod h1:27Kym9Ba+gIo41iuT+l0SxtpbyE3LLOay3v2PnHOvik=
 github.com/content-services/zest/release/v2026 v2026.11.1795787774 h1:f0Y9AywU52okMAw99LJtgc4cI/LM1Uf0ip01uQNeABo=
 github.com/content-services/zest/release/v2026 v2026.11.1795787774/go.mod h1:i8k1LtrCSvCKr3lYqDpeVw3qWIyUAPxk1uF/oyRE3ME=
 github.com/cpuguy83/go-md2man/v2 v2.0.7 h1:zbFlGlXEAKlwXpmvle3d8Oe3YnkKIK4xSRTd3sHPnBo=
