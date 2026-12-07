@@ -205,7 +205,7 @@ func (h *BridgeHandler) processRemediation(ctx context.Context, rem Remediation)
 	if err != nil {
 		return fmt.Errorf("sbom serialNumber: %w", err)
 	}
-	vexDoc, err := h.registry.FetchVEX(ctx, rem.CVEsFixed, rem.GroupID, rem.ArtifactID, rem.Version, serial)
+	vexDoc, err := h.registry.FetchVEX(ctx, rem.CVEsFixed, rem.GroupID, rem.ArtifactID, rem.Version, serial, sbomTimestamp(sbomData))
 	if err != nil {
 		return fmt.Errorf("fetch VEX: %w", err)
 	}
@@ -268,6 +268,24 @@ func sbomSerialNumber(data []byte) (string, error) {
 		return "", fmt.Errorf("SBOM serialNumber is empty")
 	}
 	return doc.SerialNumber, nil
+}
+
+// sbomTimestamp returns the SBOM's metadata.timestamp, or the zero time if
+// it is missing or unparsable.
+func sbomTimestamp(data []byte) time.Time {
+	var doc struct {
+		Metadata struct {
+			Timestamp string `json:"timestamp"`
+		} `json:"metadata"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return time.Time{}
+	}
+	t, err := time.Parse(time.RFC3339, doc.Metadata.Timestamp)
+	if err != nil {
+		return time.Time{}
+	}
+	return t
 }
 
 // verifyJARChecksum compares the fetched JAR's SHA-256 against the checksum

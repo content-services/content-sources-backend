@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
@@ -21,6 +22,7 @@ type fakeRegistry struct {
 	jar, pom, sbom, asc []byte
 	vex                 VEXDocument
 	vexSerial           string
+	vexSBOMTime         time.Time
 	osv                 []OSVRecord
 	classifiers         map[string][]byte
 	classifierErr       error
@@ -50,8 +52,9 @@ func (f *fakeRegistry) FetchOSVRecords(_ context.Context, _, _, _ string) ([]OSV
 	return f.osv, nil
 }
 
-func (f *fakeRegistry) FetchVEX(_ context.Context, _ []string, _, _, _, serialNumber string) (VEXDocument, error) {
+func (f *fakeRegistry) FetchVEX(_ context.Context, _ []string, _, _, _, serialNumber string, sbomTime time.Time) (VEXDocument, error) {
 	f.vexSerial = serialNumber
+	f.vexSBOMTime = sbomTime
 	return f.vex, nil
 }
 
@@ -337,6 +340,7 @@ func TestProcessRemediation_PassesSBOMSerialToFetchVEX(t *testing.T) {
 
 	require.NoError(t, handler.processRemediation(context.Background(), springRemediation()))
 	assert.Equal(t, "urn:uuid:"+testSBOMUUID, registry.vexSerial)
+	assert.Equal(t, time.Date(2026, 11, 4, 17, 26, 3, 0, time.UTC), registry.vexSBOMTime.UTC())
 }
 
 func TestProcessRemediation_SBOMWithoutSerialNotUploaded(t *testing.T) {

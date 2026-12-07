@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/IBM/sarama"
 	"github.com/prometheus/client_golang/prometheus"
@@ -119,6 +120,14 @@ func (m *mockConsumerGroupClaim) Partition() int32                         { ret
 func (m *mockConsumerGroupClaim) InitialOffset() int64                     { return 0 }
 func (m *mockConsumerGroupClaim) HighWaterMarkOffset() int64               { return 0 }
 func (m *mockConsumerGroupClaim) Messages() <-chan *sarama.ConsumerMessage { return m.ch }
+
+func TestSBOMTimestamp(t *testing.T) {
+	assert.Equal(t, time.Date(2026, 12, 3, 10, 11, 3, 0, time.UTC),
+		sbomTimestamp([]byte(`{"metadata":{"timestamp":"2026-12-03T10:11:03+00:00"}}`)).UTC())
+	assert.True(t, sbomTimestamp(testSBOMBody).IsZero())
+	assert.True(t, sbomTimestamp([]byte(`{"metadata":{"timestamp":"yesterday"}}`)).IsZero())
+	assert.True(t, sbomTimestamp([]byte(`{`)).IsZero())
+}
 
 func TestSBOMSerialNumber(t *testing.T) {
 	got, err := sbomSerialNumber(testSBOMBody)
