@@ -87,6 +87,23 @@
                 },
                 "type": "object"
             },
+            "api.CoverageReportCollectionResponse": {
+                "properties": {
+                    "data": {
+                        "items": {
+                            "$ref": "#/components/schemas/api.CoverageReportResponse"
+                        },
+                        "type": "array"
+                    },
+                    "links": {
+                        "$ref": "#/components/schemas/api.Links"
+                    },
+                    "meta": {
+                        "$ref": "#/components/schemas/api.ResponseMetadata"
+                    }
+                },
+                "type": "object"
+            },
             "api.CoverageReportPackageCollectionResponse": {
                 "properties": {
                     "data": {
@@ -189,6 +206,9 @@
                         "description": "Timestamp when the report was created",
                         "type": "string"
                     },
+                    "created_by": {
+                        "type": "string"
+                    },
                     "cve_summary": {
                         "allOf": [
                             {
@@ -214,6 +234,9 @@
                     "exact_matches": {
                         "description": "Number of packages with name and version found",
                         "type": "integer"
+                    },
+                    "filename": {
+                        "type": "string"
                     },
                     "input_format": {
                         "description": "Detected manifest format",
@@ -3607,6 +3630,74 @@
     "openapi": "3.0.3",
     "paths": {
         "/coverage_reports/": {
+            "get": {
+                "description": "List coverage reports.",
+                "operationId": "listCoverageReports",
+                "parameters": [
+                    {
+                        "description": "Starting point for pagination. Default: 0",
+                        "in": "query",
+                        "name": "offset",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "Number of items per page. Default: 100, maximum: 100",
+                        "in": "query",
+                        "name": "limit",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/api.CoverageReportCollectionResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/errors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "428": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/errors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Precondition Required"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/errors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal Server Error"
+                    }
+                },
+                "summary": "List coverage reports",
+                "tags": [
+                    "coverage_reports"
+                ]
+            },
             "post": {
                 "description": "Upload a manifest file and start coverage analysis.",
                 "operationId": "createCoverageReport",
@@ -3694,6 +3785,60 @@
             }
         },
         "/coverage_reports/{uuid}": {
+            "delete": {
+                "description": "Delete a coverage report.",
+                "operationId": "deleteCoverageReport",
+                "parameters": [
+                    {
+                        "description": "Coverage report UUID",
+                        "in": "path",
+                        "name": "uuid",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/errors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    },
+                    "428": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/errors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Precondition Required"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/errors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal Server Error"
+                    }
+                },
+                "summary": "Delete coverage report",
+                "tags": [
+                    "coverage_reports"
+                ]
+            },
             "get": {
                 "description": "Return a coverage report by UUID.",
                 "operationId": "getCoverageReport",

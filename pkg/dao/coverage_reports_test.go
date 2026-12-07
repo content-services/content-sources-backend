@@ -36,10 +36,22 @@ func (s *CoverageReportDaoSuite) dao() coverageReportDaoImpl {
 	return coverageReportDaoImpl{db: s.tx}
 }
 
-func (s *CoverageReportDaoSuite) createReport(orgID string, status string) models.CoverageReport {
+func (s *CoverageReportDaoSuite) createReport(orgID string, status string, options ...*models.CoverageReport) models.CoverageReport {
 	report := models.CoverageReport{
 		OrgID:  orgID,
 		Status: status,
+	}
+	if len(options) > 0 && options[0] != nil {
+		o := options[0]
+		if o.CreatedBy != nil {
+			report.CreatedBy = o.CreatedBy
+		}
+		if o.Filename != nil {
+			report.Filename = o.Filename
+		}
+		if !o.CreatedAt.IsZero() {
+			report.CreatedAt = o.CreatedAt
+		}
 	}
 	err := s.tx.Create(&report).Error
 	require.NoError(s.T(), err)
@@ -535,7 +547,7 @@ func (s *CoverageReportDaoSuite) TestSaveCoverageAnalysis() {
 	assert.Equal(s.T(), models.CoverageMatchStatusExact, packages[3].MatchStatus)
 
 	var signals []models.CoverageDemandSignal
-	err = s.tx.Order("name ASC").Find(&signals).Error
+	err = s.tx.Where("created_at > ?", snapshotAt).Order("name ASC").Find(&signals).Error
 	require.NoError(s.T(), err)
 	require.Len(s.T(), signals, 3)
 	for _, signal := range signals {
@@ -899,4 +911,65 @@ func (s *CoverageReportDaoSuite) TestListDemandSignalsByCoverageReport() {
 	}
 	assert.Equal(s.T(), map[string]int64{ids[0]: 2, ids[1]: 1, ids[2]: 1}, counts)
 	assert.Equal(s.T(), map[string]*string{ids[0]: &hash, ids[1]: &hash, ids[2]: nil}, hashes)
+}
+
+func (s *CoverageReportDaoSuite) TestListPagination() {
+	orgID := seeds.RandomOrgId()
+	s.createReport(orgID, config.TaskStatusCompleted, &models.CoverageReport{CreatedBy: utils.Ptr("test-user-1"), Filename: utils.Ptr("test-1.json")})
+	s.createReport(orgID, config.TaskStatusCompleted, &models.CoverageReport{CreatedBy: utils.Ptr("test-user-1"), Filename: utils.Ptr("test-2.json")})
+	s.createReport(orgID, config.TaskStatusCompleted, &models.CoverageReport{CreatedBy: utils.Ptr("test-user-1"), Filename: utils.Ptr("test-3.json")})
+
+	resp, total, err := s.dao().List(context.Background(), orgID, "test-user-1", false, api.PaginationData{Limit: 2, Offset: 0})
+	require.NoError(s.T(), err)
+	assert.Equal(s.T(), int64(3), total)
+	assert.Equal(s.T(), 2, len(resp.Data))
+
+	resp, total, err = s.dao().List(context.Background(), orgID, "test-user-1", false, api.PaginationData{Limit: 2, Offset: 2})
+	require.NoError(s.T(), err)
+	assert.Equal(s.T(), int64(3), total)
+	assert.Equal(s.T(), 1, len(resp.Data))
+}
+
+func (s *CoverageReportDaoSuite) TestListOrgIsolation() {
+	org1 := seeds.RandomOrgId()
+	org2 := seeds.RandomOrgId()
+	s.createReport(org1, config.TaskStatusCompleted, &models.CoverageReport{CreatedBy: utils.Ptr("test-user-1"), Filename: utils.Ptr("test-1.json")})
+	s.createReport(org2, config.TaskStatusCompleted, &models.CoverageReport{CreatedBy: utils.Ptr("test-user-1"), Filename: utils.Ptr("test-2.json")})
+
+	resp, total, err := s.dao().List(context.Background(), org1, "test-user-1", false, api.PaginationData{Limit: 10, Offset: 0})
+	require.NoError(s.T(), err)
+	assert.Equal(s.T(), int64(1), total)
+	require.Len(s.T(), resp.Data, 1)
+	assert.Equal(s.T(), "test-1.json", *resp.Data[0].Filename)
+
+	resp, total, err = s.dao().List(context.Background(), org2, "test-user-1", false, api.PaginationData{Limit: 10, Offset: 0})
+	require.NoError(s.T(), err)
+	assert.Equal(s.T(), int64(1), total)
+	require.Len(s.T(), resp.Data, 1)
+	assert.Equal(s.T(), "test-2.json", *resp.Data[0].Filename)
+}
+
+func (s *CoverageReportDaoSuite) TestDelete() {
+	orgID := seeds.RandomOrgId()
+	r := s.createReport(orgID, config.TaskStatusCompleted, &models.CoverageReport{CreatedBy: utils.Ptr("test-user-1"), Filename: utils.Ptr("test.json")})
+	s.createPackage(r.UUID, "pkg-a", "1.0.0", "Java", models.CoverageMatchStatusExact, 0, 0, 0, 0)
+	s.createPackage(r.UUID, "pkg-b", "2.0.0", "Java", models.CoverageMatchStatusNone, 0, 0, 0, 0)
+
+	err := s.dao().Delete(context.Background(), orgID, "test-user-1", false, r.UUID)
+	require.NoError(s.T(), err)
+
+	var count int64
+	s.tx.Model(&models.CoverageReport{}).Where("uuid = ?", r.UUID).Count(&count)
+	assert.Equal(s.T(), int64(0), count)
+
+	s.tx.Model(&models.CoverageReportPackage{}).Where("coverage_report_uuid = ?", r.UUID).Count(&count)
+	assert.Equal(s.T(), int64(0), count)
+}
+
+func (s *CoverageReportDaoSuite) TestDeleteNotFound() {
+	err := s.dao().Delete(context.Background(), seeds.RandomOrgId(), "test-user-1", false, uuid.NewString())
+	require.Error(s.T(), err)
+	var daoErr *ce.DaoError
+	require.True(s.T(), errors.As(err, &daoErr))
+	assert.True(s.T(), daoErr.NotFound)
 }

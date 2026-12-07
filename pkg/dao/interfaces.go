@@ -377,6 +377,8 @@ type UserPreferenceDao interface {
 type CoverageReportDao interface {
 	Create(ctx context.Context, report CreateCoverageReportParams, upload CreateCoverageUploadParams) (api.CoverageReportResponse, error)
 	Fetch(ctx context.Context, orgID string, uuid string) (api.CoverageReportResponse, error)
+	List(ctx context.Context, orgID string, createdBy string, isOrgAdmin bool, pageData api.PaginationData) (api.CoverageReportCollectionResponse, int64, error)
+	Delete(ctx context.Context, orgID string, createdBy string, isOrgAdmin bool, uuid string) error
 	ListPackages(ctx context.Context, orgID string, reportUUID string, pageData api.PaginationData, filterData api.ListCoverageReportPackagesRequest) (api.CoverageReportPackageCollectionResponse, int64, error)
 	ListDemandSignals(ctx context.Context, pageData api.PaginationData, filterData api.AdminDemandSignalFilterData) (api.AdminDemandSignalCollectionResponse, int64, error)
 	InternalOnlyFetchCoverageUpload(ctx context.Context, uploadUUID string) (models.CoverageUpload, error)

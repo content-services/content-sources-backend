@@ -59,6 +59,18 @@ export interface ApiCoverageReportPackageResponse {
      */
     ecosystem?: string;
     /**
+     * Distinct upstream versions of this package in the Lightwell catalog
+     * @type {Array<string>}
+     * @memberof ApiCoverageReportPackageResponse
+     */
+    lightwellVersions?: Array<string>;
+    /**
+     * How far the catalog version agrees with the manifest version: major, minor, patch, major-higher, major-lower, or none
+     * @type {string}
+     * @memberof ApiCoverageReportPackageResponse
+     */
+    matchSegment?: string;
+    /**
      * Match status of the package (exact, partial, none)
      * @type {string}
      * @memberof ApiCoverageReportPackageResponse
@@ -70,6 +82,12 @@ export interface ApiCoverageReportPackageResponse {
      * @memberof ApiCoverageReportPackageResponse
      */
     name?: string;
+    /**
+     * Smallest catalog upstream version strictly above the manifest version
+     * @type {string}
+     * @memberof ApiCoverageReportPackageResponse
+     */
+    nearestHigherVersion?: string;
     /**
      * Package version from the manifest
      * @type {string}
@@ -99,8 +117,11 @@ export function ApiCoverageReportPackageResponseFromJSONTyped(json: any, ignoreD
         'cveCount': json['cve_count'] == null ? undefined : ApiCveCountFromJSON(json['cve_count']),
         'cveRange': json['cve_range'] == null ? undefined : ApiCveRangeFromJSON(json['cve_range']),
         'ecosystem': json['ecosystem'] == null ? undefined : json['ecosystem'],
+        'lightwellVersions': json['lightwell_versions'] == null ? undefined : json['lightwell_versions'],
+        'matchSegment': json['match_segment'] == null ? undefined : json['match_segment'],
         'matchStatus': json['match_status'] == null ? undefined : json['match_status'],
         'name': json['name'] == null ? undefined : json['name'],
+        'nearestHigherVersion': json['nearest_higher_version'] == null ? undefined : json['nearest_higher_version'],
         'version': json['version'] == null ? undefined : json['version'],
     };
 }
@@ -120,8 +141,11 @@ export function ApiCoverageReportPackageResponseToJSONTyped(value?: ApiCoverageR
         'cve_count': ApiCveCountToJSON(value['cveCount']),
         'cve_range': ApiCveRangeToJSON(value['cveRange']),
         'ecosystem': value['ecosystem'],
+        'lightwell_versions': value['lightwellVersions'],
+        'match_segment': value['matchSegment'],
         'match_status': value['matchStatus'],
         'name': value['name'],
+        'nearest_higher_version': value['nearestHigherVersion'],
         'version': value['version'],
     };
 }

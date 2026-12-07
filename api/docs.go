@@ -20,6 +20,57 @@ const docTemplate = `{
     "basePath": "{{.BasePath}}",
     "paths": {
         "/coverage_reports/": {
+            "get": {
+                "description": "List coverage reports.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "coverage_reports"
+                ],
+                "summary": "List coverage reports",
+                "operationId": "listCoverageReports",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Starting point for pagination. Default: 0",
+                        "name": "offset",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Number of items per page. Default: 100, maximum: 100",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/api.CoverageReportCollectionResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "428": {
+                        "description": "Precondition Required",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    }
+                }
+            },
             "post": {
                 "description": "Upload a manifest file and start coverage analysis.",
                 "consumes": [
@@ -108,6 +159,49 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/api.CoverageReportResponse"
                         }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "428": {
+                        "description": "Precondition Required",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Delete a coverage report.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "coverage_reports"
+                ],
+                "summary": "Delete coverage report",
+                "operationId": "deleteCoverageReport",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Coverage report UUID",
+                        "name": "uuid",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
                     },
                     "404": {
                         "description": "Not Found",
@@ -5800,6 +5894,23 @@ const docTemplate = `{
                 }
             }
         },
+        "api.CoverageReportCollectionResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/api.CoverageReportResponse"
+                    }
+                },
+                "links": {
+                    "$ref": "#/definitions/api.Links"
+                },
+                "meta": {
+                    "$ref": "#/definitions/api.ResponseMetadata"
+                }
+            }
+        },
         "api.CoverageReportPackageCollectionResponse": {
             "type": "object",
             "properties": {
@@ -5903,6 +6014,9 @@ const docTemplate = `{
                     "description": "Timestamp when the report was created",
                     "type": "string"
                 },
+                "created_by": {
+                    "type": "string"
+                },
                 "cve_summary": {
                     "description": "Count of CVEs fixed in remediated repos across covered packages, by severity",
                     "allOf": [
@@ -5928,6 +6042,9 @@ const docTemplate = `{
                 "exact_matches": {
                     "description": "Number of packages with name and version found",
                     "type": "integer"
+                },
+                "filename": {
+                    "type": "string"
                 },
                 "input_format": {
                     "description": "Detected manifest format",
