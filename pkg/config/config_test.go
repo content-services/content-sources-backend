@@ -289,3 +289,12 @@ func TestClowderRbacEndpointMissing(t *testing.T) {
 		})
 	}
 }
+
+func TestIsLightwellDomain(t *testing.T) {
+	assert.True(t, IsLightwellDomain(LightwellDomainName))
+	assert.True(t, IsLightwellDomain(LightwellDemoDomainName))
+	assert.False(t, IsLightwellDomain(RedHatDomainName))
+	assert.False(t, IsLightwellDomain(CommunityDomainName))
+	assert.False(t, IsLightwellDomain("abc123"))
+	assert.False(t, IsLightwellDomain(""))
+}

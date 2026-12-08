@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/content-services/content-sources-backend/pkg/clients/pulp_client"
+	"github.com/content-services/content-sources-backend/pkg/config"
 	"github.com/content-services/content-sources-backend/pkg/dao"
 	"github.com/content-services/content-sources-backend/pkg/db"
 	"github.com/rs/zerolog/log"
@@ -31,8 +32,14 @@ func updateDomainsRun(ctx context.Context, domainDao dao.DomainDao, pulpClient p
 
 	successCount := 0
 	errorCount := 0
+	skippedCount := 0
 
 	for _, domain := range domains {
+		if config.IsLightwellDomain(domain.DomainName) {
+			log.Debug().Str("domain_name", domain.DomainName).Str("org_id", domain.OrgId).Msg("Skipping lightwell domain")
+			skippedCount++
+			continue
+		}
 		log.Debug().Str("domain_name", domain.DomainName).Str("org_id", domain.OrgId).Msg("Updating domain")
 
 		err := pulpClient.UpdateDomainIfNeeded(ctx, domain.DomainName)
@@ -45,5 +52,5 @@ func updateDomainsRun(ctx context.Context, domainDao dao.DomainDao, pulpClient p
 		}
 	}
 
-	log.Info().Msgf("Updated %d/%d domains successfully, %d errors", successCount, len(domains), errorCount)
+	log.Info().Msgf("Updated %d/%d domains successfully, %d errors, %d skipped", successCount, len(domains), errorCount, skippedCount)
 }
