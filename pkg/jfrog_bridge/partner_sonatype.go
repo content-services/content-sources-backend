@@ -47,7 +47,10 @@ func (h *sonatypeHandler) Name() string { return sonatypePartnerName }
 
 // Process runs the full Sonatype pipeline for a single remediation.
 func (h *sonatypeHandler) Process(ctx context.Context, rem Remediation) error {
+	partner := h.Name()
+
 	// 1a. Fetch JAR from registry
+	logPartnerPipeline(partner, rem, "fetching JAR from registry")
 	jarData, jarSHA256, err := h.registry.FetchJAR(ctx, rem.GroupID, rem.ArtifactID, rem.Version)
 	if err != nil {
 		return fmt.Errorf("fetch JAR: %w", err)
@@ -59,6 +62,7 @@ func (h *sonatypeHandler) Process(ctx context.Context, rem Remediation) error {
 		return fmt.Errorf("checksum verification: %w", err)
 	}
 
+	logPartnerPipeline(partner, rem, "fetching POM from registry")
 	pomData, err := h.registry.FetchPOM(ctx, rem.GroupID, rem.ArtifactID, rem.Version)
 	if err != nil {
 		return fmt.Errorf("fetch POM: %w", err)
@@ -69,6 +73,7 @@ func (h *sonatypeHandler) Process(ctx context.Context, rem Remediation) error {
 		{Name: fmt.Sprintf("%s-%s.pom", rem.ArtifactID, rem.Version), Data: pomData},
 	}
 	for _, classifier := range optionalClassifiers {
+		logPartnerPipeline(partner, rem, "fetching classified JAR from registry", pipelineLogStr("classifier", classifier))
 		data, err := h.registry.FetchClassifier(ctx, rem.GroupID, rem.ArtifactID, rem.Version, classifier)
 		if err != nil {
 			return fmt.Errorf("fetch %s JAR: %w", classifier, err)
@@ -83,6 +88,7 @@ func (h *sonatypeHandler) Process(ctx context.Context, rem Remediation) error {
 	}
 
 	// 2. Fetch OSV records
+	logPartnerPipeline(partner, rem, "fetching OSV records from registry", pipelineLogStr("base_version", rem.BaseVersion))
 	osvRecords, err := h.registry.FetchOSVRecords(ctx, rem.GroupID, rem.ArtifactID, rem.BaseVersion)
 	if err != nil {
 		return fmt.Errorf("fetch OSV records: %w", err)
@@ -94,6 +100,7 @@ func (h *sonatypeHandler) Process(ctx context.Context, rem Remediation) error {
 	}
 
 	// 3. Fetch the enriched SBOM and its RADAS signature from Pulp Maven.
+	logPartnerPipeline(partner, rem, "fetching SBOM from registry")
 	sbomData, sbomASC, err := h.registry.FetchSBOM(ctx, rem.GroupID, rem.ArtifactID, rem.Version)
 	if err != nil {
 		return fmt.Errorf("fetch SBOM: %w", err)
@@ -104,6 +111,7 @@ func (h *sonatypeHandler) Process(ctx context.Context, rem Remediation) error {
 	if err != nil {
 		return fmt.Errorf("sbom serialNumber: %w", err)
 	}
+	logPartnerPipeline(partner, rem, "fetching VEX from registry", pipelineLogStr("sbom_serial", serial))
 	vexDoc, err := h.registry.FetchVEX(ctx, dedupeStrings(rem.CVEsFixed), rem.GroupID, rem.ArtifactID, rem.Version, serial, sbomTimestamp(sbomData))
 	if err != nil {
 		return fmt.Errorf("fetch VEX: %w", err)
@@ -135,20 +143,25 @@ func (h *sonatypeHandler) Process(ctx context.Context, rem Remediation) error {
 	zipPath := keyBase + ".zip"
 	sbomPath := keyBase + ".bom.json"
 
+	logPartnerPipeline(partner, rem, "uploading bundle to partner S3")
 	if err := h.s3.UploadFile(ctx, zipPath, zipData, "application/zip"); err != nil {
 		return fmt.Errorf("upload bundle: %w", err)
 	}
+	logPartnerPipeline(partner, rem, "uploading SBOM signature to partner S3")
 	if err := h.s3.UploadFile(ctx, sbomPath+".asc", sbomASC, "application/pgp-signature"); err != nil {
 		return fmt.Errorf("upload SBOM signature: %w", err)
 	}
+	logPartnerPipeline(partner, rem, "uploading VEX to partner S3", pipelineLogStr("vex_name", vexName))
 	if err := h.s3.UploadRootFile(ctx, vexDir+"/"+vexName, vexDoc.Data, "application/json"); err != nil {
 		return fmt.Errorf("upload VEX %s: %w", vexName, err)
 	}
+	logPartnerPipeline(partner, rem, "uploading SBOM to partner S3")
 	if err := h.s3.UploadFile(ctx, sbomPath, sbomData, "application/json"); err != nil {
 		return fmt.Errorf("upload SBOM: %w", err)
 	}
 
 	// 8. Verify
+	logPartnerPipeline(partner, rem, "verifying delivery")
 	if err := h.s3.VerifyDelivery(ctx, zipPath); err != nil {
 		return fmt.Errorf("verify delivery: %w", err)
 	}

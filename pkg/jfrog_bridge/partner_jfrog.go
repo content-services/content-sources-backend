@@ -39,7 +39,10 @@ func (h *jfrogHandler) Name() string { return jfrogPartnerName }
 
 // Process runs the full JFrog pipeline for a single remediation.
 func (h *jfrogHandler) Process(ctx context.Context, rem Remediation) error {
+	partner := h.Name()
+
 	// 1a. Fetch JAR from registry
+	logPartnerPipeline(partner, rem, "fetching JAR from registry")
 	jarData, jarSHA256, err := h.registry.FetchJAR(ctx, rem.GroupID, rem.ArtifactID, rem.Version)
 	if err != nil {
 		return fmt.Errorf("fetch JAR: %w", err)
@@ -51,12 +54,14 @@ func (h *jfrogHandler) Process(ctx context.Context, rem Remediation) error {
 		return fmt.Errorf("checksum verification: %w", err)
 	}
 
+	logPartnerPipeline(partner, rem, "fetching POM from registry")
 	pomData, err := h.registry.FetchPOM(ctx, rem.GroupID, rem.ArtifactID, rem.Version)
 	if err != nil {
 		return fmt.Errorf("fetch POM: %w", err)
 	}
 
 	// 2. Fetch OSV records
+	logPartnerPipeline(partner, rem, "fetching OSV records from registry", pipelineLogStr("base_version", rem.BaseVersion))
 	osvRecords, err := h.registry.FetchOSVRecords(ctx, rem.GroupID, rem.ArtifactID, rem.BaseVersion)
 	if err != nil {
 		return fmt.Errorf("fetch OSV records: %w", err)
@@ -68,6 +73,7 @@ func (h *jfrogHandler) Process(ctx context.Context, rem Remediation) error {
 	}
 
 	// 3. Fetch the enriched SBOM and its RADAS signature from Pulp Maven.
+	logPartnerPipeline(partner, rem, "fetching SBOM from registry")
 	sbomData, sbomASC, err := h.registry.FetchSBOM(ctx, rem.GroupID, rem.ArtifactID, rem.Version)
 	if err != nil {
 		return fmt.Errorf("fetch SBOM: %w", err)
@@ -78,6 +84,7 @@ func (h *jfrogHandler) Process(ctx context.Context, rem Remediation) error {
 	if err != nil {
 		return fmt.Errorf("sbom serialNumber: %w", err)
 	}
+	logPartnerPipeline(partner, rem, "fetching VEX from registry", pipelineLogStr("sbom_serial", serial))
 	vexDoc, err := h.registry.FetchVEX(ctx, rem.CVEsFixed, rem.GroupID, rem.ArtifactID, rem.Version, serial, sbomTimestamp(sbomData))
 	if err != nil {
 		return fmt.Errorf("fetch VEX: %w", err)
@@ -88,24 +95,29 @@ func (h *jfrogHandler) Process(ctx context.Context, rem Remediation) error {
 	deployBase := fmt.Sprintf("%s/%s/%s", gp, rem.ArtifactID, rem.Version)
 
 	jarPath := fmt.Sprintf("%s/%s-%s.jar", deployBase, rem.ArtifactID, rem.Version)
+	logPartnerPipeline(partner, rem, "uploading JAR to partner")
 	if err := h.jfrog.UploadFile(ctx, jarPath, jarData, "application/java-archive"); err != nil {
 		return fmt.Errorf("upload JAR: %w", err)
 	}
 
 	pomPath := fmt.Sprintf("%s/%s-%s.pom", deployBase, rem.ArtifactID, rem.Version)
+	logPartnerPipeline(partner, rem, "uploading POM to partner")
 	if err := h.jfrog.UploadFile(ctx, pomPath, pomData, "application/xml"); err != nil {
 		return fmt.Errorf("upload POM: %w", err)
 	}
 
 	sbomPath := fmt.Sprintf("%s/sbom/%s-%s.bom.json", deployBase, rem.ArtifactID, rem.Version)
+	logPartnerPipeline(partner, rem, "uploading SBOM to partner")
 	if err := h.jfrog.UploadFile(ctx, sbomPath, sbomData, "application/json"); err != nil {
 		return fmt.Errorf("upload SBOM: %w", err)
 	}
+	logPartnerPipeline(partner, rem, "uploading SBOM signature to partner")
 	if err := h.jfrog.UploadFile(ctx, sbomPath+".asc", sbomASC, "application/pgp-signature"); err != nil {
 		return fmt.Errorf("upload SBOM signature: %w", err)
 	}
 
 	vexPath := fmt.Sprintf("%s/vex/%s-%s.bom.json", deployBase, rem.ArtifactID, rem.Version)
+	logPartnerPipeline(partner, rem, "uploading VEX to partner")
 	if err := h.jfrog.UploadFile(ctx, vexPath, vexDoc.Data, "application/json"); err != nil {
 		return fmt.Errorf("upload VEX: %w", err)
 	}
@@ -113,6 +125,7 @@ func (h *jfrogHandler) Process(ctx context.Context, rem Remediation) error {
 	// 6. Upload maven-metadata.xml
 	metadataXML := generateMavenMetadata(rem.GroupID, rem.ArtifactID, rem.Version)
 	metadataPath := fmt.Sprintf("%s/%s/maven-metadata.xml", gp, rem.ArtifactID)
+	logPartnerPipeline(partner, rem, "uploading maven-metadata to partner")
 	if err := h.jfrog.UploadFile(ctx, metadataPath, metadataXML, "application/xml"); err != nil {
 		return fmt.Errorf("upload maven-metadata.xml: %w", err)
 	}
@@ -129,11 +142,13 @@ func (h *jfrogHandler) Process(ctx context.Context, rem Remediation) error {
 		"catalog.vendor_remote_repo_url": regURL,
 		"license":                        "Apache-2.0",
 	}
+	logPartnerPipeline(partner, rem, "setting catalog properties on JAR")
 	if err := h.jfrog.SetProperties(ctx, jarPath, props); err != nil {
 		return fmt.Errorf("set properties: %w", err)
 	}
 
 	// 8. Verify
+	logPartnerPipeline(partner, rem, "verifying delivery")
 	if err := h.jfrog.VerifyDelivery(ctx, jarPath); err != nil {
 		return fmt.Errorf("verify delivery: %w", err)
 	}
