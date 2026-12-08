@@ -11,7 +11,6 @@ import (
 	"github.com/content-services/content-sources-backend/pkg/dao"
 	ce "github.com/content-services/content-sources-backend/pkg/errors"
 	"github.com/content-services/content-sources-backend/pkg/handler"
-	"github.com/content-services/content-sources-backend/pkg/lightwell/coords"
 	"github.com/content-services/content-sources-backend/pkg/rbac"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
@@ -110,7 +109,6 @@ func (h *LightwellRemediationHandler) listRemediations(c echo.Context) error {
 		opts.RepositoryUUID = &repositoryUUID
 	}
 	if packageName != "" {
-		packageName = coords.NormalizePythonName(packageName)
 		opts.PackageName = &packageName
 	}
 	if upstreamVersion != "" {

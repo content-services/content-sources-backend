@@ -413,7 +413,11 @@ WHERE r.origin = 'lightwell'
         OR EXISTS (
             SELECT 1 FROM lightwell_advisories la
             WHERE la.repository_configuration_uuid = rc.uuid
-                AND la.package_name = p.name
+                AND CASE WHEN r.content_type = 'python'
+                    THEN regexp_replace(lower(la.package_name), '[-_.]+', '-', 'g')
+                        = regexp_replace(lower(p.name), '[-_.]+', '-', 'g')
+                    ELSE la.package_name = p.name
+                END
                 AND $8::text = ANY(la.upstream)
                 AND pv.version = ANY(la.fixed_versions)
         )
@@ -425,13 +429,21 @@ WHERE r.origin = 'lightwell'
             EXISTS (
                 SELECT 1 FROM lightwell_advisories la
                 WHERE la.repository_configuration_uuid = rc.uuid
-                    AND la.package_name = p.name
+                    AND CASE WHEN r.content_type = 'python'
+                        THEN regexp_replace(lower(la.package_name), '[-_.]+', '-', 'g')
+                            = regexp_replace(lower(p.name), '[-_.]+', '-', 'g')
+                        ELSE la.package_name = p.name
+                    END
                     AND $9::text = ANY(la.upstream)
             )
             AND NOT EXISTS (
                 SELECT 1 FROM lightwell_advisories la
                 WHERE la.repository_configuration_uuid = rc.uuid
-                    AND la.package_name = p.name
+                    AND CASE WHEN r.content_type = 'python'
+                        THEN regexp_replace(lower(la.package_name), '[-_.]+', '-', 'g')
+                            = regexp_replace(lower(p.name), '[-_.]+', '-', 'g')
+                        ELSE la.package_name = p.name
+                    END
                     AND $9::text = ANY(la.upstream)
                     AND pv.version = ANY(la.fixed_versions)
             )

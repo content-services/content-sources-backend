@@ -38,12 +38,13 @@ WITH mirrored AS (
         AND ($6::text IS NULL
             OR regexp_replace(lower(p.name), '[-_.]+', '-', 'g') = $6::text)
         AND ($7::text IS NULL OR pv.version = $7::text)
+        -- Filter stored upstream values before equivalent package names are grouped,
+        -- so conflicting metadata cannot hide a release from an exact filter.
+        AND ($8::text IS NULL
+            OR COALESCE(NULLIF(pv.upstream_version, ''), pv.version) = $8::text)
     GROUP BY rc.uuid, regexp_replace(lower(p.name), '[-_.]+', '-', 'g'), pv.version
-), releases AS (
-    SELECT repository_uuid, package_name, upstream_version, release_version FROM mirrored
-    WHERE $8::text IS NULL OR upstream_version = $8::text
 ), filtered AS (
-    SELECT repository_uuid, package_name, upstream_version, release_version FROM releases rel
+    SELECT repository_uuid, package_name, upstream_version, release_version FROM mirrored rel
     WHERE $9::text IS NULL OR EXISTS (
         SELECT 1 FROM lightwell_advisories la
         WHERE la.repository_configuration_uuid = rel.repository_uuid

@@ -25,12 +25,13 @@ WITH mirrored AS (
         AND (sqlc.narg(package_name)::text IS NULL
             OR regexp_replace(lower(p.name), '[-_.]+', '-', 'g') = sqlc.narg(package_name)::text)
         AND (sqlc.narg(release_version)::text IS NULL OR pv.version = sqlc.narg(release_version)::text)
+        -- Filter stored upstream values before equivalent package names are grouped,
+        -- so conflicting metadata cannot hide a release from an exact filter.
+        AND (sqlc.narg(upstream_version)::text IS NULL
+            OR COALESCE(NULLIF(pv.upstream_version, ''), pv.version) = sqlc.narg(upstream_version)::text)
     GROUP BY rc.uuid, regexp_replace(lower(p.name), '[-_.]+', '-', 'g'), pv.version
-), releases AS (
-    SELECT * FROM mirrored
-    WHERE sqlc.narg(upstream_version)::text IS NULL OR upstream_version = sqlc.narg(upstream_version)::text
 ), filtered AS (
-    SELECT * FROM releases rel
+    SELECT * FROM mirrored rel
     WHERE sqlc.narg(cve_id)::text IS NULL OR EXISTS (
         SELECT 1 FROM lightwell_advisories la
         WHERE la.repository_configuration_uuid = rel.repository_uuid

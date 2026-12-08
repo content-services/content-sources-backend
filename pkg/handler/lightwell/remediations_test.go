@@ -126,7 +126,7 @@ func (s *LightwellRemediationSuite) TestListRemediationsForwardsFiltersAndPagina
 	}
 	s.reg.LightwellPackage.On("ListRemediations", test.MockCtx(), mock.MatchedBy(func(opts dao.ListLightwellRemediationsOptions) bool {
 		return opts.RepositoryUUID != nil && *opts.RepositoryUUID == repoUUID &&
-			opts.PackageName != nil && *opts.PackageName == "example-package" &&
+			opts.PackageName != nil && *opts.PackageName == query.Get("package_name") &&
 			opts.UpstreamVersion != nil && *opts.UpstreamVersion == "1.0" &&
 			opts.ReleaseVersion != nil && *opts.ReleaseVersion == "1.0+rhlw.2" &&
 			opts.CveID != nil && *opts.CveID == "CVE-2026-1000" &&

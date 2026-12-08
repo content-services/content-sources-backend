@@ -198,6 +198,45 @@ func TestRemediationsFiltersAndPagination(t *testing.T) {
 	assert.Equal(t, "1.0+rhlw.2", rows[0].UpstreamVersion)
 }
 
+func TestRemediationsConflictingUpstreamVersions(t *testing.T) {
+	f := newRemediationFixture(t)
+	const release = "1.0+rhlw.1"
+	f.packages(f.repo, "Foo.Bar", release)
+	alias := f.packages(f.repo, "foo_bar", release)
+	f.exec(`UPDATE lightwell_package_versions SET upstream_version = '1.0.0' WHERE lightwell_package_uuid = $1`, alias)
+	f.advisory(f.repo, "foo-bar", "A", []string{release}, []string{"CVE-2026-1234"})
+
+	// Equivalent names still identify one release, even with conflicting metadata.
+	rows := f.list(f.options(), 1)
+	require.Len(t, rows, 1)
+	assert.Equal(t, "1.0.0", rows[0].UpstreamVersion)
+
+	for _, upstream := range []string{"1.0", "1.0.0"} {
+		t.Run(upstream, func(t *testing.T) {
+			opts := f.options()
+			opts.PackageName, opts.UpstreamVersion = ptr("FOO..BAR"), &upstream
+			opts.ReleaseVersion, opts.CveID = ptr(release), ptr("CVE-2026-1234")
+			rows, total, err := f.dao.ListRemediations(f.ctx, opts)
+			require.NoError(t, err)
+			assert.Equal(t, int64(1), total)
+			require.Len(t, rows, 1)
+			assert.Equal(t, upstream, rows[0].UpstreamVersion)
+			assert.Equal(t, release, rows[0].ReleaseVersion)
+			require.Len(t, rows[0].Advisories, 1)
+			assert.Equal(t, "A", rows[0].Advisories[0].AdvisoryID)
+
+			opts.Limit, opts.Offset = 1, 1
+			rows, total, err = f.dao.ListRemediations(f.ctx, opts)
+			require.NoError(t, err)
+			assert.Equal(t, int64(1), total)
+			assert.Empty(t, rows)
+		})
+	}
+	opts := f.options()
+	opts.UpstreamVersion = ptr("2.0")
+	assert.Empty(t, f.list(opts, 0))
+}
+
 func TestRemediationsRepositoryVisibility(t *testing.T) {
 	f := newRemediationFixture(t)
 	f.packages(f.repo, "demo", "1.0+rhlw.1")
