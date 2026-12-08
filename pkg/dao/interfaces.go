@@ -331,6 +331,7 @@ type LightwellVulnerabilityDao interface {
 }
 
 type LightwellPackageDao interface {
+	ListRemediations(ctx context.Context, opts ListLightwellRemediationsOptions) ([]api.LightwellRemediationResponse, int64, error)
 	ListPackages(ctx context.Context, opts ListLightwellPackagesOptions) ([]LightwellPackageRow, int64, error)
 	ListRepositoryPackages(ctx context.Context, repoConfigUUID string, search string, sortField string, sortDir string, limit int, offset int) (api.PackageResponse, error)
 	ListPackageVersions(ctx context.Context, opts ListLightwellPackageVersionsOptions) ([]LightwellPackageVersionRow, int64, error)

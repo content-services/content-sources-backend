@@ -558,6 +558,71 @@
                 },
                 "type": "object"
             },
+            "api.LightwellRemediationAdvisory": {
+                "properties": {
+                    "advisory_id": {
+                        "type": "string"
+                    },
+                    "summary": {
+                        "type": "string"
+                    },
+                    "upstream": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    }
+                },
+                "type": "object"
+            },
+            "api.LightwellRemediationCollectionResponse": {
+                "properties": {
+                    "data": {
+                        "items": {
+                            "$ref": "#/components/schemas/api.LightwellRemediationResponse"
+                        },
+                        "type": "array"
+                    },
+                    "links": {
+                        "$ref": "#/components/schemas/api.Links"
+                    },
+                    "meta": {
+                        "$ref": "#/components/schemas/api.ResponseMetadata"
+                    }
+                },
+                "type": "object"
+            },
+            "api.LightwellRemediationResponse": {
+                "properties": {
+                    "advisories": {
+                        "items": {
+                            "$ref": "#/components/schemas/api.LightwellRemediationAdvisory"
+                        },
+                        "type": "array"
+                    },
+                    "ecosystem": {
+                        "enum": [
+                            "python"
+                        ],
+                        "type": "string"
+                    },
+                    "package_name": {
+                        "type": "string"
+                    },
+                    "release_version": {
+                        "type": "string"
+                    },
+                    "repository_uuid": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "upstream_version": {
+                        "description": "UpstreamVersion falls back to the stored version for legacy rows without an upstream split.",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "api.Links": {
                 "properties": {
                     "first": {
@@ -2818,6 +2883,151 @@
                     }
                 },
                 "summary": "List Lightwell Packages",
+                "tags": [
+                    "lightwell"
+                ]
+            }
+        },
+        "/remediations": {
+            "get": {
+                "description": "List exact, currently mirrored Python releases in remediated repositories and their explicitly associated advisories. Empty advisories means no associations are recorded; it does not establish that a release is vulnerability-free or has no patches. Associations do not carry into later builds. Results are ordered by repository UUID, normalized package name, and full release version. Count and pagination apply to releases. A CVE filter selects releases and preserves all their associated advisories.",
+                "operationId": "listLightwellNetworkRemediations",
+                "parameters": [
+                    {
+                        "description": "Filter by repository configuration UUID",
+                        "in": "query",
+                        "name": "repository_uuid",
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Filter by ecosystem (only python is supported)",
+                        "in": "query",
+                        "name": "ecosystem",
+                        "schema": {
+                            "enum": [
+                                "python"
+                            ],
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Filter by exact package name using Python PEP 503 normalization",
+                        "in": "query",
+                        "name": "package_name",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Filter by exact upstream version",
+                        "in": "query",
+                        "name": "upstream_version",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Filter by exact full release version, including the rebuild suffix",
+                        "in": "query",
+                        "name": "release_version",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Select releases with an advisory containing this exact upstream CVE identifier",
+                        "in": "query",
+                        "name": "cve_id",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Return demo repositories instead of production ones (default false)",
+                        "in": "query",
+                        "name": "demo",
+                        "schema": {
+                            "type": "boolean"
+                        }
+                    },
+                    {
+                        "description": "Limit of releases to return (default 100; 0 uses the default; values above 200 are capped)",
+                        "in": "query",
+                        "name": "limit",
+                        "schema": {
+                            "default": 100,
+                            "minimum": 0,
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "Offset into releases (nonnegative, at most 2147483647)",
+                        "in": "query",
+                        "name": "offset",
+                        "schema": {
+                            "default": 0,
+                            "maximum": 2147483647,
+                            "minimum": 0,
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/api.LightwellRemediationCollectionResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/errors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/errors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "428": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/errors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Precondition Required"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/errors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal Server Error"
+                    }
+                },
+                "summary": "List recorded remediations by release",
                 "tags": [
                     "lightwell"
                 ]

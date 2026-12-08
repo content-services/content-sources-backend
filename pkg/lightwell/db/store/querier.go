@@ -72,6 +72,8 @@ type Querier interface {
 	ListLightwellPackages(ctx context.Context, arg ListLightwellPackagesParams) ([]ListLightwellPackagesRow, error)
 	ListLightwellPythonPackageDetail(ctx context.Context, arg ListLightwellPythonPackageDetailParams) ([]ListLightwellPythonPackageDetailRow, error)
 	ListLightwellPythonPackageVersions(ctx context.Context, arg ListLightwellPythonPackageVersionsParams) ([]ListLightwellPythonPackageVersionsRow, error)
+	// Preserve the count even when the requested offset is past the last release.
+	ListLightwellRemediations(ctx context.Context, arg ListLightwellRemediationsParams) ([]ListLightwellRemediationsRow, error)
 	ListLightwellRepositoryPackages(ctx context.Context, arg ListLightwellRepositoryPackagesParams) ([]ListLightwellRepositoryPackagesRow, error)
 	ListLtwlsuptTicketIds(ctx context.Context, customerID string) ([]string, error)
 	ListPackageVersionPublishTimes(ctx context.Context, arg ListPackageVersionPublishTimesParams) ([]ListPackageVersionPublishTimesRow, error)
