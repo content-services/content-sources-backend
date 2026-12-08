@@ -14,6 +14,8 @@ const (
 	UpdateSnapshotPublishedTask   = "update-snapshot-published"   // Task to update the content guard on a snapshot distribution for publish/unpublish
 	CoverageAnalysisTask          = "coverage-analysis"           // Task to generate a coverage report from an uploaded SBOM or manifest
 	CreatePartnerSnapshotTask     = "create-partner-snapshot"     // Task to create snapshot for partner repository from Kafka message
+	SonatypeBridgeSimulateTask    = "sonatype-bridge-simulate"    // Task to run the Sonatype bridge pipeline for one GAV from the admin simulate endpoint
+	JFrogBridgeSimulateTask       = "jfrog-bridge-simulate"       // Task to run the JFrog bridge pipeline for one GAV from the admin simulate endpoint
 )
 
 const (
@@ -38,6 +40,8 @@ var TaskTypes = []string{
 	UpdateSnapshotPublishedTask,
 	CoverageAnalysisTask,
 	CreatePartnerSnapshotTask,
+	SonatypeBridgeSimulateTask,
+	JFrogBridgeSimulateTask,
 }
 
 var RequeueableTasks = []string{DeleteTemplatesTask, DeleteRepositorySnapshotsTask, UpdateTemplateContentTask, DeleteSnapshotsTask}
@@ -59,6 +63,8 @@ var TasksToCleanup = []string{
 	AddUploadsTask,
 	BulkRemoveRpmsTask,
 	CreatePartnerSnapshotTask,
+	SonatypeBridgeSimulateTask,
+	JFrogBridgeSimulateTask,
 }
 
 // TasksToCleanupIfCompleted tasks that will get deleted if older than 10 days, only if status is completed
