@@ -6,7 +6,6 @@ import (
 	"github.com/content-services/content-sources-backend/pkg/config"
 	ce "github.com/content-services/content-sources-backend/pkg/errors"
 	"github.com/content-services/content-sources-backend/pkg/rbac"
-	"github.com/content-services/content-sources-backend/pkg/tasks/client"
 	"github.com/labstack/echo/v4"
 )
 
@@ -14,7 +13,6 @@ type adminHandler struct {
 	bridgeHandler *BridgeHandler
 	registry      RegistryClient
 	jfrog         JFrogClient
-	taskClient    client.TaskClient
 }
 
 func checkBridgeEnabled(next echo.HandlerFunc) echo.HandlerFunc {
@@ -44,7 +42,7 @@ func checkAdminJfrogUploadAccessible(next echo.HandlerFunc) echo.HandlerFunc {
 
 // RegisterJFrogBridgeRoutes adds the admin routes for the JFrog bridge:
 // simulate, status, and health.
-func RegisterJFrogBridgeRoutes(engine *echo.Group, taskClient client.TaskClient) {
+func RegisterJFrogBridgeRoutes(engine *echo.Group) {
 	if engine == nil {
 		panic("engine is nil")
 	}
@@ -61,7 +59,7 @@ func RegisterJFrogBridgeRoutes(engine *echo.Group, taskClient client.TaskClient)
 
 	bh := NewBridgeHandler(registry, jfrog, metrics)
 	bh.registryURL = cfg.RegistryURL
-	h := &adminHandler{bridgeHandler: bh, registry: registry, jfrog: jfrog, taskClient: taskClient}
+	h := &adminHandler{bridgeHandler: bh, registry: registry, jfrog: jfrog}
 
 	engine.Add(http.MethodPost, "/admin/jfrog_bridge/simulate", h.simulate, checkBridgeEnabled, checkAdminJfrogUploadAccessible)
 	rbac.ServicePermissions.Add(http.MethodPost, "/admin/jfrog_bridge/simulate",
