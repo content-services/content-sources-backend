@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/IBM/sarama"
 	"github.com/prometheus/client_golang/prometheus"
@@ -135,6 +136,15 @@ func TestSBOMSerialNumber(t *testing.T) {
 
 	_, err = sbomSerialNumber([]byte(`{`))
 	require.Error(t, err)
+}
+
+func TestSBOMTimestamp(t *testing.T) {
+	assert.Equal(t, time.Date(2026, 11, 4, 17, 26, 3, 0, time.UTC), sbomTimestamp(testSBOMBody).UTC())
+	assert.Equal(t, time.Date(2026, 12, 3, 10, 11, 3, 0, time.UTC),
+		sbomTimestamp([]byte(`{"metadata":{"timestamp":"2026-12-03T10:11:03+00:00"}}`)).UTC())
+	assert.True(t, sbomTimestamp([]byte(`{"bomFormat":"CycloneDX"}`)).IsZero())
+	assert.True(t, sbomTimestamp([]byte(`{"metadata":{"timestamp":"yesterday"}}`)).IsZero())
+	assert.True(t, sbomTimestamp([]byte(`{`)).IsZero())
 }
 
 func TestVerifyJARChecksum_Match(t *testing.T) {

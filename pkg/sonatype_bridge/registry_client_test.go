@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -395,6 +396,11 @@ func manifestLines(names ...string) string {
 
 func fetchVEXForTest(t *testing.T, manifest string, files map[string]string, cveIDs ...string) (VEXDocument, []string, error) {
 	t.Helper()
+	return fetchVEXForTestAt(t, time.Time{}, manifest, files, cveIDs...)
+}
+
+func fetchVEXForTestAt(t *testing.T, sbomTime time.Time, manifest string, files map[string]string, cveIDs ...string) (VEXDocument, []string, error) {
+	t.Helper()
 	var requestURIs []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requestURIs = append(requestURIs, r.RequestURI)
@@ -416,7 +422,7 @@ func fetchVEXForTest(t *testing.T, manifest string, files map[string]string, cve
 	}))
 	t.Cleanup(server.Close)
 	client := &httpRegistryClient{httpClient: server.Client(), vexURL: server.URL, maxRetries: 0}
-	got, err := client.FetchVEX(context.Background(), cveIDs, vexTestGroup, vexTestName, vexTestVersion, vexTestSerial)
+	got, err := client.FetchVEX(context.Background(), cveIDs, vexTestGroup, vexTestName, vexTestVersion, vexTestSerial, sbomTime)
 	return got, requestURIs, err
 }
 
@@ -661,7 +667,7 @@ func TestFetchVEX_EmptySerialDoesNotReadManifest(t *testing.T) {
 	}))
 	defer server.Close()
 	client := &httpRegistryClient{httpClient: server.Client(), vexURL: server.URL, maxRetries: 0}
-	_, err := client.FetchVEX(context.Background(), []string{"CVE-2025-1"}, vexTestGroup, vexTestName, vexTestVersion, "")
+	_, err := client.FetchVEX(context.Background(), []string{"CVE-2025-1"}, vexTestGroup, vexTestName, vexTestVersion, "", time.Time{})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "serialNumber")
 	assert.Equal(t, 0, hits)
@@ -683,8 +689,94 @@ func TestFetchVEX_BadPurlTriesNextFile(t *testing.T) {
 
 func TestFetchVEX_NoCVEs(t *testing.T) {
 	client := &httpRegistryClient{httpClient: http.DefaultClient, vexURL: "http://unused.invalid"}
-	_, err := client.FetchVEX(context.Background(), nil, vexTestGroup, vexTestName, vexTestVersion, vexTestSerial)
+	_, err := client.FetchVEX(context.Background(), nil, vexTestGroup, vexTestName, vexTestVersion, vexTestSerial, time.Time{})
 	require.Error(t, err)
+}
+
+// The per-CVE file one second after the bundled file belongs to a sibling
+// artifact from the same release. The bundled file is only reachable through
+// the SBOM timestamp window.
+func vexSiblingReleaseManifest() (perCVE, bundled, manifest string) {
+	perCVE = "CVE-2017-5645-2026-12-03T10:12:11Z.bom.json"
+	bundled = "2026-12-03T10:12:10Z.bom.json"
+	return perCVE, bundled, manifestLines(perCVE, bundled)
+}
+
+var vexSiblingSBOMTime = time.Date(2026, 12, 3, 10, 11, 3, 0, time.UTC)
+
+func TestFetchVEX_OneCVEFallsBackToBundledNearSBOM(t *testing.T) {
+	perCVE, bundled, manifest := vexSiblingReleaseManifest()
+	match := vexDocument([]string{vexRef(vexTestUUID)}, "", false)
+	got, uris, err := fetchVEXForTestAt(t, vexSiblingSBOMTime, manifest, map[string]string{
+		perCVE:  vexDocument([]string{vexRef(vexOtherUUID)}, "", false),
+		bundled: match,
+	}, "CVE-2017-5645")
+	require.NoError(t, err)
+	assert.Equal(t, match, string(got.Data))
+	assert.Equal(t, "2026-12-03T10:12:10Z.bom.json", got.Name)
+	assert.Equal(t, []string{"/" + perCVE, "/" + bundled}, fileRequests(uris))
+}
+
+func TestFetchVEX_ManyCVEsFallBackToBundledNearSBOM(t *testing.T) {
+	perCVE, bundled, manifest := vexSiblingReleaseManifest()
+	match := vexDocument([]string{vexRef(vexTestUUID)}, "", false)
+	got, uris, err := fetchVEXForTestAt(t, vexSiblingSBOMTime, manifest, map[string]string{
+		perCVE:  vexDocument([]string{vexRef(vexOtherUUID)}, "", false),
+		bundled: match,
+	}, "CVE-2017-5645", "CVE-2021-44228")
+	require.NoError(t, err)
+	assert.Equal(t, "2026-12-03T10:12:10Z.bom.json", got.Name)
+	assert.Equal(t, []string{"/" + perCVE, "/" + bundled}, fileRequests(uris))
+}
+
+func TestFetchVEX_BundledNearSBOMWithoutPerCVEFile(t *testing.T) {
+	bundled := "2026-12-03T10:12:10+00:00.bom.json"
+	match := vexDocument([]string{vexRef(vexTestUUID)}, "", false)
+	got, uris, err := fetchVEXForTestAt(t, vexSiblingSBOMTime, manifestLines(bundled), map[string]string{
+		bundled: match,
+	}, "CVE-2017-5645")
+	require.NoError(t, err)
+	assert.Equal(t, "2026-12-03T10:12:10Z.bom.json", got.Name)
+	assert.Equal(t, []string{"/" + strings.ReplaceAll(bundled, "+", "%2B")}, fileRequests(uris))
+}
+
+func TestFetchVEX_BundledOutsideSBOMWindowNotTried(t *testing.T) {
+	perCVE := "CVE-2017-5645-2026-12-03T10:12:11Z.bom.json"
+	before := "2026-12-02T10:11:02Z.bom.json"
+	after := "2026-12-04T10:11:04Z.bom.json"
+	match := vexDocument([]string{vexRef(vexTestUUID)}, "", false)
+	_, uris, err := fetchVEXForTestAt(t, vexSiblingSBOMTime, manifestLines(perCVE, before, after), map[string]string{
+		perCVE: vexDocument([]string{vexRef(vexOtherUUID)}, "", false),
+		before: match,
+		after:  match,
+	}, "CVE-2017-5645")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "no document matches")
+	assert.Equal(t, []string{"/" + perCVE}, fileRequests(uris))
+}
+
+func TestFetchVEX_BundledWindowNewestFirst(t *testing.T) {
+	older := "2026-12-03T09:00:00Z.bom.json"
+	newer := "2026-12-03T12:00:00Z.bom.json"
+	match := vexDocument([]string{vexRef(vexTestUUID)}, "", false)
+	got, uris, err := fetchVEXForTestAt(t, vexSiblingSBOMTime, manifestLines(older, newer), map[string]string{
+		older: match,
+		newer: vexDocument([]string{vexRef(vexOtherUUID)}, "", false),
+	}, "CVE-2017-5645")
+	require.NoError(t, err)
+	assert.Equal(t, "2026-12-03T09:00:00Z.bom.json", got.Name)
+	assert.Equal(t, []string{"/" + newer, "/" + older}, fileRequests(uris))
+}
+
+func TestFetchVEX_NoSBOMTimeSkipsBundledWindow(t *testing.T) {
+	perCVE, bundled, manifest := vexSiblingReleaseManifest()
+	_, uris, err := fetchVEXForTest(t, manifest, map[string]string{
+		perCVE:  vexDocument([]string{vexRef(vexOtherUUID)}, "", false),
+		bundled: vexDocument([]string{vexRef(vexTestUUID)}, "", false),
+	}, "CVE-2017-5645")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "no document matches")
+	assert.Equal(t, []string{"/" + perCVE}, fileRequests(uris))
 }
 
 func TestFetchClassifier_Success(t *testing.T) {

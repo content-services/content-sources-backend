@@ -7,7 +7,6 @@ import (
 	"github.com/content-services/content-sources-backend/pkg/config"
 	ce "github.com/content-services/content-sources-backend/pkg/errors"
 	"github.com/labstack/echo/v4"
-	"github.com/rs/zerolog/log"
 )
 
 // simulate runs the full remediation pipeline for a posted CloudEvents body,
@@ -53,7 +52,7 @@ func (h *adminHandler) simulate(c echo.Context) error {
 	for _, rem := range remediations {
 		gav := gavKey(rem)
 		if err := ValidateNotificationCVEs(rem); err != nil {
-			log.Warn().Err(err).Str("gav", gav).Msg("embargo check rejected")
+			logger().Warn().Err(err).Str("gav", gav).Msg("embargo check rejected")
 			results = append(results, map[string]string{
 				"gav":    gav,
 				"status": "rejected",
@@ -62,7 +61,7 @@ func (h *adminHandler) simulate(c echo.Context) error {
 			continue
 		}
 		if err := h.bridgeHandler.processRemediation(c.Request().Context(), rem); err != nil {
-			log.Error().Err(err).Str("gav", gav).Msg("simulate pipeline failed")
+			logger().Error().Err(err).Str("gav", gav).Msg("simulate pipeline failed")
 			results = append(results, map[string]string{
 				"gav":    gav,
 				"status": "failed",

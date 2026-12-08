@@ -26,7 +26,6 @@ import (
 
 	"github.com/content-services/content-sources-backend/pkg/external_repos/vulnerability_parser"
 	"github.com/package-url/packageurl-go"
-	"github.com/rs/zerolog/log"
 )
 
 const (
@@ -55,8 +54,10 @@ type RegistryClient interface {
 	FetchSBOM(ctx context.Context, groupID, artifactID, version string) (bom, asc []byte, err error)
 	FetchOSVRecords(ctx context.Context, groupID, artifactID, baseVersion string) ([]OSVRecord, error)
 	// FetchVEX fetches the newest VEX document whose BOM-Link points at the
-	// SBOM identified by serialNumber.
-	FetchVEX(ctx context.Context, cveIDs []string, groupID, artifactID, version, serialNumber string) (VEXDocument, error)
+	// SBOM identified by serialNumber. sbomTime is the SBOM's
+	// metadata.timestamp (zero if unknown); bundled VEX files built within a
+	// day of it are also tried.
+	FetchVEX(ctx context.Context, cveIDs []string, groupID, artifactID, version, serialNumber string, sbomTime time.Time) (VEXDocument, error)
 	Ping(ctx context.Context) error
 }
 
@@ -164,13 +165,13 @@ func (c *httpRegistryClient) FetchOSVRecords(ctx context.Context, groupID, artif
 		data, err := c.getWithRetry(ctx, fileURL)
 		if err != nil {
 			failed++
-			log.Warn().Err(err).Str("file", entry.Filename).Msg("skipping OSV file")
+			logger().Warn().Err(err).Str("file", entry.Filename).Msg("skipping OSV file")
 			continue
 		}
 		recs, matched, err := parseOSVRecordsForPackage(data, groupID, artifactID, baseVersion)
 		if err != nil {
 			failed++
-			log.Warn().Err(err).Str("file", entry.Filename).Msg("skipping malformed OSV")
+			logger().Warn().Err(err).Str("file", entry.Filename).Msg("skipping malformed OSV")
 			continue
 		}
 		if !matched {
@@ -189,7 +190,7 @@ func isRootRHLWFilename(filename string) bool {
 	return !strings.Contains(name, "/") && strings.HasPrefix(name, "RHLW-") && strings.HasSuffix(name, ".json")
 }
 
-func (c *httpRegistryClient) FetchVEX(ctx context.Context, cveIDs []string, groupID, artifactID, version, serialNumber string) (VEXDocument, error) {
+func (c *httpRegistryClient) FetchVEX(ctx context.Context, cveIDs []string, groupID, artifactID, version, serialNumber string, sbomTime time.Time) (VEXDocument, error) {
 	cveIDs = dedupeStrings(cveIDs)
 	if len(cveIDs) == 0 {
 		return VEXDocument{}, fmt.Errorf("fetch VEX: no CVE IDs")
@@ -202,7 +203,7 @@ func (c *httpRegistryClient) FetchVEX(ctx context.Context, cveIDs []string, grou
 	if err != nil {
 		return VEXDocument{}, fmt.Errorf("fetch VEX: %w", err)
 	}
-	candidates := vexCandidateFilenames(vulnerability_parser.ParseManifest(manifestData), cveIDs)
+	candidates := vexCandidateFilenames(vulnerability_parser.ParseManifest(manifestData), cveIDs, sbomTime)
 	if len(candidates) == 0 {
 		return VEXDocument{}, fmt.Errorf("fetch VEX: no VEX file for %s", strings.Join(cveIDs, ", "))
 	}
@@ -223,7 +224,7 @@ func (c *httpRegistryClient) FetchVEX(ctx context.Context, cveIDs []string, grou
 			return VEXDocument{}, fmt.Errorf("fetch VEX %s: %w", cand.Filename, err)
 		}
 		if !ok {
-			log.Debug().Str("file", cand.Filename).Msg("VEX document does not match this SBOM")
+			logger().Debug().Str("file", cand.Filename).Msg("VEX document does not match this SBOM")
 			continue
 		}
 		var name string
@@ -235,7 +236,7 @@ func (c *httpRegistryClient) FetchVEX(ctx context.Context, cveIDs []string, grou
 		if err != nil {
 			return VEXDocument{}, fmt.Errorf("fetch VEX %s: %w", cand.Filename, err)
 		}
-		log.Info().Str("file", cand.Filename).Str("name", name).Msg("selected VEX document")
+		logger().Info().Str("file", cand.Filename).Str("name", name).Msg("selected VEX document")
 		return VEXDocument{Name: name, Data: data}, nil
 	}
 	return VEXDocument{}, fmt.Errorf("fetch VEX: no document matches SBOM %s", uuid)
@@ -535,7 +536,12 @@ func cvssScoreToSeverity(score float64) string {
 // name is "{rawCreated}.bom.json". One CVE uses the per-CVE name. Two or
 // more CVEs use the bundled name when that name is in the manifest, and
 // otherwise the per-CVE names for that timestamp.
-func vexCandidateFilenames(entries []vulnerability_parser.ManifestEntry, cveIDs []string) []vexCandidate {
+//
+// Timestamps only come from per-CVE names, so a bundled file whose build
+// timestamp has no per-CVE file beside it is never listed. When sbomTime is
+// set, bundled files built within vexSBOMWindow of it are appended (newest
+// first) so they are tried after the per-CVE candidates.
+func vexCandidateFilenames(entries []vulnerability_parser.ManifestEntry, cveIDs []string, sbomTime time.Time) []vexCandidate {
 	present := make(map[string]struct{}, len(entries))
 	for _, entry := range entries {
 		present[entry.Filename] = struct{}{}
@@ -579,7 +585,52 @@ func vexCandidateFilenames(entries []vulnerability_parser.ManifestEntry, cveIDs 
 			}
 		}
 	}
-	return candidates
+	return append(candidates, bundledVEXNear(entries, sbomTime, candidates)...)
+}
+
+// vexSBOMWindow bounds how far a bundled VEX build timestamp may be from the
+// SBOM timestamp to be tried without a per-CVE file at the same timestamp.
+const vexSBOMWindow = 24 * time.Hour
+
+// bundledVEXNear lists bundled "{rawCreated}.bom.json" manifest entries built
+// within vexSBOMWindow of sbomTime, newest first, skipping names in seen.
+func bundledVEXNear(entries []vulnerability_parser.ManifestEntry, sbomTime time.Time, seen []vexCandidate) []vexCandidate {
+	if sbomTime.IsZero() {
+		return nil
+	}
+	skip := make(map[string]struct{}, len(seen))
+	for _, cand := range seen {
+		skip[cand.Filename] = struct{}{}
+	}
+	type dated struct {
+		cand vexCandidate
+		at   time.Time
+	}
+	var near []dated
+	for _, entry := range entries {
+		if _, ok := skip[entry.Filename]; ok {
+			continue
+		}
+		ts, ok := strings.CutSuffix(entry.Filename, ".bom.json")
+		if !ok {
+			continue
+		}
+		at, err := time.Parse(time.RFC3339, ts)
+		if err != nil {
+			continue
+		}
+		if d := at.Sub(sbomTime); d > vexSBOMWindow || d < -vexSBOMWindow {
+			continue
+		}
+		skip[entry.Filename] = struct{}{}
+		near = append(near, dated{cand: vexCandidate{Filename: entry.Filename, Timestamp: ts}, at: at})
+	}
+	sort.SliceStable(near, func(i, j int) bool { return near[i].at.After(near[j].at) })
+	out := make([]vexCandidate, 0, len(near))
+	for _, d := range near {
+		out = append(out, d.cand)
+	}
+	return out
 }
 
 // vexDocumentAccepted reports whether the VEX body points at this SBOM.

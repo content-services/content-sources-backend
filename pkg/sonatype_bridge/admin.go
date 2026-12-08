@@ -7,7 +7,6 @@ import (
 	ce "github.com/content-services/content-sources-backend/pkg/errors"
 	"github.com/content-services/content-sources-backend/pkg/rbac"
 	"github.com/labstack/echo/v4"
-	"github.com/rs/zerolog/log"
 )
 
 type adminHandler struct {
@@ -55,7 +54,7 @@ func RegisterSonatypeBridgeRoutes(engine *echo.Group) {
 
 	uploader, err := newS3Uploader(cfg)
 	if err != nil {
-		log.Error().Err(err).Msg("sonatype-bridge: admin routes not registered, partner S3 is not configured")
+		logger().Error().Err(err).Msg("sonatype-bridge: admin routes not registered, partner S3 is not configured")
 		return
 	}
 
