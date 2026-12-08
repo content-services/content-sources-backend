@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/content-services/content-sources-backend/pkg/config"
 	"github.com/prometheus/client_golang/prometheus"
@@ -674,6 +675,7 @@ func TestSonatypeHandler_PassesSBOMSerialToFetchVEX(t *testing.T) {
 
 	require.NoError(t, handler.Process(context.Background(), springRemediation()))
 	assert.Equal(t, "urn:uuid:"+testSBOMUUID, registry.vexSerial)
+	assert.Equal(t, time.Date(2026, 11, 4, 17, 26, 3, 0, time.UTC), registry.vexSBOMTime.UTC())
 }
 
 func TestSonatypeHandler_SBOMWithoutSerialNotUploaded(t *testing.T) {

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/IBM/sarama"
 	"github.com/labstack/echo/v4"
@@ -213,6 +214,7 @@ type fakeRegistry struct {
 	vex                 VEXDocument
 	vexSerial           string
 	vexCVEs             []string
+	vexSBOMTime         time.Time
 	osv                 []OSVRecord
 	classifiers         map[string][]byte
 	classifierErr       error
@@ -244,9 +246,10 @@ func (f *fakeRegistry) FetchOSVRecords(_ context.Context, _, _, _ string) ([]OSV
 	return f.osv, nil
 }
 
-func (f *fakeRegistry) FetchVEX(_ context.Context, cveIDs []string, _, _, _, serialNumber string) (VEXDocument, error) {
+func (f *fakeRegistry) FetchVEX(_ context.Context, cveIDs []string, _, _, _, serialNumber string, sbomTime time.Time) (VEXDocument, error) {
 	f.vexSerial = serialNumber
 	f.vexCVEs = cveIDs
+	f.vexSBOMTime = sbomTime
 	return f.vex, nil
 }
 

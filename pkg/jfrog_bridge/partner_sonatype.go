@@ -104,7 +104,7 @@ func (h *sonatypeHandler) Process(ctx context.Context, rem Remediation) error {
 	if err != nil {
 		return fmt.Errorf("sbom serialNumber: %w", err)
 	}
-	vexDoc, err := h.registry.FetchVEX(ctx, dedupeStrings(rem.CVEsFixed), rem.GroupID, rem.ArtifactID, rem.Version, serial)
+	vexDoc, err := h.registry.FetchVEX(ctx, dedupeStrings(rem.CVEsFixed), rem.GroupID, rem.ArtifactID, rem.Version, serial, sbomTimestamp(sbomData))
 	if err != nil {
 		return fmt.Errorf("fetch VEX: %w", err)
 	}

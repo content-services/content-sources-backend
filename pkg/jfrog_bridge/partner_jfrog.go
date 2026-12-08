@@ -78,7 +78,7 @@ func (h *jfrogHandler) Process(ctx context.Context, rem Remediation) error {
 	if err != nil {
 		return fmt.Errorf("sbom serialNumber: %w", err)
 	}
-	vexDoc, err := h.registry.FetchVEX(ctx, rem.CVEsFixed, rem.GroupID, rem.ArtifactID, rem.Version, serial)
+	vexDoc, err := h.registry.FetchVEX(ctx, rem.CVEsFixed, rem.GroupID, rem.ArtifactID, rem.Version, serial, sbomTimestamp(sbomData))
 	if err != nil {
 		return fmt.Errorf("fetch VEX: %w", err)
 	}

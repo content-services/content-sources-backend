@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/content-services/content-sources-backend/pkg/config"
 	"github.com/prometheus/client_golang/prometheus"
@@ -107,6 +108,7 @@ func TestJFrogHandler_UploadMatchesCurrentPath(t *testing.T) {
 
 	assert.Empty(t, registry.classifierCalls, "JFrog does not fetch classifier JARs")
 	assert.Equal(t, "urn:uuid:"+testSBOMUUID, registry.vexSerial)
+	assert.Equal(t, time.Date(2026, 11, 4, 17, 26, 3, 0, time.UTC), registry.vexSBOMTime.UTC())
 }
 
 func TestJFrogHandler_PassesNotificationCVEsUnchanged(t *testing.T) {

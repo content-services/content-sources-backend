@@ -195,7 +195,7 @@ func sonatypeExpectedKeys(t *testing.T, ctx context.Context, registry RegistryCl
 	require.NoError(t, err)
 	serial, err := sbomSerialNumber(sbomData)
 	require.NoError(t, err)
-	vexDoc, err := registry.FetchVEX(ctx, dedupeStrings(rem.CVEsFixed), rem.GroupID, rem.ArtifactID, rem.Version, serial)
+	vexDoc, err := registry.FetchVEX(ctx, dedupeStrings(rem.CVEsFixed), rem.GroupID, rem.ArtifactID, rem.Version, serial, sbomTimestamp(sbomData))
 	require.NoError(t, err)
 	vexName, err := sonatypeVEXName(vexDoc)
 	require.NoError(t, err)
