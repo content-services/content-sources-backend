@@ -1,34 +1,24 @@
 package jfrog_bridge
 
 import (
-	"fmt"
 	"io"
 	"net/http"
 
 	"github.com/content-services/content-sources-backend/pkg/config"
 	ce "github.com/content-services/content-sources-backend/pkg/errors"
-	"github.com/content-services/content-sources-backend/pkg/tasks/queue"
 	"github.com/labstack/echo/v4"
-	"github.com/redhatinsights/platform-go-middlewares/v2/identity"
 	"github.com/rs/zerolog/log"
 )
 
-// simulate queues the full remediation pipeline for a posted CloudEvents
-// body, without consuming from Kafka. The body must be the same CloudEvents
-// envelope the bridge receives on platform.lightwell.advisory-created (see
+// simulate runs the full remediation pipeline for a posted CloudEvents body,
+// without consuming from Kafka. The body must be the same CloudEvents envelope
+// the bridge receives on platform.lightwell.advisory-created (see
 // ParseRemediations). Unlike the Kafka path it does not apply the eventtype
 // gate, so any ecosystem can be exercised.
 //
-// The body is parsed and embargo-checked synchronously. Each GAV that passes
-// is queued as a config.JFrogBridgeSimulateTask, because the pipeline can
-// outlast the gateway timeout. The response lists each GAV as "rejected" or
-// "accepted" with its task_uuid; follow progress with GET /tasks/{task_uuid}.
-// The status is 202 if any task was queued, 500 if queueing failed and
-// nothing was queued, and 200 if every GAV was rejected.
-//
 // Example:
 //
-//	curl -X POST https://<host>/api/content-sources/v1/admin/jfrog_bridge/simulate \
+//	curl -X POST https://<host>/api/content-sources/v1/admin/jfrog_bridge/simulate/ \
 //	  -H 'Content-Type: application/json' \
 //	  -H "x-rh-identity: $(echo -n '{"identity":{"type":"Associate","account_number":"11111"}}' | base64 -w0)" \
 //	  -d '{
@@ -59,11 +49,7 @@ func (h *adminHandler) simulate(c echo.Context) error {
 		return ce.NewErrorResponse(http.StatusBadRequest, "Error parsing remediations", err.Error())
 	}
 
-	id := identity.GetIdentity(c.Request().Context())
-	requestID := c.Response().Header().Get(config.HeaderRequestId)
-
-	results := []map[string]string{}
-	var queued, enqueueFailures int
+	var results []map[string]string
 	for _, rem := range remediations {
 		gav := gavKey(rem)
 		if err := ValidateNotificationCVEs(rem); err != nil {
@@ -75,39 +61,22 @@ func (h *adminHandler) simulate(c echo.Context) error {
 			})
 			continue
 		}
-		taskID, err := h.taskClient.Enqueue(queue.Task{
-			Typename:  config.JFrogBridgeSimulateTask,
-			Payload:   SimulatePayload{Remediation: rem},
-			OrgId:     id.Identity.Internal.OrgID,
-			AccountId: id.Identity.AccountNumber,
-			RequestID: requestID,
-		})
-		if err != nil {
-			enqueueFailures++
-			log.Error().Err(err).Str("gav", gav).Msg("simulate enqueue failed")
+		if err := h.bridgeHandler.processRemediation(c.Request().Context(), rem); err != nil {
+			log.Error().Err(err).Str("gav", gav).Msg("simulate pipeline failed")
 			results = append(results, map[string]string{
 				"gav":    gav,
 				"status": "failed",
-				"error":  fmt.Sprintf("enqueue task: %v", err),
+				"error":  err.Error(),
 			})
 			continue
 		}
-		queued++
 		results = append(results, map[string]string{
-			"gav":       gav,
-			"status":    "accepted",
-			"task_uuid": taskID.String(),
+			"gav":    gav,
+			"status": "success",
 		})
 	}
 
-	status := http.StatusOK
-	switch {
-	case queued > 0:
-		status = http.StatusAccepted
-	case enqueueFailures > 0:
-		status = http.StatusInternalServerError
-	}
-	return c.JSON(status, results)
+	return c.JSON(http.StatusOK, results)
 }
 
 func (h *adminHandler) status(c echo.Context) error {

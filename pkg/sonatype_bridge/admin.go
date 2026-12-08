@@ -6,7 +6,6 @@ import (
 	"github.com/content-services/content-sources-backend/pkg/config"
 	ce "github.com/content-services/content-sources-backend/pkg/errors"
 	"github.com/content-services/content-sources-backend/pkg/rbac"
-	"github.com/content-services/content-sources-backend/pkg/tasks/client"
 	"github.com/labstack/echo/v4"
 	"github.com/rs/zerolog/log"
 )
@@ -15,7 +14,6 @@ type adminHandler struct {
 	bridgeHandler *BridgeHandler
 	registry      RegistryClient
 	s3            S3Uploader
-	taskClient    client.TaskClient
 }
 
 func checkBridgeEnabled(next echo.HandlerFunc) echo.HandlerFunc {
@@ -45,7 +43,7 @@ func checkAdminSonatypeUploadAccessible(next echo.HandlerFunc) echo.HandlerFunc 
 
 // RegisterSonatypeBridgeRoutes adds the admin routes for the Sonatype bridge:
 // simulate, status, and health.
-func RegisterSonatypeBridgeRoutes(engine *echo.Group, taskClient client.TaskClient) {
+func RegisterSonatypeBridgeRoutes(engine *echo.Group) {
 	if engine == nil {
 		panic("engine is nil")
 	}
@@ -66,7 +64,7 @@ func RegisterSonatypeBridgeRoutes(engine *echo.Group, taskClient client.TaskClie
 	registry := newRegistryClient(cfg)
 
 	bh := NewBridgeHandler(registry, uploader, metrics)
-	h := &adminHandler{bridgeHandler: bh, registry: registry, s3: uploader, taskClient: taskClient}
+	h := &adminHandler{bridgeHandler: bh, registry: registry, s3: uploader}
 
 	engine.Add(http.MethodPost, "/admin/sonatype_bridge/simulate", h.simulate, checkBridgeEnabled, checkAdminSonatypeUploadAccessible)
 	rbac.ServicePermissions.Add(http.MethodPost, "/admin/sonatype_bridge/simulate",
