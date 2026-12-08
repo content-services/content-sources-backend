@@ -43,6 +43,12 @@ const LightwellDomainName = "lightwell"
 const LightwellDemoOrg = "-4"
 const LightwellDemoDomainName = "public-lightwell-demo"
 
+// IsLightwellDomain returns true if the domain is one of the Lightwell-managed domains,
+// which must not have their settings (e.g. storage configuration) updated.
+func IsLightwellDomain(domainName string) bool {
+	return domainName == LightwellDomainName || domainName == LightwellDemoDomainName
+}
+
 // CoprChrootDistros maps supported Copr distros to labels used in repository names.
 var CoprChrootDistros = map[string]string{
 	"rhel": "RHEL",

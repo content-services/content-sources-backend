@@ -50,6 +50,10 @@ func (r *pulpDaoImpl) LookupOrCreateDomain(ctx context.Context, name string) (st
 
 func (r *pulpDaoImpl) UpdateDomainIfNeeded(ctx context.Context, name string) error {
 	// Updates a domain if that domain is using s3 and its storage configuration has changed
+	// Lightwell domains are managed separately and must never be updated
+	if config.IsLightwellDomain(name) {
+		return nil
+	}
 	ctx, client, err := getZestClient(ctx)
 	if err != nil {
 		return err
