@@ -137,8 +137,6 @@ func taskWorkers(ctx context.Context, wg *sync.WaitGroup, metrics *m.Metrics) {
 		wrk.RegisterHandler(config.BulkRemoveRpmsTask, tasks.BulkRemoveRpmsHandler)
 		wrk.RegisterHandler(config.UpdateSnapshotPublishedTask, tasks.UpdateSnapshotPublishedHandler)
 		wrk.RegisterHandler(config.CreatePartnerSnapshotTask, tasks.CreatePartnerSnapshotHandler)
-		wrk.RegisterHandler(config.SonatypeBridgeSimulateTask, sonatype_bridge.SimulateTaskHandler)
-		wrk.RegisterHandler(config.JFrogBridgeSimulateTask, jfrog_bridge.SimulateTaskHandler)
 		go wrk.StartWorkerPool(ctx)
 
 		// Separate pool for coverage analysis task so work isn't blocked
