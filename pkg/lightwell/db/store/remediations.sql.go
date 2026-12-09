@@ -15,6 +15,7 @@ const listLightwellRemediations = `-- name: ListLightwellRemediations :many
 WITH mirrored AS (
     SELECT
         rc.uuid AS repository_uuid,
+        r.content_type AS ecosystem,
         regexp_replace(lower(p.name), '[-_.]+', '-', 'g') AS package_name,
         COALESCE(MAX(NULLIF(pv.upstream_version, '')), pv.version)::text AS upstream_version,
         pv.version AS release_version
@@ -25,41 +26,42 @@ WITH mirrored AS (
     JOIN repositories r ON r.uuid = rc.repository_uuid
     WHERE rc.deleted_at IS NULL
         AND r.origin = 'lightwell'
-        AND r.content_type = 'python'
-        AND lower(r.security_level) = 'remediated'
-        AND NOT (rc.name = ANY($1::text[]))
-        AND ((rc.org_id = $2::text) = $3::bool)
+        AND r.content_type = $1::text
+        AND lower(r.security_level) IN ('remediated', 'predisclosure')
+        AND NOT (rc.name = ANY($2::text[]))
+        AND ((rc.org_id = $3::text) = $4::bool)
         AND EXISTS (
             SELECT 1
             FROM unnest(string_to_array(rc.feature_name, ',')) AS t(token)
-            WHERE btrim(t.token) = ANY($4::text[])
+            WHERE btrim(t.token) = ANY($5::text[])
         )
-        AND ($5::uuid IS NULL OR rc.uuid = $5::uuid)
-        AND ($6::text IS NULL
-            OR regexp_replace(lower(p.name), '[-_.]+', '-', 'g') = $6::text)
-        AND ($7::text IS NULL OR pv.version = $7::text)
+        AND ($6::uuid IS NULL OR rc.uuid = $6::uuid)
+        AND ($7::text IS NULL
+            OR regexp_replace(lower(p.name), '[-_.]+', '-', 'g') = $7::text)
+        AND ($8::text IS NULL OR pv.version = $8::text)
         -- Filter stored upstream values before equivalent package names are grouped,
         -- so conflicting metadata cannot hide a release from an exact filter.
-        AND ($8::text IS NULL
-            OR COALESCE(NULLIF(pv.upstream_version, ''), pv.version) = $8::text)
-    GROUP BY rc.uuid, regexp_replace(lower(p.name), '[-_.]+', '-', 'g'), pv.version
+        AND ($9::text IS NULL
+            OR COALESCE(NULLIF(pv.upstream_version, ''), pv.version) = $9::text)
+    GROUP BY rc.uuid, r.content_type, regexp_replace(lower(p.name), '[-_.]+', '-', 'g'), pv.version
 ), filtered AS (
-    SELECT repository_uuid, package_name, upstream_version, release_version FROM mirrored rel
-    WHERE $9::text IS NULL OR EXISTS (
+    SELECT repository_uuid, ecosystem, package_name, upstream_version, release_version FROM mirrored rel
+    WHERE $10::text IS NULL OR EXISTS (
         SELECT 1 FROM lightwell_advisories la
         WHERE la.repository_configuration_uuid = rel.repository_uuid
             AND regexp_replace(lower(la.package_name), '[-_.]+', '-', 'g') = rel.package_name
             AND rel.release_version = ANY(la.fixed_versions)
-            AND $9::text = ANY(la.upstream)
+            AND $10::text = ANY(la.upstream)
     )
 ), page AS (
-    SELECT repository_uuid, package_name, upstream_version, release_version FROM filtered
+    SELECT repository_uuid, ecosystem, package_name, upstream_version, release_version FROM filtered
     ORDER BY repository_uuid, package_name, release_version, upstream_version
-    LIMIT $11 OFFSET $10
+    LIMIT $12 OFFSET $11
 )
 SELECT
     totals.total_count,
     COALESCE(page.repository_uuid::text, '')::text AS repository_uuid,
+    COALESCE(page.ecosystem, '')::text AS ecosystem,
     COALESCE(page.package_name, '')::text AS package_name,
     COALESCE(page.upstream_version, '')::text AS upstream_version,
     COALESCE(page.release_version, '')::text AS release_version,
@@ -82,6 +84,7 @@ ORDER BY page.repository_uuid, page.package_name, page.release_version, page.ups
 `
 
 type ListLightwellRemediationsParams struct {
+	Ecosystem        string      `json:"ecosystem"`
 	IgnoredNames     []string    `json:"ignored_names"`
 	DemoOrg          string      `json:"demo_org"`
 	IsDemo           bool        `json:"is_demo"`
@@ -98,6 +101,7 @@ type ListLightwellRemediationsParams struct {
 type ListLightwellRemediationsRow struct {
 	TotalCount      int64  `json:"total_count"`
 	RepositoryUuid  string `json:"repository_uuid"`
+	Ecosystem       string `json:"ecosystem"`
 	PackageName     string `json:"package_name"`
 	UpstreamVersion string `json:"upstream_version"`
 	ReleaseVersion  string `json:"release_version"`
@@ -107,6 +111,7 @@ type ListLightwellRemediationsRow struct {
 // Preserve the count even when the requested offset is past the last release.
 func (q *Queries) ListLightwellRemediations(ctx context.Context, arg ListLightwellRemediationsParams) ([]ListLightwellRemediationsRow, error) {
 	rows, err := q.db.Query(ctx, listLightwellRemediations,
+		arg.Ecosystem,
 		arg.IgnoredNames,
 		arg.DemoOrg,
 		arg.IsDemo,
@@ -129,6 +134,7 @@ func (q *Queries) ListLightwellRemediations(ctx context.Context, arg ListLightwe
 		if err := rows.Scan(
 			&i.TotalCount,
 			&i.RepositoryUuid,
+			&i.Ecosystem,
 			&i.PackageName,
 			&i.UpstreamVersion,
 			&i.ReleaseVersion,

@@ -28,14 +28,14 @@ func RegisterLightwellRemediationRoutes(engine *echo.Group, daoReg *dao.DaoRegis
 }
 
 // listRemediations godoc
-// @Summary      List recorded remediations by release
+// @Summary      List remediated package releases and their recorded advisories
 // @ID           listLightwellNetworkRemediations
-// @Description  List exact, currently mirrored Python releases in remediated repositories and their explicitly associated advisories. Empty advisories means no associations are recorded; it does not establish that a release is vulnerability-free or has no patches. Associations do not carry into later builds. Results are ordered by repository UUID, normalized package name, and full release version. Count and pagination apply to releases. A CVE filter selects releases and preserves all their associated advisories.
+// @Description  List exact, currently mirrored Python releases in remediated or predisclosure repositories and their explicitly associated advisories. Empty advisories means no associations are recorded; it does not establish that a release is vulnerability-free or has no patches. Associations do not carry into later builds. Results are ordered by repository UUID, normalized package name, and full release version. Count and pagination apply to releases. A CVE filter selects releases and preserves all their associated advisories.
 // @Tags         lightwell
 // @Accept       json
 // @Produce      json
 // @Param        repository_uuid  query  string  false  "Filter by repository configuration UUID" format(uuid)
-// @Param        ecosystem        query  string  false  "Filter by ecosystem (only python is supported)" Enums(python)
+// @Param        ecosystem        query  string  false  "Filter by ecosystem (only python is supported)" Enums(python) default(python)
 // @Param        package_name     query  string  false  "Filter by exact package name using Python PEP 503 normalization"
 // @Param        upstream_version query  string  false  "Filter by exact upstream version"
 // @Param        release_version  query  string  false  "Filter by exact full release version, including the rebuild suffix"
@@ -70,7 +70,10 @@ func (h *LightwellRemediationHandler) listRemediations(c echo.Context) error {
 	if rawLimit < 0 || rawOffset < 0 || rawOffset > math.MaxInt32 {
 		return ce.NewErrorResponse(http.StatusBadRequest, "Invalid remediation pagination", "limit must be nonnegative and offset must be between 0 and 2147483647")
 	}
-	if ecosystem != "" && ecosystem != config.ContentTypePython {
+	if ecosystem == "" {
+		ecosystem = config.ContentTypePython
+	}
+	if ecosystem != config.ContentTypePython {
 		return ce.NewErrorResponse(http.StatusBadRequest, "Invalid ecosystem filter", "only python is supported")
 	}
 	if repositoryUUID != "" {
@@ -100,6 +103,7 @@ func (h *LightwellRemediationHandler) listRemediations(c echo.Context) error {
 
 	page := handler.ParsePagination(c)
 	opts := dao.ListLightwellRemediationsOptions{
+		Ecosystem:        ecosystem,
 		Demo:             demo,
 		EntitledFeatures: lightwellFeatures,
 		Limit:            int32(page.Limit),  //nolint:gosec // bounded by MaxLimit (200)

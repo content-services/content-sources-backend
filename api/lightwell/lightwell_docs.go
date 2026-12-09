@@ -1075,7 +1075,7 @@ const docTemplatelightwell = `{
         },
         "/remediations": {
             "get": {
-                "description": "List exact, currently mirrored Python releases in remediated repositories and their explicitly associated advisories. Empty advisories means no associations are recorded; it does not establish that a release is vulnerability-free or has no patches. Associations do not carry into later builds. Results are ordered by repository UUID, normalized package name, and full release version. Count and pagination apply to releases. A CVE filter selects releases and preserves all their associated advisories.",
+                "description": "List exact, currently mirrored Python releases in remediated or predisclosure repositories and their explicitly associated advisories. Empty advisories means no associations are recorded; it does not establish that a release is vulnerability-free or has no patches. Associations do not carry into later builds. Results are ordered by repository UUID, normalized package name, and full release version. Count and pagination apply to releases. A CVE filter selects releases and preserves all their associated advisories.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1085,7 +1085,7 @@ const docTemplatelightwell = `{
                 "tags": [
                     "lightwell"
                 ],
-                "summary": "List recorded remediations by release",
+                "summary": "List remediated package releases and their recorded advisories",
                 "operationId": "listLightwellNetworkRemediations",
                 "parameters": [
                     {
@@ -1100,6 +1100,7 @@ const docTemplatelightwell = `{
                             "python"
                         ],
                         "type": "string",
+                        "default": "python",
                         "description": "Filter by ecosystem (only python is supported)",
                         "name": "ecosystem",
                         "in": "query"

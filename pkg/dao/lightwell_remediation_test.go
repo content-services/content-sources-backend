@@ -240,9 +240,12 @@ func TestRemediationsConflictingUpstreamVersions(t *testing.T) {
 func TestRemediationsRepositoryVisibility(t *testing.T) {
 	f := newRemediationFixture(t)
 	f.packages(f.repo, "demo", "1.0+rhlw.1")
+	predisclosure := f.repository(config.ContentTypePython, "predisclosure", config.OriginLightwell, config.LightwellOrg, f.feature)
+	f.packages(predisclosure, "demo", "1.0+rhlw.2")
+	f.advisory(predisclosure, "demo", "predisclosure-fix", []string{"1.0+rhlw.2"}, []string{"CVE-2026-1234"})
 	for _, tc := range []struct{ ecosystem, security, origin, org, feature string }{
 		{config.ContentTypePython, "validated", config.OriginLightwell, config.LightwellOrg, f.feature},
-		{config.ContentTypePython, "predisclosure", config.OriginLightwell, config.LightwellOrg, f.feature},
+		{config.ContentTypePython, "predisclosure", config.OriginLightwell, config.LightwellOrg, f.feature + "-other"},
 		{config.ContentTypeMaven, "remediated", config.OriginLightwell, config.LightwellOrg, f.feature},
 		{config.ContentTypeNpm, "remediated", config.OriginLightwell, config.LightwellOrg, f.feature},
 		{config.ContentTypePython, "remediated", config.OriginExternal, config.LightwellOrg, f.feature},
@@ -256,10 +259,18 @@ func TestRemediationsRepositoryVisibility(t *testing.T) {
 	f.exec(`UPDATE repository_configurations SET deleted_at = NOW() WHERE uuid = $1`, deleted)
 	demo := f.repository(config.ContentTypePython, "remediated", config.OriginLightwell, config.LightwellDemoOrg, f.feature)
 	f.packages(demo, "demo", "1.0+rhlw.1")
-	rows := f.list(f.options(), 1)
-	require.Len(t, rows, 1)
-	assert.Equal(t, f.repo, rows[0].RepositoryUUID)
+	rows := f.list(f.options(), 2)
+	require.Len(t, rows, 2)
+	assert.ElementsMatch(t, []string{f.repo, predisclosure}, []string{rows[0].RepositoryUUID, rows[1].RepositoryUUID})
 	opts := f.options()
+	opts.RepositoryUUID = &predisclosure
+	rows = f.list(opts, 1)
+	require.Len(t, rows, 1)
+	assert.Equal(t, config.ContentTypePython, rows[0].Ecosystem)
+	assert.Equal(t, "1.0+rhlw.2", rows[0].ReleaseVersion)
+	require.Len(t, rows[0].Advisories, 1)
+	assert.Equal(t, "predisclosure-fix", rows[0].Advisories[0].AdvisoryID)
+	opts = f.options()
 	opts.Demo = true
 	rows = f.list(opts, 1)
 	require.Len(t, rows, 1)

@@ -2,6 +2,7 @@
 WITH mirrored AS (
     SELECT
         rc.uuid AS repository_uuid,
+        r.content_type AS ecosystem,
         regexp_replace(lower(p.name), '[-_.]+', '-', 'g') AS package_name,
         COALESCE(MAX(NULLIF(pv.upstream_version, '')), pv.version)::text AS upstream_version,
         pv.version AS release_version
@@ -12,8 +13,8 @@ WITH mirrored AS (
     JOIN repositories r ON r.uuid = rc.repository_uuid
     WHERE rc.deleted_at IS NULL
         AND r.origin = 'lightwell'
-        AND r.content_type = 'python'
-        AND lower(r.security_level) = 'remediated'
+        AND r.content_type = sqlc.arg(ecosystem)::text
+        AND lower(r.security_level) IN ('remediated', 'predisclosure')
         AND NOT (rc.name = ANY(sqlc.arg(ignored_names)::text[]))
         AND ((rc.org_id = sqlc.arg(demo_org)::text) = sqlc.arg(is_demo)::bool)
         AND EXISTS (
@@ -29,7 +30,7 @@ WITH mirrored AS (
         -- so conflicting metadata cannot hide a release from an exact filter.
         AND (sqlc.narg(upstream_version)::text IS NULL
             OR COALESCE(NULLIF(pv.upstream_version, ''), pv.version) = sqlc.narg(upstream_version)::text)
-    GROUP BY rc.uuid, regexp_replace(lower(p.name), '[-_.]+', '-', 'g'), pv.version
+    GROUP BY rc.uuid, r.content_type, regexp_replace(lower(p.name), '[-_.]+', '-', 'g'), pv.version
 ), filtered AS (
     SELECT * FROM mirrored rel
     WHERE sqlc.narg(cve_id)::text IS NULL OR EXISTS (
@@ -47,6 +48,7 @@ WITH mirrored AS (
 SELECT
     totals.total_count,
     COALESCE(page.repository_uuid::text, '')::text AS repository_uuid,
+    COALESCE(page.ecosystem, '')::text AS ecosystem,
     COALESCE(page.package_name, '')::text AS package_name,
     COALESCE(page.upstream_version, '')::text AS upstream_version,
     COALESCE(page.release_version, '')::text AS release_version,

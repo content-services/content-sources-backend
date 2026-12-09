@@ -15,6 +15,7 @@ import (
 
 type ListLightwellRemediationsOptions struct {
 	RepositoryUUID   *string
+	Ecosystem        string
 	PackageName      *string
 	UpstreamVersion  *string
 	ReleaseVersion   *string
@@ -29,7 +30,11 @@ func (d lightwellPackageDaoImpl) ListRemediations(ctx context.Context, opts List
 	if d.querier == nil {
 		return nil, 0, fmt.Errorf("lightwell querier is not initialized")
 	}
+	if opts.Ecosystem == "" {
+		opts.Ecosystem = config.ContentTypePython
+	}
 	params := store.ListLightwellRemediationsParams{
+		Ecosystem:        opts.Ecosystem,
 		PackageName:      opts.PackageName,
 		UpstreamVersion:  opts.UpstreamVersion,
 		ReleaseVersion:   opts.ReleaseVersion,
@@ -69,7 +74,7 @@ func (d lightwellPackageDaoImpl) ListRemediations(ctx context.Context, opts List
 		}
 		data = append(data, api.LightwellRemediationResponse{
 			RepositoryUUID:  row.RepositoryUuid,
-			Ecosystem:       config.ContentTypePython,
+			Ecosystem:       row.Ecosystem,
 			PackageName:     row.PackageName,
 			UpstreamVersion: row.UpstreamVersion,
 			ReleaseVersion:  row.ReleaseVersion,

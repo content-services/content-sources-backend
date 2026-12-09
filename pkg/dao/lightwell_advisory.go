@@ -444,8 +444,10 @@ func (d lightwellAdvisoryDaoImpl) CountAdvisoriesByRepo(ctx context.Context, rep
 
 // pythonPackageNameExpr normalizes a stored python package name to match the CVE
 // matcher's PEP 503 key: lowercased with runs of '-', '_' and '.' collapsed to a single
-// '-'. It must stay equivalent to matcher.normalizePythonName (guarded by a DAO test).
-const pythonPackageNameExpr = "lower(regexp_replace(la.package_name, '[-_.]+', '-', 'g'))"
+// '-'. Keep the lower-then-collapse expression in sync with packages.sql and
+// remediations.sql, and equivalent to coords.NormalizePythonName and the CVE matcher
+// (guarded by a DAO test). sqlc query files cannot reference this Go constant.
+const pythonPackageNameExpr = "regexp_replace(lower(la.package_name), '[-_.]+', '-', 'g')"
 
 // ListRemediatedAdvisories returns the advisories for an org that fix a package in a
 // remediated repository (security level "remediated"). Only advisories with at least

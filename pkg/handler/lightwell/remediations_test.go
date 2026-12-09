@@ -88,7 +88,8 @@ func (s *LightwellRemediationSuite) TestListRemediations() {
 		},
 	}
 	s.reg.LightwellPackage.On("ListRemediations", test.MockCtx(), mock.MatchedBy(func(opts dao.ListLightwellRemediationsOptions) bool {
-		return opts.Limit == int32(handler.DefaultLimit) && opts.Offset == 0 && !opts.Demo &&
+		return opts.Ecosystem == config.ContentTypePython &&
+			opts.Limit == int32(handler.DefaultLimit) && opts.Offset == 0 && !opts.Demo &&
 			len(opts.EntitledFeatures) == 1 && opts.EntitledFeatures[0] == "lightwell-network"
 	})).Return(data, int64(2), nil).Once()
 
@@ -125,7 +126,8 @@ func (s *LightwellRemediationSuite) TestListRemediationsForwardsFiltersAndPagina
 		"offset":           {"2"},
 	}
 	s.reg.LightwellPackage.On("ListRemediations", test.MockCtx(), mock.MatchedBy(func(opts dao.ListLightwellRemediationsOptions) bool {
-		return opts.RepositoryUUID != nil && *opts.RepositoryUUID == repoUUID &&
+		return opts.Ecosystem == config.ContentTypePython &&
+			opts.RepositoryUUID != nil && *opts.RepositoryUUID == repoUUID &&
 			opts.PackageName != nil && *opts.PackageName == query.Get("package_name") &&
 			opts.UpstreamVersion != nil && *opts.UpstreamVersion == "1.0" &&
 			opts.ReleaseVersion != nil && *opts.ReleaseVersion == "1.0+rhlw.2" &&

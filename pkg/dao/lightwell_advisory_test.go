@@ -9,6 +9,7 @@ import (
 	"github.com/content-services/content-sources-backend/pkg/config"
 	"github.com/content-services/content-sources-backend/pkg/coverage/matcher"
 	"github.com/content-services/content-sources-backend/pkg/db"
+	"github.com/content-services/content-sources-backend/pkg/lightwell/coords"
 	"github.com/content-services/content-sources-backend/pkg/models"
 	"github.com/stretchr/testify/suite"
 )
@@ -1041,7 +1042,7 @@ func (s *LightwellAdvisorySuite) TestListRemediatedAdvisoriesEmptyFilter() {
 }
 
 // TestListRemediatedAdvisoriesNormalizationMatchesMatcher guards against drift between the
-// SQL package-name normalization and matcher.NormalizeKey: advisories are stored with
+// SQL package-name normalization and the Go coordinate/matcher helpers: advisories are stored with
 // awkwardly-cased/punctuated names, then fetched using the keys the Go matcher produces for
 // the equivalent packages. If the SQL and Go normalizations diverge, the rows go missing.
 func (s *LightwellAdvisorySuite) TestListRemediatedAdvisoriesNormalizationMatchesMatcher() {
@@ -1051,22 +1052,31 @@ func (s *LightwellAdvisorySuite) TestListRemediatedAdvisoriesNormalizationMatche
 	pythonUUID := s.createLightwellRepoConfigWithSecurity(fmt.Sprintf("lightwell/python/remediated-%d", suffix), config.ContentTypePython, "remediated")
 
 	mavenID := fmt.Sprintf("CVE-MVN-%d", suffix)
-	pythonID := fmt.Sprintf("CVE-PY-%d", suffix)
 	err := dao.SyncForRepository(context.Background(), mavenUUID, "lightwell/java/remediated", []LightwellAdvisoryInput{
 		{AdvisoryID: mavenID, PackageName: "Com.Example:Demo-Lib", Severity: "9.8", FixedVersions: []string{"1.0.1"}, Checksum: "m1"},
 	})
 	s.Require().NoError(err)
-	err = dao.SyncForRepository(context.Background(), pythonUUID, "lightwell/python/remediated", []LightwellAdvisoryInput{
-		{AdvisoryID: pythonID, PackageName: "Flask__Cors.Ext", Severity: "7.5", FixedVersions: []string{"1.0.1"}, Checksum: "p1"},
-	})
+	var pythonAdvisories []LightwellAdvisoryInput
+	var pythonKeys []string
+	for i, name := range []string{"Flask__Cors.Ext", "FOO...__--Bar", "demo-lib", "Some.Library_v2"} {
+		key := coords.NormalizePythonName(name)
+		matcherKey := matcher.NormalizeKey(matcher.Package{Ecosystem: matcher.EcosystemPython, Name: name})
+		s.Equal(matcherKey, key, "the remediation filter and CVE matcher must normalize %q identically", name)
+		pythonKeys = append(pythonKeys, key)
+		pythonAdvisories = append(pythonAdvisories, LightwellAdvisoryInput{
+			AdvisoryID: fmt.Sprintf("CVE-PY-%d-%d", suffix, i), PackageName: name,
+			Severity: "7.5", FixedVersions: []string{"1.0.1"}, Checksum: fmt.Sprintf("p%d", i),
+		})
+	}
+	err = dao.SyncForRepository(context.Background(), pythonUUID, "lightwell/python/remediated", pythonAdvisories)
 	s.Require().NoError(err)
 
-	// Derive filter keys the same way the production caller does, via the Go matcher.
+	// Python keys above are shared by the coordinate helper and matcher; use the
+	// matcher to derive the Maven key as the production caller does.
 	mavenKey := matcher.NormalizeKey(matcher.Package{Ecosystem: matcher.EcosystemJava, Namespace: "Com.Example", Name: "Demo-Lib"})
-	pythonKey := matcher.NormalizeKey(matcher.Package{Ecosystem: matcher.EcosystemPython, Name: "Flask__Cors.Ext"})
 	filter := RemediatedAdvisoryFilter{
 		MavenPackageKeys:  []string{mavenKey},
-		PythonPackageKeys: []string{pythonKey},
+		PythonPackageKeys: pythonKeys,
 	}
 
 	rows, err := dao.ListRemediatedAdvisories(context.Background(), config.LightwellOrg, filter)
@@ -1077,7 +1087,9 @@ func (s *LightwellAdvisorySuite) TestListRemediatedAdvisoriesNormalizationMatche
 		byID[r.AdvisoryID] = r
 	}
 	s.Contains(byID, mavenID, "maven SQL normalization must match matcher.NormalizeKey")
-	s.Contains(byID, pythonID, "python SQL normalization must match matcher.NormalizeKey")
+	for _, advisory := range pythonAdvisories {
+		s.Contains(byID, advisory.AdvisoryID, "python SQL normalization must match the Go helpers for %q", advisory.PackageName)
+	}
 }
 
 func (s *LightwellAdvisorySuite) TestListUnnotifiedAdvisoriesMultipleFixedVersions() {
