@@ -24,6 +24,10 @@ type Client interface {
 	// base path, and a record selected from the complete exact-release inventory.
 	// On success the caller owns Body and must close it, including on disconnect.
 	OpenPythonPackageFile(ctx context.Context, domain, basePath string, selectedFile zest.PythonPythonPackageContentResponse) (*FileResponse, error)
+	// OpenMavenPackageFile requires a relative path and size selected from the
+	// complete exact-release inventory in an authorized repository.
+	// On success the caller owns Body and must close it, including on disconnect.
+	OpenMavenPackageFile(ctx context.Context, domain, basePath, relativePath string, size *int64) (*FileResponse, error)
 }
 
 type FileResponse struct {
@@ -146,6 +150,20 @@ func (c *client) configure() error {
 }
 
 func (c *client) OpenPythonPackageFile(ctx context.Context, domain, basePath string, file zest.PythonPythonPackageContentResponse) (*FileResponse, error) {
+	return c.openPackageFile(ctx, domain, basePath, []string{file.GetFilename()}, file.Size)
+}
+
+func (c *client) OpenMavenPackageFile(ctx context.Context, domain, basePath, relativePath string, size *int64) (*FileResponse, error) {
+	fileParts, ok := pathSegments(relativePath)
+	// Unlike a configured base path, a discovered Maven content path must be
+	// relative and include a filename, with no leading or trailing separator.
+	if !ok || strings.Trim(relativePath, "/") != relativePath {
+		fileParts = nil
+	}
+	return c.openPackageFile(ctx, domain, basePath, fileParts, size)
+}
+
+func (c *client) openPackageFile(ctx context.Context, domain, basePath string, fileParts []string, size *int64) (*FileResponse, error) {
 	if c.initErr != nil {
 		return nil, c.initErr
 	}
@@ -153,13 +171,18 @@ func (c *client) OpenPythonPackageFile(ctx context.Context, domain, basePath str
 		return nil, &Error{Kind: TransportError, cause: err}
 	}
 	baseParts, ok := pathSegments(basePath)
-	if !ok || len(baseParts) == 0 || !safeSegment(domain) || !safeSegment(file.GetFilename()) || (file.Size != nil && *file.Size < 0) {
+	if !ok || len(baseParts) == 0 || !safeSegment(domain) || len(fileParts) == 0 || (size != nil && *size < 0) {
 		return nil, &Error{Kind: MappingError}
+	}
+	for _, part := range fileParts {
+		if !safeSegment(part) {
+			return nil, &Error{Kind: MappingError}
+		}
 	}
 	parts := append([]string{}, c.prefix...)
 	parts = append(parts, domain)
 	parts = append(parts, baseParts...)
-	parts = append(parts, file.GetFilename())
+	parts = append(parts, fileParts...)
 	escaped := make([]string, len(parts))
 	for i, part := range parts {
 		// Pulp paths must preserve literal plus and percent text through one
@@ -198,13 +221,13 @@ func (c *client) OpenPythonPackageFile(ctx context.Context, domain, basePath str
 		return nil, &Error{Kind: kind, StatusCode: resp.StatusCode}
 	}
 	if resp.Uncompressed || !identityEncoding(resp.Header.Values("Content-Encoding")) || resp.ContentLength < -1 ||
-		(file.Size != nil && resp.ContentLength >= 0 && *file.Size != resp.ContentLength) {
+		(size != nil && resp.ContentLength >= 0 && *size != resp.ContentLength) {
 		resp.Body.Close()
 		return nil, &Error{Kind: MetadataError}
 	}
 	length := resp.ContentLength
-	if file.Size != nil {
-		length = *file.Size
+	if size != nil {
+		length = *size
 	}
 	remaining := int64(-1)
 	if length < 0 {

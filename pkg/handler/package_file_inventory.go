@@ -40,15 +40,15 @@ func (err *pythonFilesLookupError) Error() string { return err.cause.Error() }
 func (err *pythonFilesLookupError) Unwrap() error { return err.cause }
 
 func pythonFilesCoordinatesFromPath(c echo.Context) (pythonFilesCoordinates, error) {
-	repoUUID, err := pythonFilesPathParam(c, "uuid")
+	repoUUID, err := packageFilesPathParam(c, "uuid")
 	if err != nil {
 		return pythonFilesCoordinates{}, ce.NewErrorResponse(http.StatusBadRequest, "Bad Request", "Invalid repository UUID")
 	}
 	if _, err := uuid.Parse(repoUUID); err != nil {
 		return pythonFilesCoordinates{}, ce.NewErrorResponse(http.StatusBadRequest, "Bad Request", "Invalid repository UUID")
 	}
-	name, nameErr := pythonFilesPathParam(c, "name")
-	version, versionErr := pythonFilesPathParam(c, "version")
+	name, nameErr := packageFilesPathParam(c, "name")
+	version, versionErr := packageFilesPathParam(c, "version")
 	if nameErr != nil || versionErr != nil || !pythonFilePackageName.MatchString(name) || version == "" {
 		return pythonFilesCoordinates{}, ce.NewErrorResponse(http.StatusBadRequest, "Bad Request", "A valid Python package name and exact version are required")
 	}
@@ -107,7 +107,7 @@ func (inventory *pythonFilesInventory) selectFile(filename string) (zest.PythonP
 	return zest.PythonPythonPackageContentResponse{}, ce.NewErrorResponse(http.StatusNotFound, "File not found", "No file was found for the requested filename.")
 }
 
-func pythonFilesPathParam(c echo.Context, key string) (string, error) {
+func packageFilesPathParam(c echo.Context, key string) (string, error) {
 	value := c.Param(key)
 	// Echo routes against RawPath when present, otherwise against the already
 	// decoded Path. Only decode in the former case to avoid a second unescape.

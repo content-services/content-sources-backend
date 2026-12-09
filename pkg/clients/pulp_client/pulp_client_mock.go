@@ -3161,6 +3161,92 @@ func (_c *MockPulpClient_ListMavenPackageContent_Call) RunAndReturn(run func(ctx
 	return _c
 }
 
+// ListMavenPackageFiles provides a mock function for the type MockPulpClient
+func (_mock *MockPulpClient) ListMavenPackageFiles(ctx context.Context, basePath string, group string, name string, version string) ([]MavenPackageFile, error) {
+	ret := _mock.Called(ctx, basePath, group, name, version)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListMavenPackageFiles")
+	}
+
+	var r0 []MavenPackageFile
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, string) ([]MavenPackageFile, error)); ok {
+		return returnFunc(ctx, basePath, group, name, version)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, string) []MavenPackageFile); ok {
+		r0 = returnFunc(ctx, basePath, group, name, version)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]MavenPackageFile)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string, string) error); ok {
+		r1 = returnFunc(ctx, basePath, group, name, version)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockPulpClient_ListMavenPackageFiles_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListMavenPackageFiles'
+type MockPulpClient_ListMavenPackageFiles_Call struct {
+	*mock.Call
+}
+
+// ListMavenPackageFiles is a helper method to define mock.On call
+//   - ctx context.Context
+//   - basePath string
+//   - group string
+//   - name string
+//   - version string
+func (_e *MockPulpClient_Expecter) ListMavenPackageFiles(ctx any, basePath any, group any, name any, version any) *MockPulpClient_ListMavenPackageFiles_Call {
+	return &MockPulpClient_ListMavenPackageFiles_Call{Call: _e.mock.On("ListMavenPackageFiles", ctx, basePath, group, name, version)}
+}
+
+func (_c *MockPulpClient_ListMavenPackageFiles_Call) Run(run func(ctx context.Context, basePath string, group string, name string, version string)) *MockPulpClient_ListMavenPackageFiles_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		var arg4 string
+		if args[4] != nil {
+			arg4 = args[4].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *MockPulpClient_ListMavenPackageFiles_Call) Return(mavenPackageFiles []MavenPackageFile, err error) *MockPulpClient_ListMavenPackageFiles_Call {
+	_c.Call.Return(mavenPackageFiles, err)
+	return _c
+}
+
+func (_c *MockPulpClient_ListMavenPackageFiles_Call) RunAndReturn(run func(ctx context.Context, basePath string, group string, name string, version string) ([]MavenPackageFile, error)) *MockPulpClient_ListMavenPackageFiles_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListMavenPackages provides a mock function for the type MockPulpClient
 func (_mock *MockPulpClient) ListMavenPackages(ctx context.Context, repoHref string, search string, limit int, offset int) (zest.PaginatedMavenRepositoryPackageListResponse, error) {
 	ret := _mock.Called(ctx, repoHref, search, limit, offset)

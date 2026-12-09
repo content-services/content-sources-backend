@@ -1,0 +1,290 @@
+package router
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"mime"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strconv"
+	"sync/atomic"
+	"testing"
+
+	"github.com/content-services/content-sources-backend/pkg/api"
+	"github.com/content-services/content-sources-backend/pkg/clients/feature_service_client"
+	"github.com/content-services/content-sources-backend/pkg/clients/lightwell_content_client"
+	"github.com/content-services/content-sources-backend/pkg/clients/pulp_client"
+	"github.com/content-services/content-sources-backend/pkg/config"
+	"github.com/content-services/content-sources-backend/pkg/dao"
+	"github.com/content-services/content-sources-backend/pkg/handler"
+	"github.com/content-services/content-sources-backend/pkg/handler/lightwell"
+	"github.com/content-services/content-sources-backend/pkg/middleware"
+	"github.com/content-services/content-sources-backend/pkg/rbac"
+	test_handler "github.com/content-services/content-sources-backend/pkg/test/handler"
+	"github.com/labstack/echo/v4"
+	"github.com/redhatinsights/platform-go-middlewares/v2/identity"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+)
+
+const mavenFilesRoute = "/repositories/:uuid/java_packages/:group/:name/:version/files"
+
+func mavenFilesPath(prefix, group, name, version string) string {
+	return prefix + "/repositories/" + downloadRepoUUID + "/java_packages/" + group + "/" + name + "/" + version + "/files"
+}
+
+func mavenDownloadPath(prefix, version, filename string) string {
+	return mavenFilesPath(prefix, "org.example", "test-library", version) + "/" + url.PathEscape(filename)
+}
+
+func mavenFilesHTTPRouter(t *testing.T, content lightwell_content_client.Client, files []pulp_client.MavenPackageFile, version string, allowed bool, guards ...echo.MiddlewareFunc) *echo.Echo {
+	t.Helper()
+	features := config.Get().Features
+	t.Cleanup(func() { config.Get().Features = features })
+	config.Get().Features.Kessel = config.Feature{}
+	config.Get().Features.LightwellTerms = config.Feature{}
+	e := ConfigureEcho(context.Background(), false)
+	e.Use(middleware.WrapMiddlewareWithSkipper(identity.EnforceIdentity, middleware.SkipMiddleware))
+	e.Use(middleware.EnforceOrgId, middleware.EnforceConsistentOrgId)
+	reg := dao.GetMockDaoRegistry(t)
+	pulp := pulp_client.NewMockPulpClient(t)
+	if allowed && files != nil {
+		repo := api.RepositoryResponse{UUID: downloadRepoUUID, OrgID: "shared-owner", Origin: config.OriginLightwell, ContentType: config.ContentTypeMaven, PublishedDistBasePath: "java/remediated"}
+		reg.RepositoryConfig.On("List", mock.Anything, test_handler.MockOrgId, api.PaginationData{Limit: 1}, api.FilterData{UUID: downloadRepoUUID}).
+			Return(api.RepositoryCollectionResponse{Data: []api.RepositoryResponse{repo}}, int64(1), nil).Once()
+		reg.Domain.On("Fetch", mock.Anything, "shared-owner").Return("owner-domain", nil).Once()
+		pulp.On("WithDomain", "owner-domain").Return(pulp).Once()
+		pulp.On("ListMavenPackageFiles", mock.Anything, "java/remediated", "org.example", "test-library", version).Return(files, nil).Once()
+	}
+	rbacClient := rbac.NewMockClientWrapper(t)
+	rbacClient.On("Allowed", mock.Anything, rbac.ResourceRepositories, rbac.RbacVerbRead).Return(allowed, nil).Maybe()
+	e.Use(middleware.NewRbac(middleware.Rbac{RbacClient: rbacClient, PermissionsMap: rbac.ServicePermissions}))
+	var fs feature_service_client.FeatureServiceClient
+	lightwell.RegisterLightwellPackageRoutes(e.Group(lightwell.LightwellAPIPath), reg.ToDaoRegistry(), nil, pulp, content, &fs, guards...)
+	for _, prefix := range []string{api.FullRootPath(), api.MajorRootPath()} {
+		handler.RegisterPackageRoutes(e.Group(prefix), reg.ToDaoRegistry(), nil, pulp, content, guards...)
+	}
+	return e
+}
+
+func TestMavenPackageFilesHTTPRouteParity(t *testing.T) {
+	for _, prefix := range downloadPrefixes() {
+		t.Run(prefix, func(t *testing.T) {
+			files := []pulp_client.MavenPackageFile{
+				{Filename: "test-library-1.0.rhlw-00002-sources.jar"},
+				{Filename: "test-library-1.0.rhlw-00002.jar"},
+				{Filename: "test-library-1.0.rhlw-00002.pom"},
+			}
+			e := mavenFilesHTTPRouter(t, nil, files, "1.0.rhlw-00002", true)
+			resource, verb, err := rbac.ServicePermissions.Permission(http.MethodGet, mavenFilesRoute)
+			require.NoError(t, err)
+			assert.Equal(t, rbac.ResourceRepositories, resource)
+			assert.Equal(t, rbac.RbacVerbRead, verb)
+			target := mavenFilesPath(prefix, "org%2Eexample", "test-library", "1.0.rhlw-00002")
+			req := httptest.NewRequest(http.MethodGet, target+"?limit=1&offset=1&sort_by=filename%3Adesc", nil)
+			req.Header.Set(api.IdentityHeader, test_handler.EncodedIdentity(t))
+			rr := httptest.NewRecorder()
+			e.ServeHTTP(rr, req)
+			require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+			var response struct {
+				Data []struct {
+					Filename string `json:"filename"`
+				} `json:"data"`
+				Meta  api.ResponseMetadata `json:"meta"`
+				Links api.Links            `json:"links"`
+			}
+			require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &response))
+			require.Len(t, response.Data, 1)
+			assert.Equal(t, "test-library-1.0.rhlw-00002.jar", response.Data[0].Filename)
+			assert.Equal(t, api.ResponseMetadata{Count: 3, Limit: 1, Offset: 1}, response.Meta)
+			for _, raw := range []string{response.Links.First, response.Links.Prev, response.Links.Next, response.Links.Last} {
+				link, err := url.Parse(raw)
+				require.NoError(t, err)
+				assert.Equal(t, target, link.EscapedPath())
+				assert.Equal(t, "filename:desc", link.Query().Get("sort_by"))
+			}
+		})
+	}
+}
+
+func TestMavenFileDownloadHTTPRouteParity(t *testing.T) {
+	for _, prefix := range downloadPrefixes() {
+		for _, http2 := range []bool{false, true} {
+			for _, tc := range []struct {
+				filename string
+				data     []byte
+				unknown  bool
+			}{
+				{"test-library-1.0.rhlw-00002.jar", []byte{'P', 'K', 0, 255, 128}, false},
+				{"test-library-1.0.rhlw-00002.pom", []byte("<project/>"), false},
+				{"test-library-1.0.rhlw-00002-sources.jar", []byte(`{"org_id":"another-private-org"}`), true},
+				{"empty.jar", []byte{}, false},
+			} {
+				t.Run(prefix+"/http2="+strconv.FormatBool(http2)+"/"+tc.filename, func(t *testing.T) {
+					var requests atomic.Int32
+					relativePath := "org/example/test-library/1.0.rhlw-00002/" + tc.filename
+					upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+						requests.Add(1)
+						assert.Equal(t, "/api/pulp-content/owner-domain/java/remediated/"+relativePath, r.RequestURI)
+						user, password, ok := r.BasicAuth()
+						assert.True(t, ok)
+						assert.Equal(t, "download-service", user)
+						assert.Equal(t, "service-password", password)
+						for _, header := range []string{api.IdentityHeader, "Cookie", "Range", "If-None-Match", "If-Modified-Since"} {
+							assert.Empty(t, r.Header.Get(header))
+						}
+						if tc.unknown {
+							assert.NoError(t, http.NewResponseController(w).Flush())
+						} else {
+							w.Header().Set("Content-Length", strconv.Itoa(len(tc.data)))
+						}
+						_, _ = w.Write(tc.data)
+					}))
+					t.Cleanup(upstream.Close)
+					file := pulp_client.MavenPackageFile{Filename: tc.filename, RelativePath: relativePath}
+					if !tc.unknown {
+						size := int64(len(tc.data))
+						file.Size = &size
+					}
+					e := mavenFilesHTTPRouter(t, downloadContentClient(t, upstream.URL), []pulp_client.MavenPackageFile{file}, "1.0.rhlw-00002", true)
+					server := httptest.NewUnstartedServer(e)
+					server.EnableHTTP2 = http2
+					if http2 {
+						server.StartTLS()
+					} else {
+						server.Start()
+					}
+					t.Cleanup(server.Close)
+					resp := getDownload(t, server.Client(), server.URL+mavenDownloadPath(prefix, "1.0.rhlw-00002", tc.filename)+"?limit=1&offset=999&sort_by=size")
+					defer resp.Body.Close()
+					data, err := io.ReadAll(resp.Body)
+					require.NoError(t, err)
+					assert.Equal(t, http.StatusOK, resp.StatusCode)
+					assert.Equal(t, http2, resp.ProtoMajor == 2)
+					assert.Equal(t, tc.data, data)
+					assert.Equal(t, "application/octet-stream", resp.Header.Get("Content-Type"))
+					assert.Equal(t, "private, no-store", resp.Header.Get("Cache-Control"))
+					assert.Equal(t, "nosniff", resp.Header.Get("X-Content-Type-Options"))
+					kind, params, err := mime.ParseMediaType(resp.Header.Get("Content-Disposition"))
+					require.NoError(t, err)
+					assert.Equal(t, "attachment", kind)
+					assert.Equal(t, tc.filename, params["filename"])
+					if tc.unknown {
+						assert.EqualValues(t, -1, resp.ContentLength)
+					} else {
+						assert.EqualValues(t, len(data), resp.ContentLength)
+					}
+					assert.EqualValues(t, 1, requests.Load())
+				})
+			}
+		}
+	}
+}
+
+func TestMavenPackageFilesHTTPAccessDenials(t *testing.T) {
+	for _, prefix := range downloadPrefixes() {
+		for _, suffix := range []string{"", "/file.jar"} {
+			for _, hasIdentity := range []bool{false, true} {
+				t.Run(prefix+suffix+"/identity="+strconv.FormatBool(hasIdentity), func(t *testing.T) {
+					e := mavenFilesHTTPRouter(t, nil, nil, "unused", false)
+					req := httptest.NewRequest(http.MethodGet, mavenFilesPath(prefix, "org.example", "test-library", "1.0")+suffix, nil)
+					if hasIdentity {
+						req.Header.Set(api.IdentityHeader, test_handler.EncodedIdentity(t))
+					}
+					rr := httptest.NewRecorder()
+					e.ServeHTTP(rr, req)
+					status := http.StatusBadRequest
+					if hasIdentity {
+						status = http.StatusUnauthorized
+					}
+					assert.Equal(t, status, rr.Code, rr.Body.String())
+				})
+			}
+		}
+	}
+}
+
+func TestMavenPackageFilesHTTPMissingOrg(t *testing.T) {
+	for _, prefix := range downloadPrefixes() {
+		for _, suffix := range []string{"", "/file.jar"} {
+			t.Run(prefix+suffix, func(t *testing.T) {
+				e := mavenFilesHTTPRouter(t, nil, nil, "unused", true)
+				req := httptest.NewRequest(http.MethodGet, mavenFilesPath(prefix, "org.example", "test-library", "1.0")+suffix, nil)
+				req.Header.Set(api.IdentityHeader, test_handler.EncodedCustomIdentity(t, identity.XRHID{Identity: identity.Identity{Type: "Associate"}}))
+				rr := httptest.NewRecorder()
+				e.ServeHTTP(rr, req)
+				assert.Equal(t, http.StatusBadRequest, rr.Code, rr.Body.String())
+				assert.Contains(t, rr.Body.String(), `"title":"Missing org ID"`)
+			})
+		}
+	}
+}
+
+func TestMavenPackageFilesHTTPRequireTermsGuard(t *testing.T) {
+	for _, prefix := range downloadPrefixes() {
+		for _, suffix := range []string{"", "/file.jar"} {
+			t.Run(prefix+suffix, func(t *testing.T) {
+				guard := func(next echo.HandlerFunc) echo.HandlerFunc {
+					return func(c echo.Context) error {
+						return c.String(http.StatusPreconditionRequired, "terms guard invoked")
+					}
+				}
+				e := mavenFilesHTTPRouter(t, nil, nil, "unused", true, guard)
+				req := httptest.NewRequest(http.MethodGet, mavenFilesPath(prefix, "org.example", "test-library", "1.0")+suffix, nil)
+				req.Header.Set(api.IdentityHeader, test_handler.EncodedIdentity(t))
+				rr := httptest.NewRecorder()
+				e.ServeHTTP(rr, req)
+				assert.Equal(t, http.StatusPreconditionRequired, rr.Code)
+				assert.Equal(t, "terms guard invoked", rr.Body.String())
+			})
+		}
+	}
+}
+
+func TestMavenFileDownloadHTTPInterruptedStreams(t *testing.T) {
+	for _, prefix := range downloadPrefixes() {
+		for _, http2 := range []bool{false, true} {
+			t.Run(prefix+"/http2="+strconv.FormatBool(http2), func(t *testing.T) {
+				first := []byte("partial-jar\x00\xff")
+				finish := make(chan struct{})
+				t.Cleanup(func() { close(finish) })
+				upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					_, _ = w.Write(first)
+					assert.NoError(t, http.NewResponseController(w).Flush())
+					select {
+					case <-finish:
+					case <-r.Context().Done():
+						return
+					}
+					panic(http.ErrAbortHandler)
+				}))
+				t.Cleanup(upstream.Close)
+				file := pulp_client.MavenPackageFile{Filename: "test-library.jar", RelativePath: "org/example/test-library/1.0/test-library.jar"}
+				e := mavenFilesHTTPRouter(t, downloadContentClient(t, upstream.URL), []pulp_client.MavenPackageFile{file}, "1.0", true)
+				server := httptest.NewUnstartedServer(e)
+				server.EnableHTTP2 = http2
+				if http2 {
+					server.StartTLS()
+				} else {
+					server.Start()
+				}
+				t.Cleanup(server.Close)
+				resp := getDownload(t, server.Client(), server.URL+mavenDownloadPath(prefix, "1.0", file.Filename))
+				defer resp.Body.Close()
+				require.Equal(t, http.StatusOK, resp.StatusCode)
+				initial := make([]byte, len(first))
+				_, err := io.ReadFull(resp.Body, initial)
+				require.NoError(t, err, "download must flush before upstream completion")
+				assert.Equal(t, first, initial)
+				finish <- struct{}{}
+				rest, err := io.ReadAll(resp.Body)
+				require.Error(t, err, "partial downloads must not finish successfully")
+				assert.Empty(t, rest, "must not append JSON errors to binary bytes")
+				assert.NoError(t, resp.Request.Context().Err())
+			})
+		}
+	}
+}

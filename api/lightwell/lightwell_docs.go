@@ -1296,6 +1296,237 @@ const docTemplatelightwell = `{
                 }
             }
         },
+        "/repositories/{uuid}/java_packages/{group}/{name}/{version}/files": {
+            "get": {
+                "security": [
+                    {
+                        "RhIdentity": []
+                    }
+                ],
+                "description": "List discovered Maven artifact files (including JARs, POMs, and classifiers) for one exact full release. No upstream-version grouping or latest-build fallback. Unknown metadata is null. Maven repository metadata and separately stored security artifacts are not included. Append /{filename} to download a selected file.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "lightwell"
+                ],
+                "summary": "List Maven Package Files",
+                "operationId": "listLightwellMavenPackageFiles",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Repository configuration UUID",
+                        "name": "uuid",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Exact Maven group ID",
+                        "name": "group",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Exact Maven artifact ID",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Exact full release, including its rebuild suffix; percent-encode each segment once",
+                        "name": "version",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Default/zero: 100; positive maximum: 200; negative: unlimited",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Default: 0; negative values select from the start",
+                        "name": "offset",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "filename, filename:asc, or filename:desc (default filename:asc)",
+                        "name": "sort_by",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/api.MavenPackageFileCollectionResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "428": {
+                        "description": "Precondition Required",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/repositories/{uuid}/java_packages/{group}/{name}/{version}/files/{filename}": {
+            "get": {
+                "security": [
+                    {
+                        "RhIdentity": []
+                    }
+                ],
+                "description": "Stream one exact, case-sensitive filename selected from the complete authorized Maven artifact inventory for an exact full release. Encode each path segment once. Listing pagination does not constrain selection. Returns the full 200 representation; range/resume and conditional downloads are not supported. Interrupted streams abort without appending JSON. Check transfer completion and verify the listing SHA-256 when available. Inventory and content are separate requests against a mutable distribution.",
+                "produces": [
+                    "application/octet-stream"
+                ],
+                "tags": [
+                    "lightwell"
+                ],
+                "summary": "Download a Maven Package File",
+                "operationId": "downloadLightwellMavenPackageFile",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Repository configuration UUID",
+                        "name": "uuid",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Exact Maven group ID",
+                        "name": "group",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Exact Maven artifact ID",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Exact full release, including its rebuild suffix",
+                        "name": "version",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Exact inventory filename; separators, controls, . and .. are rejected",
+                        "name": "filename",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Complete file bytes; a 200 status alone does not establish transfer completion",
+                        "schema": {
+                            "type": "file"
+                        },
+                        "headers": {
+                            "Cache-Control": {
+                                "type": "string",
+                                "description": "private, no-store"
+                            },
+                            "Content-Disposition": {
+                                "type": "string",
+                                "description": "Attachment with the selected inventory filename"
+                            },
+                            "Content-Length": {
+                                "type": "integer",
+                                "description": "Bytes when known; omitted when unknown"
+                            },
+                            "X-Content-Type-Options": {
+                                "type": "string",
+                                "description": "nosniff"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "428": {
+                        "description": "Precondition Required",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    }
+                },
+                "x-error-content-type": "application/json"
+            }
+        },
         "/repositories/{uuid}/javascript_packages/{scope}/{name}": {
             "get": {
                 "description": "List versions for a JavaScript package by scope and name. The version is the upstream version, and builds lists each rebuild. Use \"-\" as the scope for unscoped packages.",
@@ -2497,6 +2728,61 @@ const docTemplatelightwell = `{
                 },
                 "version": {
                     "type": "string"
+                }
+            }
+        },
+        "api.MavenPackageFileCollectionResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/api.MavenPackageFileResponse"
+                    }
+                },
+                "links": {
+                    "$ref": "#/definitions/api.Links"
+                },
+                "meta": {
+                    "$ref": "#/definitions/api.ResponseMetadata"
+                }
+            }
+        },
+        "api.MavenPackageFileResponse": {
+            "type": "object",
+            "required": [
+                "category",
+                "filename",
+                "packagetype",
+                "sha256",
+                "size"
+            ],
+            "properties": {
+                "category": {
+                    "type": "string",
+                    "enum": [
+                        "package",
+                        "unknown"
+                    ]
+                },
+                "filename": {
+                    "type": "string"
+                },
+                "packagetype": {
+                    "description": "Known package extension inferred from the discovered filename, or null",
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "sha256": {
+                    "description": "SHA-256, or null when unknown",
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "size": {
+                    "description": "Bytes, or null when unknown",
+                    "type": "integer",
+                    "minimum": 0,
+                    "x-nullable": true
                 }
             }
         },

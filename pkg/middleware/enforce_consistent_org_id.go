@@ -140,6 +140,7 @@ func SkipEnforceConsistentOrgId(c echo.Context) bool {
 		// Binary downloads authorize through the repository lookup and must
 		// bypass response buffering/JSON inspection to preserve streaming bytes.
 		pythonPackageFileDownloadRoute,
+		mavenPackageFileDownloadRoute,
 	}
 	return utils.Contains(skipped, path) || skipClearinghouseOrgCheck(c, path)
 }

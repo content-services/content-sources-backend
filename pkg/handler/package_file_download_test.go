@@ -31,6 +31,10 @@ func (f pythonDownloadClientFunc) OpenPythonPackageFile(ctx context.Context, dom
 	return f(ctx, domain, base, file)
 }
 
+func (f pythonDownloadClientFunc) OpenMavenPackageFile(context.Context, string, string, string, *int64) (*lightwell_content_client.FileResponse, error) {
+	return nil, errors.New("unexpected Maven content request")
+}
+
 type pythonDownloadBody struct {
 	io.Reader
 	closed bool
