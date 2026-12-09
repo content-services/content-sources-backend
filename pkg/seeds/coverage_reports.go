@@ -1,6 +1,8 @@
 package seeds
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"time"
 
@@ -74,16 +76,20 @@ func SeedCoverageReport(db *gorm.DB, options CoverageReportSeedOptions) (*models
 		return nil, fmt.Errorf("could not seed coverage report packages: %w", err)
 	}
 
+	uploadDigest := sha256.Sum256([]byte(options.UUID))
+	uploadSHA256 := hex.EncodeToString(uploadDigest[:])
 	demandSignals := make([]models.CoverageDemandSignal, 0, 7)
 	for _, pkg := range packages {
 		if pkg.MatchStatus != models.CoverageMatchStatusExact {
 			demandSignals = append(demandSignals, models.CoverageDemandSignal{
-				Ecosystem:   pkg.Ecosystem,
-				Name:        pkg.Name,
-				Version:     pkg.Version,
-				Namespace:   pkg.Namespace,
-				MatchStatus: pkg.MatchStatus,
-				Source:      models.CoverageDemandSourceProspectDriven,
+				CoverageReportUUID: utils.Ptr(options.UUID),
+				UploadSHA256:       &uploadSHA256,
+				Ecosystem:          pkg.Ecosystem,
+				Name:               pkg.Name,
+				Version:            pkg.Version,
+				Namespace:          pkg.Namespace,
+				MatchStatus:        pkg.MatchStatus,
+				Source:             models.CoverageDemandSourceProspectDriven,
 			})
 		}
 	}

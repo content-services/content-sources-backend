@@ -16,6 +16,7 @@ import (
 	"github.com/content-services/content-sources-backend/pkg/test"
 	test_handler "github.com/content-services/content-sources-backend/pkg/test/handler"
 	"github.com/content-services/content-sources-backend/pkg/utils"
+	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	echo_middleware "github.com/labstack/echo/v4/middleware"
 	"github.com/redhatinsights/platform-go-middlewares/v2/identity"
@@ -93,6 +94,40 @@ func (suite *AdminLensSuite) TestListDemandSignals() {
 	assert.Equal(t, "org.a", *response.Data[0].Namespace)
 	assert.Equal(t, int64(1), response.Meta.Count)
 	assert.Equal(t, 10, response.Meta.Limit)
+}
+
+func (suite *AdminLensSuite) TestListDemandSignalsGroupByCoverageReport() {
+	t := suite.T()
+	reportUUID := uuid.NewString()
+	hash := "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+	collection := api.AdminDemandSignalCollectionResponse{Data: []api.AdminDemandSignalResponse{
+		{Count: 2, Name: "lib", Version: "1.0", Ecosystem: "Java", CoverageReportUUID: &reportUUID, UploadSHA256: &hash},
+	}}
+	suite.reg.CoverageReport.On("ListDemandSignals", test.MockCtx(),
+		api.PaginationData{Limit: DefaultLimit, Offset: DefaultOffset},
+		api.AdminDemandSignalFilterData{GroupByCoverageReport: true},
+	).Return(collection, int64(1), nil)
+
+	code, body, err := suite.serveAdminLensRouter(suite.newRequest("?group_by=coverage_report"), true, true)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, code)
+
+	response := api.AdminDemandSignalCollectionResponse{}
+	require.NoError(t, json.Unmarshal(body, &response))
+	require.Len(t, response.Data, 1)
+	require.NotNil(t, response.Data[0].CoverageReportUUID)
+	assert.Equal(t, reportUUID, *response.Data[0].CoverageReportUUID)
+	require.NotNil(t, response.Data[0].UploadSHA256)
+	assert.Equal(t, hash, *response.Data[0].UploadSHA256)
+}
+
+func (suite *AdminLensSuite) TestListDemandSignalsBadGroupBy() {
+	t := suite.T()
+
+	code, body, err := suite.serveAdminLensRouter(suite.newRequest("?group_by=package"), true, true)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusBadRequest, code)
+	assert.Contains(t, string(body), "group_by must be coverage_report")
 }
 
 func (suite *AdminLensSuite) TestListDemandSignalsBadDate() {
