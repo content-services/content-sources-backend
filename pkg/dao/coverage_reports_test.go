@@ -452,9 +452,11 @@ func (s *CoverageReportDaoSuite) TestUpdateCoverageReportStatusNotFound() {
 func (s *CoverageReportDaoSuite) TestSaveCoverageAnalysis() {
 	orgID := seeds.RandomOrgId()
 	report := s.createReport(orgID, config.TaskStatusRunning)
+	hash := "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 	snapshotAt := time.Now().UTC().Truncate(time.Microsecond)
 
 	err := s.dao().SaveCoverageAnalysis(context.Background(), report.UUID, SaveCoverageAnalysisParams{
+		UploadSHA256:   hash,
 		InputFormat:    "csv",
 		SkippedEntries: 9,
 		Results: []matcher.MatchResult{
@@ -536,6 +538,10 @@ func (s *CoverageReportDaoSuite) TestSaveCoverageAnalysis() {
 	err = s.tx.Order("name ASC").Find(&signals).Error
 	require.NoError(s.T(), err)
 	require.Len(s.T(), signals, 3)
+	for _, signal := range signals {
+		assert.Equal(s.T(), &report.UUID, signal.CoverageReportUUID)
+		assert.Equal(s.T(), &hash, signal.UploadSHA256)
+	}
 	assert.Equal(s.T(), "custom-lib", signals[0].Name)
 	assert.Equal(s.T(), models.CoverageDemandMatchStatusNone, signals[0].MatchStatus)
 	assert.Equal(s.T(), models.CoverageDemandSourceProspectDriven, signals[0].Source)
@@ -852,4 +858,45 @@ func (s *CoverageReportDaoSuite) TestListDemandSignalsPagination() {
 	require.NoError(s.T(), err)
 	assert.Equal(s.T(), int64(5), total)
 	assert.Equal(s.T(), []string{"p2", "p3"}, demandSignalNames(resp.Data))
+}
+
+func (s *CoverageReportDaoSuite) TestListDemandSignalsByCoverageReport() {
+	eco := "test-" + uuid.NewString()
+	hash := "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+	ids := []string{uuid.NewString(), uuid.NewString(), uuid.NewString()}
+	// A signal recorded before coverage reports were tracked, which has no report
+	// UUID and so cannot be attributed to one.
+	s.createDemandSignal(eco, nil, "lib", "1.0", time.Now())
+	// ids[2] was analyzed without a hashed upload, so it has a report UUID but no
+	// upload_sha256; it is still a known coverage report and must be reported.
+	for _, report := range []struct {
+		uuid string
+		hash *string
+	}{{ids[0], &hash}, {ids[0], &hash}, {ids[1], &hash}, {ids[2], nil}} {
+		signal := models.CoverageDemandSignal{
+			CoverageReportUUID: utils.Ptr(report.uuid),
+			UploadSHA256:       report.hash,
+			Ecosystem:          eco,
+			Name:               "lib",
+			Version:            "1.0",
+			MatchStatus:        models.CoverageDemandMatchStatusNone,
+			Source:             models.CoverageDemandSourceProspectDriven,
+		}
+		require.NoError(s.T(), s.tx.Create(&signal).Error)
+	}
+
+	resp, total, err := s.dao().ListDemandSignals(context.Background(),
+		api.PaginationData{Limit: 100}, api.AdminDemandSignalFilterData{Ecosystem: eco, GroupByCoverageReport: true})
+	require.NoError(s.T(), err)
+	assert.Equal(s.T(), int64(3), total)
+	require.Len(s.T(), resp.Data, 3)
+	counts := map[string]int64{}
+	hashes := map[string]*string{}
+	for _, row := range resp.Data {
+		require.NotNil(s.T(), row.CoverageReportUUID)
+		counts[*row.CoverageReportUUID] = row.Count
+		hashes[*row.CoverageReportUUID] = row.UploadSHA256
+	}
+	assert.Equal(s.T(), map[string]int64{ids[0]: 2, ids[1]: 1, ids[2]: 1}, counts)
+	assert.Equal(s.T(), map[string]*string{ids[0]: &hash, ids[1]: &hash, ids[2]: nil}, hashes)
 }

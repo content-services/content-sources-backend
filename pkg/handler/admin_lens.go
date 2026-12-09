@@ -41,13 +41,16 @@ func RegisterAdminLensRoutes(engine *echo.Group, daoReg *dao.DaoRegistry) {
 
 // listDemandSignals handles GET /admin/lens/demand_signals/.
 //
-// It returns Lens coverage demand signals aggregated across all orgs: one row per
-// distinct (ecosystem, namespace, name, version) with the number of signals recorded
-// for it. Signals are written when a Lens coverage analysis finds a package that is
-// not (or only partially) covered, so the counts indicate which packages prospects
-// are asking for that we should consider adding.
+// It returns Lens coverage demand signals aggregated across all orgs. Signals are
+// written when a Lens coverage analysis finds a package that is not (or only
+// partially) covered, so the counts indicate which packages prospects are asking for
+// that we should consider adding. By default a row is one distinct
+// (ecosystem, namespace, name, version) with the number of signals recorded for it,
+// which says nothing about who submitted them; with group_by=coverage_report a row is
+// one package version within one coverage report and carries that report's UUID, which
+// joins to coverage_reports.org_id and so attributes the row to an org.
 //
-// Because the data is global and not scoped to the caller's org, the route is gated
+// Because the data spans all orgs and is not scoped to the caller's, the route is gated
 // by the admin_lens_demand_signals feature (see CheckAdminLensDemandSignalsAccessible)
 // and is intentionally left out of the public OpenAPI document.
 //
@@ -58,9 +61,15 @@ func RegisterAdminLensRoutes(engine *echo.Group, daoReg *dao.DaoRegistry) {
 //   - before_created_date: YYYY-MM-DD; include signals created before 00:00 UTC on
 //     this day (exclusive). Pairing an inclusive "after" with an exclusive "before"
 //     lets consecutive windows (e.g. month by month) tile with no gaps or overlap.
+//   - group_by: "coverage_report" groups by coverage report and package version and
+//     includes coverage_report_uuid and upload_sha256 (the latter is null when the
+//     report was analyzed without a hashed upload). Signals recorded before the
+//     coverage report was tracked are excluded in this mode. The default groups by
+//     package version across all coverage reports.
 //   - limit, offset: standard pagination.
 //
-// Rows are ordered by namespace, name, version, then ecosystem. meta.count is the
+// Rows are ordered by namespace, name, version, then ecosystem (then coverage report
+// UUID and upload hash when grouping by coverage report). meta.count is the
 // number of aggregated rows (groups), not the number of underlying signals.
 //
 // Responds 200 with an api.AdminDemandSignalCollectionResponse, or 400 if the
@@ -69,7 +78,7 @@ func (h *AdminLensHandler) listDemandSignals(c echo.Context) error {
 	pageData := ParsePagination(c)
 	filterData, err := ParseAdminDemandSignalFilters(c)
 	if err != nil {
-		return ce.NewErrorResponse(http.StatusBadRequest, "Invalid date filter", err.Error())
+		return ce.NewErrorResponse(http.StatusBadRequest, "Invalid demand signal filter", err.Error())
 	}
 
 	resp, total, err := h.DaoRegistry.CoverageReport.ListDemandSignals(c.Request().Context(), pageData, filterData)
@@ -81,6 +90,13 @@ func (h *AdminLensHandler) listDemandSignals(c echo.Context) error {
 
 func ParseAdminDemandSignalFilters(c echo.Context) (api.AdminDemandSignalFilterData, error) {
 	filterData := api.AdminDemandSignalFilterData{Ecosystem: c.QueryParam("ecosystem")}
+	switch groupBy := c.QueryParam("group_by"); groupBy {
+	case "":
+	case "coverage_report":
+		filterData.GroupByCoverageReport = true
+	default:
+		return filterData, fmt.Errorf("group_by must be coverage_report")
+	}
 	var err error
 	if filterData.BeforeCreatedDate, err = parseDemandSignalDate(c, "before_created_date"); err != nil {
 		return filterData, err

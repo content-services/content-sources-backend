@@ -39,6 +39,7 @@ type coverageReportDaoImpl struct {
 }
 
 type SaveCoverageAnalysisParams struct {
+	UploadSHA256   string
 	SkippedEntries int
 	InputFormat    string
 	Results        []matcher.MatchResult
@@ -216,6 +217,10 @@ func (d coverageReportDaoImpl) UpdateCoverageReportStatus(ctx context.Context, r
 func (d coverageReportDaoImpl) SaveCoverageAnalysis(ctx context.Context, reportUUID string, params SaveCoverageAnalysisParams) error {
 	packages := make([]models.CoverageReportPackage, 0, len(params.Results))
 	demandSignals := make([]models.CoverageDemandSignal, 0)
+	var uploadSHA256 *string
+	if params.UploadSHA256 != "" {
+		uploadSHA256 = &params.UploadSHA256
+	}
 	for i, result := range params.Results {
 		var namespace *string
 		if result.Namespace != "" {
@@ -250,12 +255,14 @@ func (d coverageReportDaoImpl) SaveCoverageAnalysis(ctx context.Context, reportU
 		packages = append(packages, pkg)
 		if result.MatchStatus == matcher.MatchStatusNone || result.MatchStatus == matcher.MatchStatusPartial {
 			demandSignals = append(demandSignals, models.CoverageDemandSignal{
-				Ecosystem:   result.Ecosystem,
-				Name:        result.Name,
-				Version:     result.Version,
-				Namespace:   namespace,
-				MatchStatus: result.MatchStatus,
-				Source:      models.CoverageDemandSourceProspectDriven,
+				CoverageReportUUID: &reportUUID,
+				UploadSHA256:       uploadSHA256,
+				Ecosystem:          result.Ecosystem,
+				Name:               result.Name,
+				Version:            result.Version,
+				Namespace:          namespace,
+				MatchStatus:        result.MatchStatus,
+				Source:             models.CoverageDemandSourceProspectDriven,
 			})
 		}
 	}
@@ -416,12 +423,28 @@ func (d coverageReportDaoImpl) toApiError(e error) *ce.DaoError {
 
 const demandSignalGroupBy = "ecosystem, namespace, name, version"
 
-// ListDemandSignals aggregates coverage demand signals across all orgs, grouped by package version.
+// ListDemandSignals aggregates coverage demand signals across all orgs, grouped by package
+// version and, when filterData.GroupByCoverageReport is set, by the coverage report they
+// were recorded for.
 func (d coverageReportDaoImpl) ListDemandSignals(ctx context.Context, pageData api.PaginationData, filterData api.AdminDemandSignalFilterData) (api.AdminDemandSignalCollectionResponse, int64, error) {
 	resp := api.AdminDemandSignalCollectionResponse{Data: []api.AdminDemandSignalResponse{}}
 
+	groupBy := demandSignalGroupBy
+	columns := "COUNT(*) AS count, name, version, ecosystem, namespace"
+	orderBy := "namespace ASC, name ASC, version ASC, ecosystem ASC"
+	if filterData.GroupByCoverageReport {
+		groupBy += ", coverage_report_uuid, upload_sha256"
+		columns += ", coverage_report_uuid, upload_sha256"
+		orderBy += ", coverage_report_uuid ASC, upload_sha256 ASC"
+	}
+
 	filtered := func() *gorm.DB {
 		query := d.db.WithContext(ctx).Model(&models.CoverageDemandSignal{})
+		if filterData.GroupByCoverageReport {
+			// upload_sha256 may legitimately be NULL for a known coverage report, so
+			// only the report UUID decides whether a signal can be attributed to one.
+			query = query.Where("coverage_report_uuid IS NOT NULL")
+		}
 		if filterData.Ecosystem != "" {
 			query = query.Where("ecosystem = ?", filterData.Ecosystem)
 		}
@@ -435,15 +458,15 @@ func (d coverageReportDaoImpl) ListDemandSignals(ctx context.Context, pageData a
 	}
 
 	var total int64
-	groups := filtered().Select("1").Group(demandSignalGroupBy)
+	groups := filtered().Select("1").Group(groupBy)
 	if err := d.db.WithContext(ctx).Table("(?) AS g", groups).Count(&total).Error; err != nil {
 		return resp, 0, err
 	}
 
 	err := filtered().
-		Select("COUNT(*) AS count, name, version, ecosystem, namespace").
-		Group(demandSignalGroupBy).
-		Order("namespace ASC, name ASC, version ASC, ecosystem ASC").
+		Select(columns).
+		Group(groupBy).
+		Order(orderBy).
 		Limit(pageData.Limit).
 		Offset(pageData.Offset).
 		Scan(&resp.Data).Error

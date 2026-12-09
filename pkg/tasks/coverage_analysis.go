@@ -188,6 +188,7 @@ func (c *CoverageAnalysis) Run() error {
 	}
 
 	err = c.daoReg.CoverageReport.SaveCoverageAnalysis(c.ctx, c.payload.CoverageReportUUID, dao.SaveCoverageAnalysisParams{
+		UploadSHA256:   upload.Sha256,
 		InputFormat:    parsedPackages.InputFormat,
 		SkippedEntries: parsedPackages.SkippedEntries,
 		Results:        results,

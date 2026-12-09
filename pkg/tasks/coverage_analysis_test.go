@@ -153,6 +153,8 @@ func (s *CoverageAnalysisSuite) TestCoverageAnalysis() {
 	err := s.newTask(ctx, &payload).Run()
 	require.NoError(s.T(), err)
 
+	hash := sha256.Sum256(manifest)
+	assert.Equal(s.T(), hex.EncodeToString(hash[:]), savedParams.UploadSHA256)
 	assert.Equal(s.T(), 1, savedParams.CveSummary.Critical)
 	require.Len(s.T(), savedParams.PackageCVEs, len(savedParams.Results))
 	byName := map[string]int{}
