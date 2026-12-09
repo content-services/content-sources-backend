@@ -2,12 +2,24 @@
 -- NOTE: This file must be kept in sync with the actual migrations.
 -- sqlc uses this for code generation; it is not executed directly.
 
+-- PEP 503 normalization shared by Python package lookups and advisory matching.
+CREATE FUNCTION lightwell_normalize_python_name(package_name TEXT)
+RETURNS TEXT
+LANGUAGE SQL
+IMMUTABLE
+STRICT
+PARALLEL SAFE
+AS $$
+    SELECT regexp_replace(lower(package_name), '[-_.]+', '-', 'g');
+$$;
+
 CREATE TABLE repository_configurations (
     uuid UUID PRIMARY KEY,
     org_id VARCHAR(255) DEFAULT NULL,
     name VARCHAR(255) DEFAULT NULL,
     repository_uuid UUID DEFAULT NULL,
     feature_name VARCHAR(255) DEFAULT NULL,
+    deleted_at TIMESTAMPTZ DEFAULT NULL,
     last_import_repository_version TEXT DEFAULT NULL,
     package_import_forced_at TEXT NOT NULL DEFAULT ''
 );

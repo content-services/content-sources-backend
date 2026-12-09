@@ -66,6 +66,7 @@ func RegisterRoutes(_ context.Context, engine *echo.Echo) {
 	}
 
 	RegisterLightwellAdvisoryRoutes(group, daoReg, &fsClient, termsMiddleware...)
+	RegisterLightwellRemediationRoutes(group, daoReg, &fsClient, termsMiddleware...)
 
 	pulpClient := pulp_client.GetPulpClientWithDomain("")
 	if config.Tang == nil {

@@ -86,7 +86,11 @@ WHERE r.origin = 'lightwell'
         OR EXISTS (
             SELECT 1 FROM lightwell_advisories la
             WHERE la.repository_configuration_uuid = rc.uuid
-                AND la.package_name = p.name
+                AND CASE WHEN r.content_type = 'python'
+                    THEN lightwell_normalize_python_name(la.package_name)
+                        = lightwell_normalize_python_name(p.name)
+                    ELSE la.package_name = p.name
+                END
                 AND sqlc.narg(resolves_cve_id)::text = ANY(la.upstream)
                 AND pv.version = ANY(la.fixed_versions)
         )
@@ -98,13 +102,21 @@ WHERE r.origin = 'lightwell'
             EXISTS (
                 SELECT 1 FROM lightwell_advisories la
                 WHERE la.repository_configuration_uuid = rc.uuid
-                    AND la.package_name = p.name
+                    AND CASE WHEN r.content_type = 'python'
+                        THEN lightwell_normalize_python_name(la.package_name)
+                            = lightwell_normalize_python_name(p.name)
+                        ELSE la.package_name = p.name
+                    END
                     AND sqlc.narg(vulnerable_to_cve_id)::text = ANY(la.upstream)
             )
             AND NOT EXISTS (
                 SELECT 1 FROM lightwell_advisories la
                 WHERE la.repository_configuration_uuid = rc.uuid
-                    AND la.package_name = p.name
+                    AND CASE WHEN r.content_type = 'python'
+                        THEN lightwell_normalize_python_name(la.package_name)
+                            = lightwell_normalize_python_name(p.name)
+                        ELSE la.package_name = p.name
+                    END
                     AND sqlc.narg(vulnerable_to_cve_id)::text = ANY(la.upstream)
                     AND pv.version = ANY(la.fixed_versions)
             )

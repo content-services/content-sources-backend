@@ -900,6 +900,80 @@ func (s *LightwellPackageSuite) TestListPackageVersionsVulnerableToCveId() {
 	assert.Equal(s.T(), "1.0", vrows[0].Version)
 }
 
+func TestPackageVersionsCvePackageNameMatching(t *testing.T) {
+	for _, ecosystem := range []string{config.ContentTypePython, config.ContentTypeMaven, config.ContentTypeNpm} {
+		t.Run(ecosystem, func(t *testing.T) {
+			f := newRemediationFixture(t)
+			repo := f.repo
+			if ecosystem != config.ContentTypePython {
+				repo = f.repository(ecosystem, "remediated", config.OriginLightwell, config.LightwellOrg, f.feature)
+			}
+			const first, second, third = "1.0+rhlw.1", "1.0+rhlw.2", "1.0+rhlw.3"
+			f.packages(repo, "Foo__Bar", first, second, third)
+			f.advisory(repo, "foo.bar", "alias", []string{first}, []string{"CVE-alias"})
+			f.advisory(repo, "Foo__Bar", "exact", []string{second}, []string{"CVE-exact"})
+			f.advisory(repo, "other-package", "wrong-package", []string{third}, []string{"CVE-alias"})
+			otherRepo := f.repository(ecosystem, "remediated", config.OriginLightwell, config.LightwellOrg, f.feature)
+			f.advisory(otherRepo, "Foo__Bar", "wrong-repo", []string{third}, []string{"CVE-alias"})
+
+			for _, tc := range []struct {
+				cve        string
+				resolved   []string
+				vulnerable []string
+			}{
+				{"CVE-alias", []string{first}, []string{second, third}},
+				{"CVE-exact", []string{second}, []string{first, third}},
+			} {
+				t.Run(tc.cve, func(t *testing.T) {
+					if ecosystem != config.ContentTypePython && tc.cve == "CVE-alias" {
+						tc.resolved, tc.vulnerable = []string{}, []string{}
+					}
+					for _, filter := range []struct {
+						name     string
+						resolved bool
+						want     []string
+					}{
+						{"resolves", true, tc.resolved},
+						{"vulnerable", false, tc.vulnerable},
+					} {
+						t.Run(filter.name, func(t *testing.T) {
+							opts := ListLightwellPackageVersionsOptions{
+								Repository: &repo, EntitledFeatures: []string{f.feature}, Limit: 100,
+							}
+							if filter.resolved {
+								opts.ResolvesCveID = &tc.cve
+							} else {
+								opts.VulnerableToCveID = &tc.cve
+							}
+							rows, total, err := f.dao.ListPackageVersions(f.ctx, opts)
+							require.NoError(t, err)
+							assert.Equal(t, int64(len(filter.want)), total)
+							versions := make([]string, 0, len(rows))
+							for _, row := range rows {
+								versions = append(versions, row.Version)
+							}
+							assert.Equal(t, filter.want, versions)
+						})
+					}
+					if ecosystem == config.ContentTypePython {
+						opts := f.options()
+						opts.CveID = &tc.cve
+						rows, total, err := f.dao.ListRemediations(f.ctx, opts)
+						require.NoError(t, err)
+						assert.Equal(t, int64(len(tc.resolved)), total)
+						require.Len(t, rows, len(tc.resolved))
+						for i, row := range rows {
+							assert.Equal(t, tc.resolved[i], row.ReleaseVersion)
+							require.Len(t, row.Advisories, 1)
+							assert.Equal(t, []string{tc.cve}, row.Advisories[0].Upstream)
+						}
+					}
+				})
+			}
+		})
+	}
+}
+
 func (s *LightwellPackageSuite) TestSyncPackagesForRepositoryUpsertAndDeleteDiff() {
 	t := s.T()
 	ctx := context.Background()

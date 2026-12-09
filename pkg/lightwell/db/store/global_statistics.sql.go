@@ -55,8 +55,8 @@ shipped AS (
               (
                   lower(btrim(coalesce(v.language, ''))) IN ('python', 'pypi')
                   AND btrim(pkg.package_group) = ''
-                  AND regexp_replace(lower(btrim(v.component_name)), '[-_.]+', '-', 'g')
-                      = regexp_replace(lower(btrim(pkg.name)), '[-_.]+', '-', 'g')
+                  AND lightwell_normalize_python_name(btrim(v.component_name))
+                      = lightwell_normalize_python_name(btrim(pkg.name))
               )
               OR (
                   lower(btrim(coalesce(v.language, ''))) NOT IN ('python', 'pypi')

@@ -182,6 +182,7 @@ type RepositoryConfiguration struct {
 	Name                        pgtype.Text `json:"name"`
 	RepositoryUuid              pgtype.UUID `json:"repository_uuid"`
 	FeatureName                 pgtype.Text `json:"feature_name"`
+	DeletedAt                   *time.Time  `json:"deleted_at"`
 	LastImportRepositoryVersion *string     `json:"last_import_repository_version"`
 	PackageImportForcedAt       string      `json:"package_import_forced_at"`
 }

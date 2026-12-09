@@ -55,10 +55,10 @@ type RemediatedAdvisory struct {
 }
 
 // RemediatedAdvisoryFilter restricts ListRemediatedAdvisories to advisories whose
-// normalized package name matches one of the given keys. Keys must already be normalized
-// the same way the CVE matcher normalizes a package: maven keys are lowercased
-// "groupId:artifactId"; python keys are lowercased and PEP 503-collapsed. The DAO applies
-// the equivalent normalization to the stored package name per repository content type.
+// normalized package name matches one of the given keys. Maven keys must already be
+// lowercased "groupId:artifactId" values, as produced by the CVE matcher. Python keys
+// may be raw or normalized names; the DAO applies the shared database normalization
+// function to both stored package names and filter keys.
 type RemediatedAdvisoryFilter struct {
 	MavenPackageKeys  []string
 	PythonPackageKeys []string
@@ -442,10 +442,9 @@ func (d lightwellAdvisoryDaoImpl) CountAdvisoriesByRepo(ctx context.Context, rep
 	return count, nil
 }
 
-// pythonPackageNameExpr normalizes a stored python package name to match the CVE
-// matcher's PEP 503 key: lowercased with runs of '-', '_' and '.' collapsed to a single
-// '-'. It must stay equivalent to matcher.normalizePythonName (guarded by a DAO test).
-const pythonPackageNameExpr = "lower(regexp_replace(la.package_name, '[-_.]+', '-', 'g'))"
+// pythonPackageNameExpr uses the same PEP 503 normalization function as package
+// and remediation queries. Its parity with the Go helpers is guarded by a DAO test.
+const pythonPackageNameExpr = "lightwell_normalize_python_name(la.package_name)"
 
 // ListRemediatedAdvisories returns the advisories for an org that fix a package in a
 // remediated repository (security level "remediated"). Only advisories with at least
@@ -490,7 +489,7 @@ func (d lightwellAdvisoryDaoImpl) remediatedPackageFilter(filter RemediatedAdvis
 			config.ContentTypeMaven, pq.Array(filter.MavenPackageKeys))
 	}
 	if len(filter.PythonPackageKeys) > 0 {
-		pythonCond := "r.content_type = ? AND " + pythonPackageNameExpr + " = ANY(?)"
+		pythonCond := "r.content_type = ? AND " + pythonPackageNameExpr + " IN (SELECT lightwell_normalize_python_name(name) FROM unnest(?::text[]) AS names(name))"
 		if hasMaven {
 			cond = cond.Or(pythonCond, config.ContentTypePython, pq.Array(filter.PythonPackageKeys))
 		} else {

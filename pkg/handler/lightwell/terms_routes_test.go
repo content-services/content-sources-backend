@@ -34,6 +34,7 @@ func TestTermsMiddlewareRoutes(t *testing.T) {
 	}
 	RegisterLightwellPackageRoutes(group, reg.ToDaoRegistry(), nil, nil, nil, &fsClient, guard)
 	RegisterLightwellAdvisoryRoutes(group, reg.ToDaoRegistry(), &fsClient, guard)
+	RegisterLightwellRemediationRoutes(group, reg.ToDaoRegistry(), &fsClient, guard)
 	RegisterLightwellRepositoryRoutes(group, reg.ToDaoRegistry())
 	RegisterLightwellTermsRoutes(group, &tsClient, &fsClient)
 
@@ -50,6 +51,7 @@ func TestTermsMiddlewareRoutes(t *testing.T) {
 		"/repositories/repo/javascript_packages/scope/name",
 		"/repositories/repo/javascript_packages/scope/name/version",
 		"/advisories",
+		"/remediations",
 	} {
 		t.Run(path, func(t *testing.T) {
 			recorder := httptest.NewRecorder()
