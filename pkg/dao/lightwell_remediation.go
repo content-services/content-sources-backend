@@ -7,7 +7,6 @@ import (
 
 	"github.com/content-services/content-sources-backend/pkg/api"
 	"github.com/content-services/content-sources-backend/pkg/config"
-	"github.com/content-services/content-sources-backend/pkg/lightwell/coords"
 	"github.com/content-services/content-sources-backend/pkg/lightwell/db/store"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -52,10 +51,6 @@ func (d lightwellPackageDaoImpl) ListRemediations(ctx context.Context, opts List
 			return nil, 0, fmt.Errorf("invalid repository uuid: %w", err)
 		}
 		params.RepositoryUuid = pgtype.UUID{Bytes: id, Valid: true}
-	}
-	if opts.PackageName != nil {
-		name := coords.NormalizePythonName(*opts.PackageName)
-		params.PackageName = &name
 	}
 	rows, err := d.querier.ListLightwellRemediations(ctx, params)
 	if err != nil {

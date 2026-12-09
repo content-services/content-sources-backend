@@ -3,7 +3,7 @@ WITH mirrored AS (
     SELECT
         rc.uuid AS repository_uuid,
         r.content_type AS ecosystem,
-        regexp_replace(lower(p.name), '[-_.]+', '-', 'g') AS package_name,
+        lightwell_normalize_python_name(p.name) AS package_name,
         COALESCE(MAX(NULLIF(pv.upstream_version, '')), pv.version)::text AS upstream_version,
         pv.version AS release_version
     FROM lightwell_package_versions pv
@@ -24,19 +24,19 @@ WITH mirrored AS (
         )
         AND (sqlc.narg(repository_uuid)::uuid IS NULL OR rc.uuid = sqlc.narg(repository_uuid)::uuid)
         AND (sqlc.narg(package_name)::text IS NULL
-            OR regexp_replace(lower(p.name), '[-_.]+', '-', 'g') = sqlc.narg(package_name)::text)
+            OR lightwell_normalize_python_name(p.name) = lightwell_normalize_python_name(sqlc.narg(package_name)::text))
         AND (sqlc.narg(release_version)::text IS NULL OR pv.version = sqlc.narg(release_version)::text)
         -- Filter stored upstream values before equivalent package names are grouped,
         -- so conflicting metadata cannot hide a release from an exact filter.
         AND (sqlc.narg(upstream_version)::text IS NULL
             OR COALESCE(NULLIF(pv.upstream_version, ''), pv.version) = sqlc.narg(upstream_version)::text)
-    GROUP BY rc.uuid, r.content_type, regexp_replace(lower(p.name), '[-_.]+', '-', 'g'), pv.version
+    GROUP BY rc.uuid, r.content_type, lightwell_normalize_python_name(p.name), pv.version
 ), filtered AS (
     SELECT * FROM mirrored rel
     WHERE sqlc.narg(cve_id)::text IS NULL OR EXISTS (
         SELECT 1 FROM lightwell_advisories la
         WHERE la.repository_configuration_uuid = rel.repository_uuid
-            AND regexp_replace(lower(la.package_name), '[-_.]+', '-', 'g') = rel.package_name
+            AND lightwell_normalize_python_name(la.package_name) = rel.package_name
             AND rel.release_version = ANY(la.fixed_versions)
             AND sqlc.narg(cve_id)::text = ANY(la.upstream)
     )
@@ -60,7 +60,7 @@ SELECT
         ) ORDER BY la.advisory_id, la.uuid)
         FROM lightwell_advisories la
         WHERE la.repository_configuration_uuid = page.repository_uuid
-            AND regexp_replace(lower(la.package_name), '[-_.]+', '-', 'g') = page.package_name
+            AND lightwell_normalize_python_name(la.package_name) = page.package_name
             -- fixed_versions records exact associations. The derived release index can
             -- also contain advisory IDs and collapses distinct versions with equal ranks.
             AND page.release_version = ANY(la.fixed_versions)

@@ -87,8 +87,8 @@ WHERE r.origin = 'lightwell'
             SELECT 1 FROM lightwell_advisories la
             WHERE la.repository_configuration_uuid = rc.uuid
                 AND CASE WHEN r.content_type = 'python'
-                    THEN regexp_replace(lower(la.package_name), '[-_.]+', '-', 'g')
-                        = regexp_replace(lower(p.name), '[-_.]+', '-', 'g')
+                    THEN lightwell_normalize_python_name(la.package_name)
+                        = lightwell_normalize_python_name(p.name)
                     ELSE la.package_name = p.name
                 END
                 AND sqlc.narg(resolves_cve_id)::text = ANY(la.upstream)
@@ -103,8 +103,8 @@ WHERE r.origin = 'lightwell'
                 SELECT 1 FROM lightwell_advisories la
                 WHERE la.repository_configuration_uuid = rc.uuid
                     AND CASE WHEN r.content_type = 'python'
-                        THEN regexp_replace(lower(la.package_name), '[-_.]+', '-', 'g')
-                            = regexp_replace(lower(p.name), '[-_.]+', '-', 'g')
+                        THEN lightwell_normalize_python_name(la.package_name)
+                            = lightwell_normalize_python_name(p.name)
                         ELSE la.package_name = p.name
                     END
                     AND sqlc.narg(vulnerable_to_cve_id)::text = ANY(la.upstream)
@@ -113,8 +113,8 @@ WHERE r.origin = 'lightwell'
                 SELECT 1 FROM lightwell_advisories la
                 WHERE la.repository_configuration_uuid = rc.uuid
                     AND CASE WHEN r.content_type = 'python'
-                        THEN regexp_replace(lower(la.package_name), '[-_.]+', '-', 'g')
-                            = regexp_replace(lower(p.name), '[-_.]+', '-', 'g')
+                        THEN lightwell_normalize_python_name(la.package_name)
+                            = lightwell_normalize_python_name(p.name)
                         ELSE la.package_name = p.name
                     END
                     AND sqlc.narg(vulnerable_to_cve_id)::text = ANY(la.upstream)

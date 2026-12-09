@@ -1042,9 +1042,8 @@ func (s *LightwellAdvisorySuite) TestListRemediatedAdvisoriesEmptyFilter() {
 }
 
 // TestListRemediatedAdvisoriesNormalizationMatchesMatcher guards against drift between the
-// SQL package-name normalization and the Go coordinate/matcher helpers: advisories are stored with
-// awkwardly-cased/punctuated names, then fetched using the keys the Go matcher produces for
-// the equivalent packages. If the SQL and Go normalizations diverge, the rows go missing.
+// shared database normalization and the Go coordinate/matcher helpers. Advisory lookup
+// must accept both normalized keys and equivalent raw names, including Python-only filters.
 func (s *LightwellAdvisorySuite) TestListRemediatedAdvisoriesNormalizationMatchesMatcher() {
 	dao := GetLightwellAdvisoryDao(s.tx)
 	suffix := time.Now().UnixNano()
@@ -1062,6 +1061,9 @@ func (s *LightwellAdvisorySuite) TestListRemediatedAdvisoriesNormalizationMatche
 		key := coords.NormalizePythonName(name)
 		matcherKey := matcher.NormalizeKey(matcher.Package{Ecosystem: matcher.EcosystemPython, Name: name})
 		s.Equal(matcherKey, key, "the remediation filter and CVE matcher must normalize %q identically", name)
+		var databaseKey string
+		s.Require().NoError(s.tx.Raw("SELECT lightwell_normalize_python_name(?)", name).Scan(&databaseKey).Error)
+		s.Equal(key, databaseKey, "shared SQL normalization must match the Go helpers for %q", name)
 		pythonKeys = append(pythonKeys, key)
 		pythonAdvisories = append(pythonAdvisories, LightwellAdvisoryInput{
 			AdvisoryID: fmt.Sprintf("CVE-PY-%d-%d", suffix, i), PackageName: name,
@@ -1074,21 +1076,35 @@ func (s *LightwellAdvisorySuite) TestListRemediatedAdvisoriesNormalizationMatche
 	// Python keys above are shared by the coordinate helper and matcher; use the
 	// matcher to derive the Maven key as the production caller does.
 	mavenKey := matcher.NormalizeKey(matcher.Package{Ecosystem: matcher.EcosystemJava, Namespace: "Com.Example", Name: "Demo-Lib"})
-	filter := RemediatedAdvisoryFilter{
-		MavenPackageKeys:  []string{mavenKey},
-		PythonPackageKeys: pythonKeys,
-	}
-
-	rows, err := dao.ListRemediatedAdvisories(context.Background(), config.LightwellOrg, filter)
-	s.Require().NoError(err)
-
-	byID := map[string]RemediatedAdvisory{}
-	for _, r := range rows {
-		byID[r.AdvisoryID] = r
-	}
-	s.Contains(byID, mavenID, "maven SQL normalization must match matcher.NormalizeKey")
-	for _, advisory := range pythonAdvisories {
-		s.Contains(byID, advisory.AdvisoryID, "python SQL normalization must match the Go helpers for %q", advisory.PackageName)
+	rawPythonKeys := []string{"FLASK-cors__EXT", "foo_bar", "DEMO.LIB", "some-library.V2"}
+	for _, tc := range []struct {
+		name       string
+		pythonKeys []string
+		mavenKeys  []string
+	}{
+		{"normalized mixed ecosystem", pythonKeys, []string{mavenKey}},
+		{"raw mixed ecosystem", rawPythonKeys, []string{mavenKey}},
+		{"raw Python only", rawPythonKeys, nil},
+	} {
+		s.Run(tc.name, func() {
+			rows, err := dao.ListRemediatedAdvisories(context.Background(), config.LightwellOrg, RemediatedAdvisoryFilter{
+				MavenPackageKeys: tc.mavenKeys, PythonPackageKeys: tc.pythonKeys,
+			})
+			s.Require().NoError(err)
+			s.Len(rows, len(pythonAdvisories)+len(tc.mavenKeys))
+			byID := map[string]RemediatedAdvisory{}
+			for _, row := range rows {
+				byID[row.AdvisoryID] = row
+			}
+			if len(tc.mavenKeys) > 0 {
+				s.Contains(byID, mavenID, "maven SQL normalization must match matcher.NormalizeKey")
+			} else {
+				s.NotContains(byID, mavenID)
+			}
+			for _, advisory := range pythonAdvisories {
+				s.Contains(byID, advisory.AdvisoryID, "shared SQL normalization must match %q", advisory.PackageName)
+			}
+		})
 	}
 }
 
