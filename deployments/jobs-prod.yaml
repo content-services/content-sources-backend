@@ -103,3 +103,14 @@ objects:
       appName: content-sources-backend
       jobs:
         - update-domains
+  - apiVersion: cloud.redhat.com/v1alpha1
+    kind: ClowdJobInvocation
+    metadata:
+      labels:
+        app: content-sources-backend
+      name: update-all-template-content-2026-11-30
+    spec:
+      appName: content-sources-backend
+      jobs:
+        - update-all-template-content
+
