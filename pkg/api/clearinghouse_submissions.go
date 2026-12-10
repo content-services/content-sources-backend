@@ -6,6 +6,50 @@ const (
 	ClearinghouseSubmissionStatusPending   = "pending"
 	ClearinghouseSubmissionStatusSubmitted = "submitted"
 	ClearinghouseSubmissionStatusProcessed = "processed"
+	// ClearinghouseSubmissionStatusStale is a pending submission that was not submitted within the submit window.
+	ClearinghouseSubmissionStatusStale = "stale"
+	// ClearinghouseSubmissionStatusDeleted is a submission whose files and parsed packages were deleted after its retention ended. The submission itself is kept.
+	ClearinghouseSubmissionStatusDeleted = "deleted"
+)
+
+// Clearinghouse submission timeframes, counted from when the submission was created
+// unless noted otherwise. The clearinghouse uploads S3 bucket has a lifecycle rule
+// that deletes every object after ClearinghouseS3RetentionDays, so the other
+// timeframes must end before it.
+const (
+	// ClearinghouseSubmitWindowDays is how long a customer has to submit a pending
+	// submission. After that the submission becomes stale.
+	ClearinghouseSubmitWindowDays = 45
+	// ClearinghousePurgeGraceDays is how long files are kept after a submission is
+	// processed (counted from processed_at) or becomes stale.
+	ClearinghousePurgeGraceDays = 7
+	// ClearinghouseS3RetentionDays is when the S3 bucket lifecycle rule deletes the
+	// files. It must match the rule configured on the bucket.
+	ClearinghouseS3RetentionDays = 90
+
+	ClearinghouseSubmitWindow = ClearinghouseSubmitWindowDays * 24 * time.Hour
+	ClearinghousePurgeGrace   = ClearinghousePurgeGraceDays * 24 * time.Hour
+	ClearinghouseS3Retention  = ClearinghouseS3RetentionDays * 24 * time.Hour
+
+	// ClearinghouseCustomerWarningDays and ClearinghouseCustomerCriticalDays are how
+	// many days before a customer's deadline the retention warning becomes warning
+	// and critical.
+	ClearinghouseCustomerWarningDays  = 15
+	ClearinghouseCustomerCriticalDays = 7
+	// ClearinghouseReaderWarningDays is how many days before the storage retention
+	// expires a clearinghouse read user is warned about a submitted submission.
+	ClearinghouseReaderWarningDays = 14
+)
+
+// Retention warning levels and reasons.
+const (
+	ClearinghouseRetentionWarningLevelWarning  = "warning"
+	ClearinghouseRetentionWarningLevelCritical = "critical"
+
+	// ClearinghouseRetentionWarningReasonSubmitDeadline counts down to stale_at, after which a pending submission can no longer be submitted.
+	ClearinghouseRetentionWarningReasonSubmitDeadline = "submit_deadline"
+	// ClearinghouseRetentionWarningReasonFilesDeletion counts down to when the submission files are deleted.
+	ClearinghouseRetentionWarningReasonFilesDeletion = "files_deletion"
 )
 
 // ClearinghouseEcosystemUnknown is the ecosystem reported for packages whose packageurl does not parse as a Package URL.
@@ -51,8 +95,11 @@ type ClearinghouseSubmission struct {
 	ProcessedAt        *time.Time `json:"processed_at,omitempty"`
 	ProcessedBy        *string    `json:"processed_by,omitempty"`
 	VulnerabilityCount *int       `json:"vulnerability_count,omitempty"`
-	Status             string     `json:"status"`
-	ErrorMessage       *string    `json:"error_message,omitempty"`
+	// Status is pending until the author submits it, then submitted, then processed once a clearinghouse read user processes it. A pending submission that is not submitted by retention.stale_at becomes stale; stale submissions are only visible to the customer's org. Once its retention ends, the submission's files and parsed packages are deleted and its status becomes deleted; submitted_at and processed_at still show how far it got. Deleted submissions that were never submitted are only visible to the customer's org.
+	Status       string  `json:"status" enums:"pending,submitted,processed,stale,deleted"`
+	ErrorMessage *string `json:"error_message,omitempty"`
+	// Retention is when the submission's files are deleted, and the warning to show the caller about it.
+	Retention ClearinghouseRetention `json:"retention"`
 	// PackageSummary is the per-ecosystem breakdown of the packages in the submission JSON. Absent for submissions created before package parsing was added.
 	PackageSummary *ClearinghousePackageSummary `json:"package_summary,omitempty"`
 	// FindingsSummary counts the possible personal data and secrets found in the submission JSON. The submission is stored unchanged. Counts can include false positives, and zero does not prove the submission holds no sensitive data. Absent for submissions created before scanning was added.
@@ -68,6 +115,32 @@ type ClearinghouseSubmission struct {
 	// CanProcess is true when the caller can mark the submission as processed.
 	CanProcess bool                          `json:"can_process"`
 	Files      []ClearinghouseSubmissionFile `json:"files"`
+}
+
+// ClearinghouseRetention is when a submission's files are deleted, and the warning to show the caller about it.
+type ClearinghouseRetention struct {
+	// StaleAt is when a pending submission becomes stale if it is not submitted. Present only while the submission is pending.
+	StaleAt *time.Time `json:"stale_at,omitempty"`
+	// FilesDeletedAt is when the submission's files and parsed packages will be deleted if the status does not change, or when they were deleted. Deletion runs periodically, so it can happen a few hours later.
+	FilesDeletedAt time.Time `json:"files_deleted_at"`
+	// ExpiresAt is when the storage retention deletes the submission's files whatever the status.
+	ExpiresAt time.Time `json:"expires_at"`
+	// DeletedAt is when the submission's files and parsed packages were deleted. Present only when the status is deleted.
+	DeletedAt *time.Time `json:"deleted_at,omitempty"`
+	// Warning is the retention warning to show this caller. Absent when there is nothing to warn about.
+	Warning *ClearinghouseRetentionWarning `json:"warning,omitempty"`
+}
+
+// ClearinghouseRetentionWarning is a retention warning for the caller. Customers in the submission's org are warned about the submit deadline of a pending submission and the files deletion of a stale one. Clearinghouse read users are warned about the files deletion of a submitted submission close to its storage retention.
+type ClearinghouseRetentionWarning struct {
+	// Level is warning or critical.
+	Level string `json:"level" enums:"warning,critical"`
+	// Reason is what the warning counts down to: submit_deadline (retention.stale_at) or files_deletion (retention.files_deleted_at or retention.expires_at).
+	Reason string `json:"reason" enums:"submit_deadline,files_deletion"`
+	// At is the time the warning counts down to.
+	At time.Time `json:"at"`
+	// DaysRemaining is the number of days until at, rounded up. Zero once at has passed.
+	DaysRemaining int `json:"days_remaining"`
 }
 
 // ClearinghouseSubmissionWithCID is a clearinghouse submission returned by list and get.

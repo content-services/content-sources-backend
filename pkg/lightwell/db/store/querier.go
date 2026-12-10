@@ -23,6 +23,8 @@ type Querier interface {
 	CreateClearinghouseUploadPackages(ctx context.Context, arg []CreateClearinghouseUploadPackagesParams) (int64, error)
 	DeleteClearinghouseUpload(ctx context.Context, argUuid uuid.UUID) error
 	DeleteClearinghouseUploadFile(ctx context.Context, argUuid uuid.UUID) error
+	DeleteClearinghouseUploadFiles(ctx context.Context, clearinghouseUploadUuid uuid.UUID) error
+	DeleteClearinghouseUploadPackages(ctx context.Context, clearinghouseUploadUuid uuid.UUID) error
 	DeleteVulnerabilityByKey(ctx context.Context, vulnerabilityKey string) (int64, error)
 	DeleteVulnerabilityCustomersNotIn(ctx context.Context, arg DeleteVulnerabilityCustomersNotInParams) error
 	DeleteVulnerabilityTicketsNotIn(ctx context.Context, arg DeleteVulnerabilityTicketsNotInParams) error
@@ -62,6 +64,7 @@ type Querier interface {
 	ListClearinghouseUploadFilesByUploads(ctx context.Context, uploadUuids []uuid.UUID) ([]ClearinghouseUploadFile, error)
 	ListClearinghouseUploadPackages(ctx context.Context, arg ListClearinghouseUploadPackagesParams) ([]ClearinghouseUploadPackage, error)
 	ListClearinghouseUploads(ctx context.Context, arg ListClearinghouseUploadsParams) ([]ClearinghouseUpload, error)
+	ListClearinghouseUploadsForPurge(ctx context.Context, arg ListClearinghouseUploadsForPurgeParams) ([]ClearinghouseUpload, error)
 	ListCustomerIds(ctx context.Context) ([]string, error)
 	ListLensCatalog(ctx context.Context, arg ListLensCatalogParams) ([]ListLensCatalogRow, error)
 	ListLightwellMavenPackageDetail(ctx context.Context, arg ListLightwellMavenPackageDetailParams) ([]ListLightwellMavenPackageDetailRow, error)
@@ -80,6 +83,8 @@ type Querier interface {
 	ListStoredPackageVersions(ctx context.Context, arg ListStoredPackageVersionsParams) ([]string, error)
 	ListVulnerabilities(ctx context.Context, arg ListVulnerabilitiesParams) ([]ListVulnerabilitiesRow, error)
 	ListVulnerabilitySyncStates(ctx context.Context) ([]ListVulnerabilitySyncStatesRow, error)
+	MarkClearinghouseUploadDeleted(ctx context.Context, argUuid uuid.UUID) error
+	MarkStaleClearinghouseUploads(ctx context.Context, staleCutoff time.Time) (int64, error)
 	ProcessClearinghouseUpload(ctx context.Context, arg ProcessClearinghouseUploadParams) (ClearinghouseUpload, error)
 	RecordBeaconSync(ctx context.Context, lastProcessedAt time.Time) error
 	SubmitClearinghouseUpload(ctx context.Context, arg SubmitClearinghouseUploadParams) (ClearinghouseUpload, error)
