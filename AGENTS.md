@@ -61,6 +61,18 @@ go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
 
 If lint fails, use `--fix` to auto-correct formatting issues (e.g., `gci` import ordering), then re-run until `0 issues`.
 
+## Database / migrations
+
+Before editing `db/migrations/`, `pkg/lightwell/db/`, `pkg/dao/`, or `pkg/models/`, read [.cursor/rules/db-layer-patterns.mdc](.cursor/rules/db-layer-patterns.mdc) — it is the source of truth for the dual GORM/sqlc approach, code generation, and migration conventions. (It lives under `.cursor/rules/` but is plain markdown; read it regardless of which agent you are.)
+
+Never hand-create migration files or pick timestamps. Generate them with:
+
+```bash
+go run cmd/dbmigrate/main.go new <name>
+```
+
+This creates the timestamped `db/migrations/<YYYYMMDDHHMMSS>_<name>.{up,down}.sql` pair and updates `db/migrations.latest` automatically. Hand-picked or rounded timestamps cause duplicate-migration failures when PRs merge.
+
 ## Build pipeline sync
 
 After modifying SQL queries in `pkg/lightwell/db/queries/`:
@@ -72,7 +84,7 @@ After modifying handler swag annotations or API types in `pkg/api/`:
 - CI checks `git diff --exit-code api/openapi.json` and fails on drift
 
 After adding or renaming migration files in `db/migrations/`:
-- Update `db/migrations.latest` to match the latest migration timestamp
+- Create them with `go run cmd/dbmigrate/main.go new <name>` (never hand-name timestamps); it updates `db/migrations.latest` for you
 - Keep `pkg/lightwell/db/schema.sql` in sync with the cumulative DDL
 
 After adding methods to a `Querier` or DAO interface:

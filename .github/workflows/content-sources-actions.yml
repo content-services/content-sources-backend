@@ -87,31 +87,70 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - uses: tj-actions/changed-files@v46
         id: files
-      - run: |
+      - env:
+          BASE_REF: ${{ github.event.pull_request.base.ref || 'main' }}
+          ADDED_FILES: ${{ steps.files.outputs.added_files }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
           #!/bin/bash
+          set -euo pipefail
 
-          migrations_latest=$(cat db/migrations.latest)
-          num_files_added=${{ steps.files.outputs.added_files_count }}
+          fail=0
+          err() { echo "Error: $*"; fail=1; }
 
-          if [ "$num_files_added" -gt 0 ]; then
-            new_migrations_added=$(echo "${{ steps.files.outputs.added_files }}" | grep 'db/migrations' || true)
-            if [ -n "$new_migrations_added" ]; then
-              if echo "$new_migrations_added" | grep -q "$migrations_latest"; then
-                echo "OK: Latest migration content (db/migrations.latest) reflects the timestamp of the latest migrations added."
-              else
-                echo "Error: Latest migration content (db/migrations.latest) does NOT reflect the timestamp of the latest migrations added."
-                echo "New migration files added: $new_migrations_added"
-                echo "In db/migration.latest: $migrations_latest"
-                exit 1
-              fi
-            else
-              echo "OK: No new migration files added."
-            fi
-          else
-            echo "OK: No new files added."
+          # --- Collect migration files in this branch ---
+          mapfile -t branch_migs < <(ls db/migrations/*.sql 2>/dev/null | xargs -n1 basename || true)
+
+          # migration identifiers (timestamp_name), .up/.down suffix dropped
+          mig_ids=$(printf '%s\n' "${branch_migs[@]}" | sed -E 's/\.(up|down)\.sql$//' | sort -u)
+
+          # --- Check 1: no duplicate timestamps across different migration names ---
+          dup=$(printf '%s\n' "$mig_ids" | sed -E 's/_.*//' | sort | uniq -d)
+          if [ -n "$dup" ]; then
+            for ts in $dup; do
+              err "Timestamp $ts is used by more than one migration: $(printf '%s\n' "${branch_migs[@]}" | grep "^$ts" | tr '\n' ' ')"
+            done
           fi
+
+          # --- Check 2: added migrations must not collide with the base branch ---
+          # (catches two PRs branched before either merged, using the same timestamp)
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            git fetch --no-tags origin "$BASE_REF" >/dev/null 2>&1 || true
+            added_migs=$(echo "$ADDED_FILES" | tr ' ' '\n' | grep '^db/migrations/' || true)
+            for f in $added_migs; do
+              ts=$(basename "$f" | sed -E 's/_.*//')
+              name=$(basename "$f" | sed -E 's/^[0-9]{14}_//; s/\.(up|down)\.sql$//')
+              collision=""
+              while read -r bf; do
+                [ -z "$bf" ] && continue
+                bname=$(basename "$bf" | sed -E 's/^[0-9]{14}_//; s/\.(up|down)\.sql$//')
+                if [ "$bname" != "$name" ]; then
+                  collision="${collision}${bf} "
+                fi
+              done < <(git ls-tree -r --name-only "origin/$BASE_REF" -- db/migrations | grep "/${ts}_" || true)
+              if [ -n "$collision" ]; then
+                err "Migration $f uses timestamp $ts which already exists on $BASE_REF as a different migration (${collision%.}). Re-create it with: go run cmd/dbmigrate/main.go new <name>"
+              fi
+            done
+          fi
+
+          # --- Check 3: db/migrations.latest must match the newest migration timestamp ---
+          migrations_latest=$(tr -d '[:space:]' < db/migrations.latest)
+          max_ts=$(printf '%s\n' "${branch_migs[@]}" | sed -E 's/_.*//' | sort | tail -1)
+          if [ -z "$max_ts" ]; then
+            err "No migration files found in db/migrations."
+          elif [ "$migrations_latest" != "$max_ts" ]; then
+            err "db/migrations.latest ($migrations_latest) does not match the newest migration timestamp in db/migrations ($max_ts). Run: go run cmd/dbmigrate/main.go new <name> to generate migrations, or update db/migrations.latest."
+          fi
+
+          if [ "$fail" -ne 0 ]; then
+            exit 1
+          fi
+          echo "OK: migration checks passed (unique timestamps, no base-branch collisions, db/migrations.latest is current)."
 
   gotest:
     name: Test
