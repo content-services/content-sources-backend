@@ -461,9 +461,9 @@ func TestFetchVEX_OneCVERequestsPerCVEName(t *testing.T) {
 	assert.Equal(t, []string{"/" + strings.ReplaceAll(perCVE, "+", "%2B")}, fileRequests(uris))
 }
 
-// The Sonatype handler dedupes the notification CVEs before FetchVEX, so a
-// repeated CVE selects the per-CVE document.
-func TestFetchVEX_DedupedDuplicateCVETreatedAsSingle(t *testing.T) {
+// FetchVEX dedupes the CVE IDs, so a repeated CVE selects the per-CVE
+// document for every partner.
+func TestFetchVEX_DuplicateCVETreatedAsSingle(t *testing.T) {
 	const ts = "2026-07-15T14:02:27Z"
 	perCVE := "CVE-2025-1-" + ts + ".bom.json"
 	bundled := ts + ".bom.json"
@@ -471,7 +471,7 @@ func TestFetchVEX_DedupedDuplicateCVETreatedAsSingle(t *testing.T) {
 	got, uris, err := fetchVEXForTest(t, manifestLines(perCVE, bundled), map[string]string{
 		perCVE:  body,
 		bundled: body,
-	}, dedupeStrings([]string{"CVE-2025-1", "CVE-2025-1"})...)
+	}, "CVE-2025-1", "CVE-2025-1")
 	require.NoError(t, err)
 	assert.Equal(t, "CVE-2025-1-2026-07-15T14:02:27Z.bom.json", mustSonatypeVEXName(t, got))
 	assert.Equal(t, []string{"/" + perCVE}, fileRequests(uris))
@@ -830,4 +830,9 @@ func TestFetchVEX_NoSBOMTimeSkipsBundledWindow(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "no document matches")
 	assert.Equal(t, []string{"/" + perCVE}, fileRequests(uris))
+}
+
+func TestDedupeStrings(t *testing.T) {
+	assert.Equal(t, []string{"a", "b"}, dedupeStrings([]string{"a", "b", "a"}))
+	assert.Empty(t, dedupeStrings(nil))
 }

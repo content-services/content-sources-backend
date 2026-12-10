@@ -112,7 +112,7 @@ func (h *sonatypeHandler) Process(ctx context.Context, rem Remediation) error {
 		return fmt.Errorf("sbom serialNumber: %w", err)
 	}
 	logPartnerPipeline(partner, rem, "fetching VEX from registry", pipelineLogStr("sbom_serial", serial))
-	vexDoc, err := h.registry.FetchVEX(ctx, dedupeStrings(rem.CVEsFixed), rem.GroupID, rem.ArtifactID, rem.Version, serial, sbomTimestamp(sbomData))
+	vexDoc, err := h.registry.FetchVEX(ctx, rem.CVEsFixed, rem.GroupID, rem.ArtifactID, rem.Version, serial, sbomTimestamp(sbomData))
 	if err != nil {
 		return fmt.Errorf("fetch VEX: %w", err)
 	}
@@ -238,17 +238,4 @@ func vexTimestamp(timestamp string) (string, error) {
 		return "", fmt.Errorf("parse VEX timestamp %q: %w", timestamp, err)
 	}
 	return t.UTC().Format(time.RFC3339Nano), nil
-}
-
-func dedupeStrings(values []string) []string {
-	seen := make(map[string]struct{}, len(values))
-	out := make([]string, 0, len(values))
-	for _, v := range values {
-		if _, dup := seen[v]; dup {
-			continue
-		}
-		seen[v] = struct{}{}
-		out = append(out, v)
-	}
-	return out
 }

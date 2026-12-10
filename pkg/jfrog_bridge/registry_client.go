@@ -191,6 +191,9 @@ func isRootRHLWFilename(filename string) bool {
 }
 
 func (c *httpRegistryClient) FetchVEX(ctx context.Context, cveIDs []string, groupID, artifactID, version, serialNumber string, sbomTime time.Time) (VEXDocument, error) {
+	// A repeated CVE must not make a single-CVE remediation look multi-CVE,
+	// which would select the bundled VEX instead of the per-CVE one.
+	cveIDs = dedupeStrings(cveIDs)
 	if len(cveIDs) == 0 {
 		return VEXDocument{}, fmt.Errorf("fetch VEX: no CVE IDs")
 	}
@@ -660,4 +663,17 @@ func mavenPurlMatches(raw, groupID, artifactID, version string) bool {
 
 func groupPath(groupID string) string {
 	return strings.ReplaceAll(groupID, ".", "/")
+}
+
+func dedupeStrings(values []string) []string {
+	seen := make(map[string]struct{}, len(values))
+	out := make([]string, 0, len(values))
+	for _, v := range values {
+		if _, dup := seen[v]; dup {
+			continue
+		}
+		seen[v] = struct{}{}
+		out = append(out, v)
+	}
+	return out
 }

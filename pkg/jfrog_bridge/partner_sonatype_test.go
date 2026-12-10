@@ -201,16 +201,6 @@ func TestSonatypeHandler_Health(t *testing.T) {
 	}
 }
 
-func TestSonatypeHandler_DedupesCVEsBeforeFetchVEX(t *testing.T) {
-	registry := newFakeRegistry()
-	handler := newSonatypeHandler(registry, newFakeS3Uploader())
-
-	rem := springRemediation()
-	rem.CVEsFixed = []string{"CVE-2025-41249", "CVE-2025-41249"}
-	require.NoError(t, handler.Process(context.Background(), rem))
-	assert.Equal(t, []string{"CVE-2025-41249"}, registry.vexCVEs)
-}
-
 func TestSonatypeHandler_InvalidVEXTimestampNotUploaded(t *testing.T) {
 	registry := newFakeRegistry()
 	registry.vex.Timestamp = "not-a-date"
@@ -231,11 +221,6 @@ func TestSonatypeVEXName(t *testing.T) {
 	name, err = sonatypeVEXName(VEXDocument{vexCandidate: vexCandidate{Timestamp: testVEXTimestamp}})
 	require.NoError(t, err)
 	assert.Equal(t, "2026-07-15T14:02:27Z.bom.json", name)
-}
-
-func TestDedupeStrings(t *testing.T) {
-	assert.Equal(t, []string{"a", "b"}, dedupeStrings([]string{"a", "b", "a"}))
-	assert.Empty(t, dedupeStrings(nil))
 }
 
 func TestSonatypeHandler_SpringCore(t *testing.T) {
