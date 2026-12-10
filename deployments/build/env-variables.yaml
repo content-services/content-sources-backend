@@ -503,6 +503,13 @@ parameters:
     description: whether to suspend the sync-lightwell-vulnerabilities cronjob
     required: false
     value: "true"
+  - name: CLEARINGHOUSE_CLEANUP_CRON_JOB
+    description: schedule of the clearinghouse-cleanup cronjob, which marks expired clearinghouse submissions stale and purges their files
+    value: "0 */6 * * *"
+  - name: SUSPEND_CLEARINGHOUSE_CLEANUP
+    description: whether to suspend the clearinghouse-cleanup cronjob
+    required: false
+    value: "false"
   - name: SUSPEND_CRON_JOB
     value: "false"
   - name: IMAGE_TAG

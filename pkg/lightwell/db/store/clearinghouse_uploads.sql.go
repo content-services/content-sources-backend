@@ -7,6 +7,7 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -41,16 +42,29 @@ WHERE ($1::text IS NULL OR org_id = $1::text)
     NOT $2::bool
     OR org_id = ANY($3::text[])
   )
+  AND (
+    NOT $4::bool
+    OR NOT (status = 'stale' OR (status = 'deleted' AND submitted_at IS NULL))
+    OR org_id = $5::text
+  )
 `
 
 type CountClearinghouseUploadsParams struct {
-	OrgID          *string  `json:"org_id"`
-	RestrictOrgIds bool     `json:"restrict_org_ids"`
-	OrgIds         []string `json:"org_ids"`
+	OrgID            *string  `json:"org_id"`
+	RestrictOrgIds   bool     `json:"restrict_org_ids"`
+	OrgIds           []string `json:"org_ids"`
+	HideCustomerOnly bool     `json:"hide_customer_only"`
+	CustomerOrgID    *string  `json:"customer_org_id"`
 }
 
 func (q *Queries) CountClearinghouseUploads(ctx context.Context, arg CountClearinghouseUploadsParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countClearinghouseUploads, arg.OrgID, arg.RestrictOrgIds, arg.OrgIds)
+	row := q.db.QueryRow(ctx, countClearinghouseUploads,
+		arg.OrgID,
+		arg.RestrictOrgIds,
+		arg.OrgIds,
+		arg.HideCustomerOnly,
+		arg.CustomerOrgID,
+	)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -80,7 +94,7 @@ INSERT INTO clearinghouse_uploads (
     $9,
     $10
 )
-RETURNING uuid, created_at, org_id, username, name, filename, vulnerability_count, status, error_message, submitted_at, submitted_by, processed_at, processed_by, package_summary, findings_summary
+RETURNING uuid, created_at, org_id, username, name, filename, vulnerability_count, status, error_message, submitted_at, submitted_by, processed_at, processed_by, package_summary, findings_summary, deleted_at
 `
 
 type CreateClearinghouseUploadParams struct {
@@ -126,6 +140,7 @@ func (q *Queries) CreateClearinghouseUpload(ctx context.Context, arg CreateClear
 		&i.ProcessedBy,
 		&i.PackageSummary,
 		&i.FindingsSummary,
+		&i.DeletedAt,
 	)
 	return i, err
 }
@@ -229,8 +244,28 @@ func (q *Queries) DeleteClearinghouseUploadFile(ctx context.Context, argUuid uui
 	return err
 }
 
+const deleteClearinghouseUploadFiles = `-- name: DeleteClearinghouseUploadFiles :exec
+DELETE FROM clearinghouse_upload_files
+WHERE clearinghouse_upload_uuid = $1
+`
+
+func (q *Queries) DeleteClearinghouseUploadFiles(ctx context.Context, clearinghouseUploadUuid uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteClearinghouseUploadFiles, clearinghouseUploadUuid)
+	return err
+}
+
+const deleteClearinghouseUploadPackages = `-- name: DeleteClearinghouseUploadPackages :exec
+DELETE FROM clearinghouse_upload_packages
+WHERE clearinghouse_upload_uuid = $1
+`
+
+func (q *Queries) DeleteClearinghouseUploadPackages(ctx context.Context, clearinghouseUploadUuid uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteClearinghouseUploadPackages, clearinghouseUploadUuid)
+	return err
+}
+
 const getClearinghouseUpload = `-- name: GetClearinghouseUpload :one
-SELECT uuid, created_at, org_id, username, name, filename, vulnerability_count, status, error_message, submitted_at, submitted_by, processed_at, processed_by, package_summary, findings_summary
+SELECT uuid, created_at, org_id, username, name, filename, vulnerability_count, status, error_message, submitted_at, submitted_by, processed_at, processed_by, package_summary, findings_summary, deleted_at
 FROM clearinghouse_uploads
 WHERE uuid = $1
 `
@@ -254,6 +289,7 @@ func (q *Queries) GetClearinghouseUpload(ctx context.Context, argUuid uuid.UUID)
 		&i.ProcessedBy,
 		&i.PackageSummary,
 		&i.FindingsSummary,
+		&i.DeletedAt,
 	)
 	return i, err
 }
@@ -289,7 +325,7 @@ func (q *Queries) GetClearinghouseUploadFileByName(ctx context.Context, arg GetC
 }
 
 const getClearinghouseUploadForUpdate = `-- name: GetClearinghouseUploadForUpdate :one
-SELECT uuid, created_at, org_id, username, name, filename, vulnerability_count, status, error_message, submitted_at, submitted_by, processed_at, processed_by, package_summary, findings_summary
+SELECT uuid, created_at, org_id, username, name, filename, vulnerability_count, status, error_message, submitted_at, submitted_by, processed_at, processed_by, package_summary, findings_summary, deleted_at
 FROM clearinghouse_uploads
 WHERE uuid = $1
 FOR UPDATE
@@ -314,6 +350,7 @@ func (q *Queries) GetClearinghouseUploadForUpdate(ctx context.Context, argUuid u
 		&i.ProcessedBy,
 		&i.PackageSummary,
 		&i.FindingsSummary,
+		&i.DeletedAt,
 	)
 	return i, err
 }
@@ -451,23 +488,30 @@ func (q *Queries) ListClearinghouseUploadPackages(ctx context.Context, arg ListC
 }
 
 const listClearinghouseUploads = `-- name: ListClearinghouseUploads :many
-SELECT uuid, created_at, org_id, username, name, filename, vulnerability_count, status, error_message, submitted_at, submitted_by, processed_at, processed_by, package_summary, findings_summary
+SELECT uuid, created_at, org_id, username, name, filename, vulnerability_count, status, error_message, submitted_at, submitted_by, processed_at, processed_by, package_summary, findings_summary, deleted_at
 FROM clearinghouse_uploads
 WHERE ($1::text IS NULL OR org_id = $1::text)
   AND (
     NOT $2::bool
     OR org_id = ANY($3::text[])
   )
+  AND (
+    NOT $4::bool
+    OR NOT (status = 'stale' OR (status = 'deleted' AND submitted_at IS NULL))
+    OR org_id = $5::text
+  )
 ORDER BY created_at DESC, uuid DESC
-LIMIT $5 OFFSET $4
+LIMIT $7 OFFSET $6
 `
 
 type ListClearinghouseUploadsParams struct {
-	OrgID          *string  `json:"org_id"`
-	RestrictOrgIds bool     `json:"restrict_org_ids"`
-	OrgIds         []string `json:"org_ids"`
-	PageOffset     int32    `json:"page_offset"`
-	PageLimit      int32    `json:"page_limit"`
+	OrgID            *string  `json:"org_id"`
+	RestrictOrgIds   bool     `json:"restrict_org_ids"`
+	OrgIds           []string `json:"org_ids"`
+	HideCustomerOnly bool     `json:"hide_customer_only"`
+	CustomerOrgID    *string  `json:"customer_org_id"`
+	PageOffset       int32    `json:"page_offset"`
+	PageLimit        int32    `json:"page_limit"`
 }
 
 func (q *Queries) ListClearinghouseUploads(ctx context.Context, arg ListClearinghouseUploadsParams) ([]ClearinghouseUpload, error) {
@@ -475,6 +519,8 @@ func (q *Queries) ListClearinghouseUploads(ctx context.Context, arg ListClearing
 		arg.OrgID,
 		arg.RestrictOrgIds,
 		arg.OrgIds,
+		arg.HideCustomerOnly,
+		arg.CustomerOrgID,
 		arg.PageOffset,
 		arg.PageLimit,
 	)
@@ -501,6 +547,7 @@ func (q *Queries) ListClearinghouseUploads(ctx context.Context, arg ListClearing
 			&i.ProcessedBy,
 			&i.PackageSummary,
 			&i.FindingsSummary,
+			&i.DeletedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -512,6 +559,86 @@ func (q *Queries) ListClearinghouseUploads(ctx context.Context, arg ListClearing
 	return items, nil
 }
 
+const listClearinghouseUploadsForPurge = `-- name: ListClearinghouseUploadsForPurge :many
+SELECT uuid, created_at, org_id, username, name, filename, vulnerability_count, status, error_message, submitted_at, submitted_by, processed_at, processed_by, package_summary, findings_summary, deleted_at
+FROM clearinghouse_uploads
+WHERE (status = 'processed' AND (processed_at < $1::timestamptz OR created_at < $2))
+    OR (status = 'stale' AND created_at < $3)
+    OR (status = 'submitted' AND created_at < $2)
+ORDER BY created_at, uuid
+`
+
+type ListClearinghouseUploadsForPurgeParams struct {
+	ProcessedCutoff  time.Time `json:"processed_cutoff"`
+	ExpiredCutoff    time.Time `json:"expired_cutoff"`
+	StalePurgeCutoff time.Time `json:"stale_purge_cutoff"`
+}
+
+func (q *Queries) ListClearinghouseUploadsForPurge(ctx context.Context, arg ListClearinghouseUploadsForPurgeParams) ([]ClearinghouseUpload, error) {
+	rows, err := q.db.Query(ctx, listClearinghouseUploadsForPurge, arg.ProcessedCutoff, arg.ExpiredCutoff, arg.StalePurgeCutoff)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ClearinghouseUpload{}
+	for rows.Next() {
+		var i ClearinghouseUpload
+		if err := rows.Scan(
+			&i.Uuid,
+			&i.CreatedAt,
+			&i.OrgID,
+			&i.Username,
+			&i.Name,
+			&i.Filename,
+			&i.VulnerabilityCount,
+			&i.Status,
+			&i.ErrorMessage,
+			&i.SubmittedAt,
+			&i.SubmittedBy,
+			&i.ProcessedAt,
+			&i.ProcessedBy,
+			&i.PackageSummary,
+			&i.FindingsSummary,
+			&i.DeletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const markClearinghouseUploadDeleted = `-- name: MarkClearinghouseUploadDeleted :exec
+UPDATE clearinghouse_uploads
+SET status = 'deleted',
+    deleted_at = NOW(),
+    error_message = NULL
+WHERE uuid = $1
+`
+
+func (q *Queries) MarkClearinghouseUploadDeleted(ctx context.Context, argUuid uuid.UUID) error {
+	_, err := q.db.Exec(ctx, markClearinghouseUploadDeleted, argUuid)
+	return err
+}
+
+const markStaleClearinghouseUploads = `-- name: MarkStaleClearinghouseUploads :execrows
+UPDATE clearinghouse_uploads
+SET status = 'stale'
+WHERE status = 'pending'
+    AND created_at < $1
+`
+
+func (q *Queries) MarkStaleClearinghouseUploads(ctx context.Context, staleCutoff time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, markStaleClearinghouseUploads, staleCutoff)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const processClearinghouseUpload = `-- name: ProcessClearinghouseUpload :one
 UPDATE clearinghouse_uploads
 SET status = 'processed',
@@ -519,7 +646,7 @@ SET status = 'processed',
     processed_by = $1
 WHERE uuid = $2
     AND status = 'submitted'
-RETURNING uuid, created_at, org_id, username, name, filename, vulnerability_count, status, error_message, submitted_at, submitted_by, processed_at, processed_by, package_summary, findings_summary
+RETURNING uuid, created_at, org_id, username, name, filename, vulnerability_count, status, error_message, submitted_at, submitted_by, processed_at, processed_by, package_summary, findings_summary, deleted_at
 `
 
 type ProcessClearinghouseUploadParams struct {
@@ -546,6 +673,7 @@ func (q *Queries) ProcessClearinghouseUpload(ctx context.Context, arg ProcessCle
 		&i.ProcessedBy,
 		&i.PackageSummary,
 		&i.FindingsSummary,
+		&i.DeletedAt,
 	)
 	return i, err
 }
@@ -557,16 +685,18 @@ SET status = 'submitted',
     submitted_by = $1
 WHERE uuid = $2
     AND status = 'pending'
-RETURNING uuid, created_at, org_id, username, name, filename, vulnerability_count, status, error_message, submitted_at, submitted_by, processed_at, processed_by, package_summary, findings_summary
+    AND created_at >= $3
+RETURNING uuid, created_at, org_id, username, name, filename, vulnerability_count, status, error_message, submitted_at, submitted_by, processed_at, processed_by, package_summary, findings_summary, deleted_at
 `
 
 type SubmitClearinghouseUploadParams struct {
 	SubmittedBy *string   `json:"submitted_by"`
 	Uuid        uuid.UUID `json:"uuid"`
+	StaleCutoff time.Time `json:"stale_cutoff"`
 }
 
 func (q *Queries) SubmitClearinghouseUpload(ctx context.Context, arg SubmitClearinghouseUploadParams) (ClearinghouseUpload, error) {
-	row := q.db.QueryRow(ctx, submitClearinghouseUpload, arg.SubmittedBy, arg.Uuid)
+	row := q.db.QueryRow(ctx, submitClearinghouseUpload, arg.SubmittedBy, arg.Uuid, arg.StaleCutoff)
 	var i ClearinghouseUpload
 	err := row.Scan(
 		&i.Uuid,
@@ -584,6 +714,7 @@ func (q *Queries) SubmitClearinghouseUpload(ctx context.Context, arg SubmitClear
 		&i.ProcessedBy,
 		&i.PackageSummary,
 		&i.FindingsSummary,
+		&i.DeletedAt,
 	)
 	return i, err
 }
