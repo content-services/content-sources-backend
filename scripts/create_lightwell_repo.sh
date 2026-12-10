@@ -20,6 +20,14 @@
 # GET does not create MavenPackage units that the packages API lists).
 # npm catalogs are seeded with generated tarballs uploaded the same way.
 #
+# Maven repositories are created unversioned (versioned=false) by default, so
+# content is stored directly instead of creating a repository version per
+# modify. Set MAVEN_VERSIONED=true to create versioned Maven repositories
+# instead. Python and npm repositories do not support unversioned mode and are
+# always versioned; OSV file repositories stay versioned because they rely on
+# publications (PULP_MANIFEST). The versioned flag can only be set when a
+# repository is created, so existing repositories keep their current mode.
+#
 # Usage:
 #   ./scripts/create_lightwell_repo.sh [--remote-url URL]
 #
@@ -47,6 +55,7 @@ DEMO_DOMAIN="${DEMO_DOMAIN:-public-lightwell-demo}"
 REMOTE_URL="${REMOTE_URL:-https://repo.maven.apache.org/maven2/}"
 PYTHON_REMOTE_URL="${PYTHON_REMOTE_URL:-https://pypi.org/simple/}"
 NPM_REMOTE_URL="${NPM_REMOTE_URL:-https://registry.npmjs.org}"
+MAVEN_VERSIONED="${MAVEN_VERSIONED:-false}"
 API_ROOT="/api/pulp"
 SUFFIX="$(date +%s)"
 REPO_DIR="$(cd "$(dirname "$0")/.."; pwd)"
@@ -258,6 +267,11 @@ ensure_pulp_repo() {
       exit 1
     fi
     echo "    Repository: ${REPO_HREF}"
+    if [[ "$repo_type" == "maven" ]]; then
+      local existing_versioned
+      existing_versioned=$(pulp_api GET "$REPO_HREF" | jq -r 'if .versioned == null then true else .versioned end')
+      echo "    Repository versioned: ${existing_versioned}"
+    fi
     return 0
   fi
 
@@ -272,10 +286,18 @@ ensure_pulp_repo() {
   local remote_href="$RESULT"
   echo "    Remote: ${remote_href}"
 
-  echo "==> Creating ${repo_type} repository..."
+  local repo_body
+  repo_body=$(jq -n --arg name "${name_slug}-repo-${SUFFIX}" --arg remote "$remote_href" \
+    '{name: $name, remote: $remote}')
+  if [[ "$repo_type" == "maven" && "$MAVEN_VERSIONED" != "true" ]]; then
+    repo_body=$(echo "$repo_body" | jq '. + {versioned: false}')
+    echo "==> Creating unversioned ${repo_type} repository..."
+  else
+    echo "==> Creating ${repo_type} repository..."
+  fi
   pulp_create "repository" \
     "${API_ROOT}/${domain_name}/api/v3/repositories/${api_type}/" \
-    "{\"name\": \"${name_slug}-repo-${SUFFIX}\", \"remote\": \"${remote_href}\"}" \
+    "$repo_body" \
     '.pulp_href'
   local repo_href="$RESULT"
   echo "    Repository: ${repo_href}"
