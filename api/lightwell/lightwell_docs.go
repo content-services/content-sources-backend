@@ -131,7 +131,7 @@ const docTemplatelightwell = `{
         },
         "/clearinghouse/submissions": {
             "get": {
-                "description": "Customers with Lightwell clearinghouse see every submission in their org, including submissions that are still pending. Callers with Lightwell clearinghouse read see submissions for CIDs that list their username. File contents are not included.",
+                "description": "Customers with Lightwell clearinghouse see every submission in their org, including submissions that are still pending. Callers with Lightwell clearinghouse read see submissions for CIDs that list their username, except stale ones and deleted ones that were never submitted. File contents are not included. Once a submission's files are deleted its status is deleted, and it is still listed without files.",
                 "produces": [
                     "application/json"
                 ],
@@ -301,7 +301,7 @@ const docTemplatelightwell = `{
         },
         "/clearinghouse/submissions/{uuid}": {
             "get": {
-                "description": "Customers with Lightwell clearinghouse can fetch their own submission. Callers with Lightwell clearinghouse read can fetch a submission when their username is listed on its CID. File contents are not included.",
+                "description": "Customers with Lightwell clearinghouse can fetch their own submission. Callers with Lightwell clearinghouse read can fetch a submission when their username is listed on its CID, unless it is stale or was deleted without being submitted. File contents are not included.",
                 "produces": [
                     "application/json"
                 ],
@@ -401,7 +401,7 @@ const docTemplatelightwell = `{
         },
         "/clearinghouse/submissions/{uuid}/archive": {
             "get": {
-                "description": "Download the submission file and every other file in the submission as a zip archive. Only callers with the Lightwell clearinghouse read feature can download it, once the submission is submitted or processed and their username is listed on its CID. Customers, including the author, cannot download it.",
+                "description": "Download the submission file and every other file in the submission as a zip archive. Only callers with the Lightwell clearinghouse read feature can download it, once the submission is submitted or processed and their username is listed on its CID, until its files are deleted (status deleted). Customers, including the author, cannot download it.",
                 "produces": [
                     "application/zip"
                 ],
@@ -455,7 +455,7 @@ const docTemplatelightwell = `{
         },
         "/clearinghouse/submissions/{uuid}/files": {
             "post": {
-                "description": "Upload more files onto an existing clearinghouse submission while it is pending. Anyone in the same org can add files. Requires the Lightwell clearinghouse feature.",
+                "description": "Upload more files onto an existing clearinghouse submission while it is pending and before its stale_at. Anyone in the same org can add files. Requires the Lightwell clearinghouse feature.",
                 "consumes": [
                     "multipart/form-data"
                 ],
@@ -525,7 +525,7 @@ const docTemplatelightwell = `{
         },
         "/clearinghouse/submissions/{uuid}/files/{filename}": {
             "get": {
-                "description": "Download a file stored with a clearinghouse submission. Only callers with the Lightwell clearinghouse read feature can download it, once the submission is submitted or processed and their username is listed on its CID. Customers, including the author, cannot download it.",
+                "description": "Download a file stored with a clearinghouse submission. Only callers with the Lightwell clearinghouse read feature can download it, once the submission is submitted or processed and their username is listed on its CID, until its files are deleted (status deleted). Customers, including the author, cannot download it.",
                 "produces": [
                     "application/octet-stream"
                 ],
@@ -771,7 +771,7 @@ const docTemplatelightwell = `{
         },
         "/clearinghouse/submissions/{uuid}/submission": {
             "get": {
-                "description": "Download the file that was uploaded when the clearinghouse submission was created. Only callers with the Lightwell clearinghouse read feature can download it, once the submission is submitted or processed and their username is listed on its CID. Customers, including the author, cannot download it.",
+                "description": "Download the file that was uploaded when the clearinghouse submission was created. Only callers with the Lightwell clearinghouse read feature can download it, once the submission is submitted or processed and their username is listed on its CID, until its files are deleted (status deleted). Customers, including the author, cannot download it.",
                 "produces": [
                     "application/octet-stream"
                 ],
@@ -825,7 +825,7 @@ const docTemplatelightwell = `{
         },
         "/clearinghouse/submissions/{uuid}/submit": {
             "post": {
-                "description": "Conclude a clearinghouse submission. Sets its status from pending to submitted and records the time and the username of the caller. Only the user who created the submission can submit it. Requires the Lightwell clearinghouse feature.",
+                "description": "Conclude a clearinghouse submission. Sets its status from pending to submitted and records the time and the username of the caller. Only the user who created the submission can submit it, before its stale_at; after that the submission becomes stale. Requires the Lightwell clearinghouse feature.",
                 "produces": [
                     "application/json"
                 ],
@@ -2054,6 +2054,64 @@ const docTemplatelightwell = `{
                 }
             }
         },
+        "api.ClearinghouseRetention": {
+            "type": "object",
+            "properties": {
+                "deleted_at": {
+                    "description": "DeletedAt is when the submission's files and parsed packages were deleted. Present only when the status is deleted.",
+                    "type": "string"
+                },
+                "expires_at": {
+                    "description": "ExpiresAt is when the storage retention deletes the submission's files whatever the status.",
+                    "type": "string"
+                },
+                "files_deleted_at": {
+                    "description": "FilesDeletedAt is when the submission's files and parsed packages will be deleted if the status does not change, or when they were deleted. Deletion runs periodically, so it can happen a few hours later.",
+                    "type": "string"
+                },
+                "stale_at": {
+                    "description": "StaleAt is when a pending submission becomes stale if it is not submitted. Present only while the submission is pending.",
+                    "type": "string"
+                },
+                "warning": {
+                    "description": "Warning is the retention warning to show this caller. Absent when there is nothing to warn about.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/api.ClearinghouseRetentionWarning"
+                        }
+                    ]
+                }
+            }
+        },
+        "api.ClearinghouseRetentionWarning": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "description": "At is the time the warning counts down to.",
+                    "type": "string"
+                },
+                "days_remaining": {
+                    "description": "DaysRemaining is the number of days until at, rounded up. Zero once at has passed.",
+                    "type": "integer"
+                },
+                "level": {
+                    "description": "Level is warning or critical.",
+                    "type": "string",
+                    "enum": [
+                        "warning",
+                        "critical"
+                    ]
+                },
+                "reason": {
+                    "description": "Reason is what the warning counts down to: submit_deadline (retention.stale_at) or files_deletion (retention.files_deleted_at or retention.expires_at).",
+                    "type": "string",
+                    "enum": [
+                        "submit_deadline",
+                        "files_deletion"
+                    ]
+                }
+            }
+        },
         "api.ClearinghouseSubmission": {
             "type": "object",
             "properties": {
@@ -2117,8 +2175,24 @@ const docTemplatelightwell = `{
                 "processed_by": {
                     "type": "string"
                 },
+                "retention": {
+                    "description": "Retention is when the submission's files are deleted, and the warning to show the caller about it.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/api.ClearinghouseRetention"
+                        }
+                    ]
+                },
                 "status": {
-                    "type": "string"
+                    "description": "Status is pending until the author submits it, then submitted, then processed once a clearinghouse read user processes it. A pending submission that is not submitted by retention.stale_at becomes stale; stale submissions are only visible to the customer's org. Once its retention ends, the submission's files and parsed packages are deleted and its status becomes deleted; submitted_at and processed_at still show how far it got. Deleted submissions that were never submitted are only visible to the customer's org.",
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "submitted",
+                        "processed",
+                        "stale",
+                        "deleted"
+                    ]
                 },
                 "submitted_at": {
                     "type": "string"
@@ -2330,8 +2404,24 @@ const docTemplatelightwell = `{
                 "processed_by": {
                     "type": "string"
                 },
+                "retention": {
+                    "description": "Retention is when the submission's files are deleted, and the warning to show the caller about it.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/api.ClearinghouseRetention"
+                        }
+                    ]
+                },
                 "status": {
-                    "type": "string"
+                    "description": "Status is pending until the author submits it, then submitted, then processed once a clearinghouse read user processes it. A pending submission that is not submitted by retention.stale_at becomes stale; stale submissions are only visible to the customer's org. Once its retention ends, the submission's files and parsed packages are deleted and its status becomes deleted; submitted_at and processed_at still show how far it got. Deleted submissions that were never submitted are only visible to the customer's org.",
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "submitted",
+                        "processed",
+                        "stale",
+                        "deleted"
+                    ]
                 },
                 "submitted_at": {
                     "type": "string"

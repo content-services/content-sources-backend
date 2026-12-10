@@ -27,6 +27,7 @@ type ClearinghouseUpload struct {
 	ProcessedBy        *string    `json:"processed_by"`
 	PackageSummary     []byte     `json:"package_summary"`
 	FindingsSummary    []byte     `json:"findings_summary"`
+	DeletedAt          *time.Time `json:"deleted_at"`
 }
 
 type ClearinghouseUploadFile struct {

@@ -366,6 +366,9 @@ type ClearinghouseUploadDao interface {
 	DeleteIfUploading(ctx context.Context, uploadID uuid.UUID, afterCommit func([]ClearinghouseUploadFile) error) error
 	DeleteFileIfUploading(ctx context.Context, uploadID uuid.UUID, filename string, afterCommit func(ClearinghouseUploadFile) error) error
 	ListPackages(ctx context.Context, uploadID uuid.UUID, params ListClearinghouseUploadPackagesParams) ([]ClearinghouseUploadPackage, int64, error)
+	MarkStale(ctx context.Context, cutoff time.Time) (int64, error)
+	ListForPurge(ctx context.Context, cutoffs ClearinghousePurgeCutoffs) ([]ClearinghouseUpload, error)
+	Purge(ctx context.Context, uploadID uuid.UUID, deleteObjects func([]ClearinghouseUploadFile) error) error
 }
 
 type UserPreferenceDao interface {

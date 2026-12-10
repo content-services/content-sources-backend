@@ -240,14 +240,15 @@ CREATE TABLE clearinghouse_uploads (
     name VARCHAR(255) NOT NULL,
     filename VARCHAR(255) NOT NULL DEFAULT 'submission.json',
     vulnerability_count INTEGER,
-    status VARCHAR(255) NOT NULL CHECK (status IN ('pending', 'submitted', 'processed')),
+    status VARCHAR(255) NOT NULL CHECK (status IN ('pending', 'submitted', 'processed', 'stale', 'deleted')),
     error_message TEXT,
     submitted_at TIMESTAMPTZ,
     submitted_by TEXT,
     processed_at TIMESTAMPTZ,
     processed_by TEXT,
     package_summary JSONB,
-    findings_summary JSONB
+    findings_summary JSONB,
+    deleted_at TIMESTAMPTZ
 );
 
 CREATE INDEX idx_clearinghouse_uploads_org_id ON clearinghouse_uploads (org_id);

@@ -14441,6 +14441,203 @@ func (_c *MockClearinghouseUploadDao_Process_Call) RunAndReturn(run func(ctx con
 	return _c
 }
 
+// MarkStale provides a mock function for the type MockClearinghouseUploadDao
+func (_mock *MockClearinghouseUploadDao) MarkStale(ctx context.Context, cutoff time.Time) (int64, error) {
+	ret := _mock.Called(ctx, cutoff)
+
+	if len(ret) == 0 {
+		panic("no return value specified for MarkStale")
+	}
+
+	var r0 int64
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, time.Time) (int64, error)); ok {
+		return returnFunc(ctx, cutoff)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, time.Time) int64); ok {
+		r0 = returnFunc(ctx, cutoff)
+	} else {
+		r0 = ret.Get(0).(int64)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, time.Time) error); ok {
+		r1 = returnFunc(ctx, cutoff)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockClearinghouseUploadDao_MarkStale_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'MarkStale'
+type MockClearinghouseUploadDao_MarkStale_Call struct {
+	*mock.Call
+}
+
+// MarkStale is a helper method to define mock.On call
+//   - ctx context.Context
+//   - cutoff time.Time
+func (_e *MockClearinghouseUploadDao_Expecter) MarkStale(ctx any, cutoff any) *MockClearinghouseUploadDao_MarkStale_Call {
+	return &MockClearinghouseUploadDao_MarkStale_Call{Call: _e.mock.On("MarkStale", ctx, cutoff)}
+}
+
+func (_c *MockClearinghouseUploadDao_MarkStale_Call) Run(run func(ctx context.Context, cutoff time.Time)) *MockClearinghouseUploadDao_MarkStale_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 time.Time
+		if args[1] != nil {
+			arg1 = args[1].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockClearinghouseUploadDao_MarkStale_Call) Return(n int64, err error) *MockClearinghouseUploadDao_MarkStale_Call {
+	_c.Call.Return(n, err)
+	return _c
+}
+
+func (_c *MockClearinghouseUploadDao_MarkStale_Call) RunAndReturn(run func(ctx context.Context, cutoff time.Time) (int64, error)) *MockClearinghouseUploadDao_MarkStale_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListForPurge provides a mock function for the type MockClearinghouseUploadDao
+func (_mock *MockClearinghouseUploadDao) ListForPurge(ctx context.Context, cutoffs ClearinghousePurgeCutoffs) ([]ClearinghouseUpload, error) {
+	ret := _mock.Called(ctx, cutoffs)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListForPurge")
+	}
+
+	var r0 []ClearinghouseUpload
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, ClearinghousePurgeCutoffs) ([]ClearinghouseUpload, error)); ok {
+		return returnFunc(ctx, cutoffs)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, ClearinghousePurgeCutoffs) []ClearinghouseUpload); ok {
+		r0 = returnFunc(ctx, cutoffs)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]ClearinghouseUpload)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, ClearinghousePurgeCutoffs) error); ok {
+		r1 = returnFunc(ctx, cutoffs)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockClearinghouseUploadDao_ListForPurge_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListForPurge'
+type MockClearinghouseUploadDao_ListForPurge_Call struct {
+	*mock.Call
+}
+
+// ListForPurge is a helper method to define mock.On call
+//   - ctx context.Context
+//   - cutoffs ClearinghousePurgeCutoffs
+func (_e *MockClearinghouseUploadDao_Expecter) ListForPurge(ctx any, cutoffs any) *MockClearinghouseUploadDao_ListForPurge_Call {
+	return &MockClearinghouseUploadDao_ListForPurge_Call{Call: _e.mock.On("ListForPurge", ctx, cutoffs)}
+}
+
+func (_c *MockClearinghouseUploadDao_ListForPurge_Call) Run(run func(ctx context.Context, cutoffs ClearinghousePurgeCutoffs)) *MockClearinghouseUploadDao_ListForPurge_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 ClearinghousePurgeCutoffs
+		if args[1] != nil {
+			arg1 = args[1].(ClearinghousePurgeCutoffs)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockClearinghouseUploadDao_ListForPurge_Call) Return(clearinghouseUploads []ClearinghouseUpload, err error) *MockClearinghouseUploadDao_ListForPurge_Call {
+	_c.Call.Return(clearinghouseUploads, err)
+	return _c
+}
+
+func (_c *MockClearinghouseUploadDao_ListForPurge_Call) RunAndReturn(run func(ctx context.Context, cutoffs ClearinghousePurgeCutoffs) ([]ClearinghouseUpload, error)) *MockClearinghouseUploadDao_ListForPurge_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Purge provides a mock function for the type MockClearinghouseUploadDao
+func (_mock *MockClearinghouseUploadDao) Purge(ctx context.Context, uploadID uuid.UUID, deleteObjects func([]ClearinghouseUploadFile) error) error {
+	ret := _mock.Called(ctx, uploadID, deleteObjects)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Purge")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, func([]ClearinghouseUploadFile) error) error); ok {
+		r0 = returnFunc(ctx, uploadID, deleteObjects)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockClearinghouseUploadDao_Purge_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Purge'
+type MockClearinghouseUploadDao_Purge_Call struct {
+	*mock.Call
+}
+
+// Purge is a helper method to define mock.On call
+//   - ctx context.Context
+//   - uploadID uuid.UUID
+//   - deleteObjects func([]ClearinghouseUploadFile) error
+func (_e *MockClearinghouseUploadDao_Expecter) Purge(ctx any, uploadID any, deleteObjects any) *MockClearinghouseUploadDao_Purge_Call {
+	return &MockClearinghouseUploadDao_Purge_Call{Call: _e.mock.On("Purge", ctx, uploadID, deleteObjects)}
+}
+
+func (_c *MockClearinghouseUploadDao_Purge_Call) Run(run func(ctx context.Context, uploadID uuid.UUID, deleteObjects func([]ClearinghouseUploadFile) error)) *MockClearinghouseUploadDao_Purge_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		var arg2 func([]ClearinghouseUploadFile) error
+		if args[2] != nil {
+			arg2 = args[2].(func([]ClearinghouseUploadFile) error)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockClearinghouseUploadDao_Purge_Call) Return(err error) *MockClearinghouseUploadDao_Purge_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockClearinghouseUploadDao_Purge_Call) RunAndReturn(run func(ctx context.Context, uploadID uuid.UUID, deleteObjects func([]ClearinghouseUploadFile) error) error) *MockClearinghouseUploadDao_Purge_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Submit provides a mock function for the type MockClearinghouseUploadDao
 func (_mock *MockClearinghouseUploadDao) Submit(ctx context.Context, uploadID uuid.UUID, username string) (ClearinghouseUpload, error) {
 	ret := _mock.Called(ctx, uploadID, username)

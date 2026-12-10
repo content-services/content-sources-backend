@@ -220,7 +220,7 @@ func (v intakeVulnerability) missingRequiredField() string {
 // addSubmissionFiles godoc
 // @Summary      Add files to a clearinghouse submission
 // @ID           addClearinghouseSubmissionFiles
-// @Description  Upload more files onto an existing clearinghouse submission while it is pending. Anyone in the same org can add files. Requires the Lightwell clearinghouse feature.
+// @Description  Upload more files onto an existing clearinghouse submission while it is pending and before its stale_at. Anyone in the same org can add files. Requires the Lightwell clearinghouse feature.
 // @Tags         lightwell
 // @Accept       multipart/form-data
 // @Produce      json
@@ -389,7 +389,7 @@ func clearinghouseDeleteError(err error, title, missing string) error {
 // submitSubmission godoc
 // @Summary      Submit a clearinghouse submission
 // @ID           submitClearinghouseSubmission
-// @Description  Conclude a clearinghouse submission. Sets its status from pending to submitted and records the time and the username of the caller. Only the user who created the submission can submit it. Requires the Lightwell clearinghouse feature.
+// @Description  Conclude a clearinghouse submission. Sets its status from pending to submitted and records the time and the username of the caller. Only the user who created the submission can submit it, before its stale_at; after that the submission becomes stale. Requires the Lightwell clearinghouse feature.
 // @Tags         lightwell
 // @Produce      json
 // @Param        uuid path string true "Clearinghouse submission UUID"
@@ -474,7 +474,7 @@ func (h *ClearinghouseHandler) processSubmission(c echo.Context) error {
 // listSubmissions godoc
 // @Summary      List clearinghouse submissions
 // @ID           listClearinghouseSubmissions
-// @Description  Customers with Lightwell clearinghouse see every submission in their org, including submissions that are still pending. Callers with Lightwell clearinghouse read see submissions for CIDs that list their username. File contents are not included.
+// @Description  Customers with Lightwell clearinghouse see every submission in their org, including submissions that are still pending. Callers with Lightwell clearinghouse read see submissions for CIDs that list their username, except stale ones and deleted ones that were never submitted. File contents are not included. Once a submission's files are deleted its status is deleted, and it is still listed without files.
 // @Tags         lightwell
 // @Produce      json
 // @Param        limit  query int false "Number of items to include in response. Default value: 100."
@@ -524,7 +524,7 @@ func (h *ClearinghouseHandler) listSubmissions(c echo.Context) error {
 // getSubmission godoc
 // @Summary      Get a clearinghouse submission
 // @ID           getClearinghouseSubmission
-// @Description  Customers with Lightwell clearinghouse can fetch their own submission. Callers with Lightwell clearinghouse read can fetch a submission when their username is listed on its CID. File contents are not included.
+// @Description  Customers with Lightwell clearinghouse can fetch their own submission. Callers with Lightwell clearinghouse read can fetch a submission when their username is listed on its CID, unless it is stale or was deleted without being submitted. File contents are not included.
 // @Tags         lightwell
 // @Produce      json
 // @Param        uuid path string true "Clearinghouse submission UUID"
@@ -588,7 +588,7 @@ func (h *ClearinghouseHandler) listSubmissionPackages(c echo.Context) error {
 // downloadSubmission godoc
 // @Summary      Download a clearinghouse submission
 // @ID           downloadClearinghouseSubmission
-// @Description  Download the file that was uploaded when the clearinghouse submission was created. Only callers with the Lightwell clearinghouse read feature can download it, once the submission is submitted or processed and their username is listed on its CID. Customers, including the author, cannot download it.
+// @Description  Download the file that was uploaded when the clearinghouse submission was created. Only callers with the Lightwell clearinghouse read feature can download it, once the submission is submitted or processed and their username is listed on its CID, until its files are deleted (status deleted). Customers, including the author, cannot download it.
 // @Tags         lightwell
 // @Produce      application/octet-stream
 // @Param        uuid path string true "Clearinghouse submission UUID"
@@ -613,7 +613,7 @@ func (h *ClearinghouseHandler) downloadSubmission(c echo.Context) error {
 // downloadSubmissionArchive godoc
 // @Summary      Download a clearinghouse submission archive
 // @ID           downloadClearinghouseSubmissionArchive
-// @Description  Download the submission file and every other file in the submission as a zip archive. Only callers with the Lightwell clearinghouse read feature can download it, once the submission is submitted or processed and their username is listed on its CID. Customers, including the author, cannot download it.
+// @Description  Download the submission file and every other file in the submission as a zip archive. Only callers with the Lightwell clearinghouse read feature can download it, once the submission is submitted or processed and their username is listed on its CID, until its files are deleted (status deleted). Customers, including the author, cannot download it.
 // @Tags         lightwell
 // @Produce      application/zip
 // @Param        uuid path string true "Clearinghouse submission UUID"
@@ -701,7 +701,7 @@ func clearinghouseArchiveFiles(files []dao.ClearinghouseUploadFile, submissionFi
 // downloadSubmissionFile godoc
 // @Summary      Download a clearinghouse submission file
 // @ID           downloadClearinghouseSubmissionFile
-// @Description  Download a file stored with a clearinghouse submission. Only callers with the Lightwell clearinghouse read feature can download it, once the submission is submitted or processed and their username is listed on its CID. Customers, including the author, cannot download it.
+// @Description  Download a file stored with a clearinghouse submission. Only callers with the Lightwell clearinghouse read feature can download it, once the submission is submitted or processed and their username is listed on its CID, until its files are deleted (status deleted). Customers, including the author, cannot download it.
 // @Tags         lightwell
 // @Produce      application/octet-stream
 // @Param        uuid     path string true "Clearinghouse submission UUID"
@@ -910,6 +910,9 @@ func (h *ClearinghouseHandler) failClearinghouseStore(c echo.Context, uploaded [
 	if errors.Is(err, dao.ErrClearinghouseSubmissionClosed) {
 		return ce.NewErrorResponse(http.StatusConflict, "Cannot add files to clearinghouse submission", "Submission has been submitted and can no longer be changed")
 	}
+	if errors.Is(err, dao.ErrClearinghouseSubmissionExpired) {
+		return ce.NewErrorResponse(http.StatusConflict, "Cannot add files to clearinghouse submission", clearinghouseStaleConflict())
+	}
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) || errors.Is(err, pgx.ErrNoRows) {
 		return clearinghouseStoreError(err, "Error creating clearinghouse submission file")
@@ -981,7 +984,7 @@ func (h *ClearinghouseHandler) visibleUpload(c echo.Context, caller clearinghous
 	if err != nil {
 		return dao.ClearinghouseUpload{}, clearinghouseStoreError(err, "Error fetching clearinghouse submission")
 	}
-	allowed, err := caller.allowsOrg(upload.OrgID)
+	allowed, err := caller.allowsUpload(upload)
 	if err != nil {
 		return dao.ClearinghouseUpload{}, err
 	}
