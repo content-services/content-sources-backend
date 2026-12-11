@@ -219,6 +219,77 @@ func TestSearchVersionPackageNamesEmptyInput(t *testing.T) {
 	}
 }
 
+func TestSearchVersionPackageGroups(t *testing.T) {
+	versions := []string{
+		"/api/pulp/owner/api/v3/repositories/rpm/rpm/a/versions/1/",
+		"/api/pulp/redhat/api/v3/repositories/rpm/rpm/b/versions/2/",
+	}
+	for _, tc := range []struct {
+		name      string
+		search    string
+		limit     int
+		wantLimit int
+		wantError string
+	}{
+		{name: "forwards the substring search, limit and all versions in one request", search: "Bird & co", limit: 500, wantLimit: 500},
+		{name: "caps an oversized limit and omits an empty search", limit: 1001, wantLimit: 1000},
+		{name: "returns the Pulp error", limit: 100, wantLimit: 100, wantError: "search failed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls++
+				query := r.URL.Query()
+				assert.Equal(t, "/api/pulp/owner/api/v3/rpm/content-search/package-groups/", r.URL.Path)
+				assert.Equal(t, versions, query["repository_version"])
+				assert.Equal(t, strconv.Itoa(tc.wantLimit), query.Get("limit"))
+				assert.False(t, query.Has("offset"))
+				assert.Equal(t, tc.search != "", query.Has("search"))
+				assert.Equal(t, tc.search, query.Get("search"))
+				if tc.wantError != "" {
+					http.Error(w, tc.wantError, http.StatusInternalServerError)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, err := w.Write([]byte(`{"count": 1, "results": [{"id": "birds", "name": "Birds", "description": "Flying animals",
+					"packages": [{"name": "duck", "type": "mandatory"}, {"name": "stork", "type": "default"}]}]}`))
+				assert.NoError(t, err)
+			}))
+			defer server.Close()
+			configurePackageTest(t, server.URL)
+
+			groups, err := GetPulpClientWithDomain("owner").SearchVersionPackageGroups(context.Background(), versions, tc.search, tc.limit)
+
+			assert.Equal(t, 1, calls)
+			if tc.wantError != "" {
+				require.ErrorContains(t, err, tc.wantError)
+				assert.Nil(t, groups)
+				return
+			}
+			require.NoError(t, err)
+			require.Len(t, groups, 1)
+			assert.Equal(t, "birds", groups[0].Id)
+			assert.Equal(t, "Birds", groups[0].Name)
+			assert.Equal(t, "Flying animals", groups[0].Description)
+			// packages is untyped in the client and decoded by the caller.
+			assert.Equal(t, []interface{}{
+				map[string]interface{}{"name": "duck", "type": "mandatory"},
+				map[string]interface{}{"name": "stork", "type": "default"},
+			}, groups[0].Packages)
+		})
+	}
+	t.Run("no versions makes no request", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			t.Error("empty input should not make an HTTP request")
+		}))
+		defer server.Close()
+		configurePackageTest(t, server.URL)
+		groups, err := GetPulpClientWithDomain("owner").SearchVersionPackageGroups(context.Background(), nil, "", 100)
+		require.NoError(t, err)
+		assert.Empty(t, groups)
+	})
+}
+
 func configurePackageTest(t *testing.T, serverURL string) {
 	t.Helper()
 	original := config.Get().Clients.Pulp
