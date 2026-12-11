@@ -66,7 +66,7 @@ func (h *BuildEventHandler) ConsumeClaim(session sarama.ConsumerGroupSession, cl
 func (h *BuildEventHandler) consumeMessage(ctx context.Context, msg *sarama.ConsumerMessage) bool {
 	ctx, logger := withMessageLogger(ctx, msg)
 
-	err := h.handleCloudEvent(ctx, msg)
+	err := h.handleMessage(ctx, msg)
 	if err == nil {
 		return true
 	}
@@ -88,6 +88,26 @@ func (h *BuildEventHandler) consumeMessage(ctx context.Context, msg *sarama.Cons
 func withMessageLogger(ctx context.Context, msg *sarama.ConsumerMessage) (context.Context, *zerolog.Logger) {
 	ctx = log.With().Str("topic", msg.Topic).Int32("partition", msg.Partition).Int64("offset", msg.Offset).Logger().WithContext(ctx)
 	return ctx, zerolog.Ctx(ctx)
+}
+
+// handleMessage handles the message as a CloudEvent if it has the specversion attribute, otherwise as a raw message.
+func (h *BuildEventHandler) handleMessage(ctx context.Context, msg *sarama.ConsumerMessage) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(msg.Value, &fields); err != nil {
+		return fmt.Errorf("%w: cannot decode message: %w", errInvalidMessage, err)
+	}
+	if _, ok := fields["specversion"]; ok {
+		setMessageFormat(ctx, "cloudevent")
+		return h.handleCloudEvent(ctx, msg)
+	}
+	setMessageFormat(ctx, "raw")
+	return h.handleRawRecord(ctx, msg)
+}
+
+func setMessageFormat(ctx context.Context, format string) {
+	zerolog.Ctx(ctx).UpdateContext(func(c zerolog.Context) zerolog.Context {
+		return c.Str("message_format", format)
+	})
 }
 
 // handleCloudEvent decodes the CloudEvent in the Kafka message and handles the build end data.
@@ -137,6 +157,55 @@ func parseBuildEndPayload(ce cloudevents.Event) (buildEndData, error) {
 		return buildEndData{}, fmt.Errorf("%w: cannot decode build end data: %w", errInvalidMessage, err)
 	}
 	return data, nil
+}
+
+// handleRawRecord takes the event type from the topic header and handles the build end data in the record value.
+// MsgBusKafka sends the message body as the record value and the event type in the topic record header.
+func (h *BuildEventHandler) handleRawRecord(ctx context.Context, msg *sarama.ConsumerMessage) error {
+	eventType, ok := headerValue(msg, "topic")
+	if !ok {
+		return fmt.Errorf("%w: invalid raw message: missing topic header", errInvalidMessage)
+	}
+
+	// Copr sends all event types to the same topic, so other types are expected and skipped without counting them
+	if eventType != BuildEndEventType {
+		zerolog.Ctx(ctx).Debug().Str("event_type", eventType).Msg("skipping event type")
+		return nil
+	}
+
+	buildEnd, err := parseRawBuildEnd(msg.Value)
+	if err != nil {
+		return err
+	}
+	requestID := rawRequestID(buildEnd)
+	zerolog.Ctx(ctx).UpdateContext(func(c zerolog.Context) zerolog.Context {
+		return c.Str(config.RequestIdLoggingKey, requestID).Str("event_type", eventType)
+	})
+	return h.handleBuildEnd(ctx, requestID, buildEnd)
+}
+
+// parseRawBuildEnd decodes the Copr build end data, which is the whole record value.
+func parseRawBuildEnd(value []byte) (buildEndData, error) {
+	var data buildEndData
+	if err := json.Unmarshal(value, &data); err != nil {
+		return buildEndData{}, fmt.Errorf("%w: cannot decode build end data: %w", errInvalidMessage, err)
+	}
+	return data, nil
+}
+
+// rawRequestID identifies the build end by its Copr build and chroot, since raw messages have no ID.
+func rawRequestID(data buildEndData) string {
+	return fmt.Sprintf("copr-build-%d-%s", data.Build, data.Chroot)
+}
+
+// headerValue returns the value of the first Kafka record header named key, if it's present and not empty.
+func headerValue(msg *sarama.ConsumerMessage, key string) (string, bool) {
+	for _, header := range msg.Headers {
+		if header != nil && string(header.Key) == key && len(header.Value) > 0 {
+			return string(header.Value), true
+		}
+	}
+	return "", false
 }
 
 // TODO: add the partner org ID and Pulp domain fields once Copr sends them, until then both come from config
