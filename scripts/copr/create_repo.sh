@@ -21,7 +21,7 @@
 # Intended for local development against the Pulp instance started via docker-compose.
 #
 # Usage:
-#   ./scripts/create_copr_repo.sh
+#   ./scripts/copr/create_repo.sh
 #
 # Auth:
 #   Cert auth: set PULP_CLIENT_CERT and PULP_CLIENT_KEY (and optionally PULP_CA_CERT).
@@ -41,7 +41,7 @@ PULP_PASS="${PULP_PASS:-}"
 PULP_CLIENT_CERT="${PULP_CLIENT_CERT:-}"
 PULP_CLIENT_KEY="${PULP_CLIENT_KEY:-}"
 PULP_CA_CERT="${PULP_CA_CERT:-}"
-REPO_DIR="$(cd "$(dirname "$0")/.."; pwd)"
+REPO_DIR="$(cd "$(dirname "$0")/../.."; pwd)"
 # The app reads configs/config.yaml; without one (e.g., a fresh checkout), use the example it's copied from
 if [[ -z "${CONFIG_FILE:-}" ]]; then
   CONFIG_FILE="${REPO_DIR}/configs/config.yaml"

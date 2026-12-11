@@ -106,6 +106,36 @@ export KAFKA_TOPICS
 # group id at the moment.
 KAFKA_GROUP_ID ?= content-sources
 export KAFKA_GROUP_ID
+# SCRAM user for the local SASL_SSL listener (dev only). The listener exists so the IT-managed
+# Kafka code path can be tested locally; these are not real credentials.
+KAFKA_SCRAM_USER ?= copr
+export KAFKA_SCRAM_USER
+KAFKA_SCRAM_PASSWORD ?= copr-password
+export KAFKA_SCRAM_PASSWORD
+# The port the SASL_SSL listener is advertised on, alongside the plaintext one on 9092
+KAFKA_SASL_PORT ?= 9094
+export KAFKA_SASL_PORT
+# The Kafka CLI image used to watch IT-managed Kafka is scripts/copr/kafka_it_consume.sh's own concern,
+# since it connects to IT's brokers rather than to anything compose starts. Override it there with
+# KAFKA_CLI_IMAGE if you need to.
+
+#
+# Copr ingestion variables
+#
+
+# These mirror the copr_ingest defaults in pkg/config/config.go; override them if
+# configs/config.yaml differs.
+COPR_TOPIC ?= copr.build.events
+export COPR_TOPIC
+COPR_GROUP_ID ?= content-sources-copr
+export COPR_GROUP_ID
+# The build end fixtures. The generated/ copies carry real Pulp hrefs, see
+# 'make copr-pulp-setup'.
+COPR_FIXTURE_DIR ?= $(PROJECT_DIR)/test/kafka/copr
+export COPR_FIXTURE_DIR
+# The instrumentation metrics endpoint, from metrics.port and metrics.path
+COPR_METRICS_URL ?= http://localhost:9000/metrics
+export COPR_METRICS_URL
 
 # Set OPEN command
 ifneq (,$(shell command -v xdg-open 2>/dev/null))

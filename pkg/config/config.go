@@ -33,6 +33,7 @@ type Configuration struct {
 	Certs                          Certs
 	Options                        Options
 	Kafka                          kafka.KafkaConfig
+	ITKafka                        kafka.KafkaConfig `mapstructure:"it_kafka"`
 	Cloudwatch                     Cloudwatch
 	Metrics                        Metrics
 	Clients                        Clients `mapstructure:"clients"`
@@ -80,6 +81,7 @@ type CoprIngest struct {
 	Enabled         bool   `mapstructure:"enabled"`
 	Topic           string `mapstructure:"topic"`
 	ConsumerGroupID string `mapstructure:"consumer_group_id"`
+	KafkaCluster    string `mapstructure:"kafka_cluster"`
 }
 
 type Jira struct {
@@ -700,6 +702,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("copr_ingest.enabled", false)
 	v.SetDefault("copr_ingest.topic", "copr.build.events")
 	v.SetDefault("copr_ingest.consumer_group_id", "content-sources-copr")
+	v.SetDefault("copr_ingest.kafka_cluster", "clowder")
 
 	addEventConfigDefaults(v)
 	addStorageDefaults(v)
