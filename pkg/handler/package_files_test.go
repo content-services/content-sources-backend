@@ -328,20 +328,22 @@ func TestPythonPackageFilesPublicPaginationAndSorting(t *testing.T) {
 	}
 }
 
-func TestPythonPackageFilesPaginationLinksPreserveCoordinatesAndSharedSemantics(t *testing.T) {
+func TestPythonPackageFilesPaginationLinksPreserveCoordinates(t *testing.T) {
 	for _, tc := range []struct {
-		query      string
-		next, prev string
+		query            string
+		last, next, prev string
 	}{
-		{query: "limit=1&offset=1&sort_by=filename:desc", next: "2", prev: "0"},
-		{query: "limit=-2&offset=-3&sort_by=filename:asc", next: "-5"},
+		{query: "limit=1&offset=1&sort_by=filename:desc", last: "2", next: "2", prev: "0"},
+		{query: "limit=-1&offset=0&sort_by=filename:desc", last: "0"},
+		{query: "limit=-1&offset=1&sort_by=filename:asc", last: "0", prev: "0"},
+		{query: "limit=-2&offset=-3&sort_by=filename:asc", last: "0"},
 	} {
 		t.Run(tc.query, func(t *testing.T) {
 			f := newPythonFilesHandlerTest(t, tc.query)
 			f.expectRepository()
 			f.expectInventory(pythonFilesTestInventory(), nil)
 			response := f.response()
-			for _, pair := range [][2]string{{response.Links.First, "0"}, {response.Links.Last, "2"}, {response.Links.Next, tc.next}, {response.Links.Prev, tc.prev}} {
+			for _, pair := range [][2]string{{response.Links.First, "0"}, {response.Links.Last, tc.last}, {response.Links.Next, tc.next}, {response.Links.Prev, tc.prev}} {
 				if pair[1] == "" {
 					assert.Empty(t, pair[0])
 					continue
@@ -356,6 +358,79 @@ func TestPythonPackageFilesPaginationLinksPreserveCoordinatesAndSharedSemantics(
 				assert.Equal(t, f.c.QueryParam("limit"), link.Query().Get("limit"))
 			}
 		})
+	}
+}
+
+func TestPythonPackageFilesFollowPaginationLinks(t *testing.T) {
+	for _, prefix := range []string{api.FullRootPath(), api.MajorRootPath(), "/api/lightwell/v0.1"} {
+		for _, tc := range []struct {
+			query string
+			names []string
+		}{
+			{query: "limit=1&sort_by=filename:desc", names: []string{"c.whl", "b.tar.gz", "A.whl"}},
+			{query: "limit=-1&sort_by=filename:asc", names: []string{"A.whl", "b.tar.gz", "c.whl"}},
+			{query: "limit=-2&offset=-3", names: []string{"A.whl", "b.tar.gz", "c.whl"}},
+			{query: "limit=-1&offset=1", names: []string{"b.tar.gz", "c.whl"}},
+			{query: "limit=-1&offset=9", names: []string{}},
+		} {
+			t.Run(prefix+"/"+tc.query, func(t *testing.T) {
+				path := prefix + "/repositories/" + filesTestUUID + "/python_packages/Lightwell__Fixture/3.0.1%2Brhlw.2/files"
+				query, err := url.ParseQuery(tc.query)
+				require.NoError(t, err)
+				query.Del("offset")
+				fetch := func(link string) api.PythonPackageFileCollectionResponse {
+					u, err := url.Parse(link)
+					require.NoError(t, err)
+					assert.Empty(t, u.Host)
+					assert.Equal(t, path, u.EscapedPath())
+					linkQuery := u.Query()
+					linkQuery.Del("offset")
+					assert.Equal(t, query, linkQuery)
+					f := newPythonFilesHandlerTest(t, "")
+					f.c.SetRequest(httptest.NewRequest(http.MethodGet, link, nil).WithContext(f.c.Request().Context()))
+					f.expectRepository()
+					f.expectInventory(pythonFilesTestInventory(), nil)
+					return f.response()
+				}
+				response := fetch(path + "?" + tc.query)
+				initial := response
+				names := make([]string, 0)
+				for pages := 0; ; pages++ {
+					require.Less(t, pages, 3, "navigation must terminate without repeating an inventory")
+					for _, file := range response.Data {
+						names = append(names, file.Filename)
+					}
+					if response.Links.Next == "" {
+						break
+					}
+					response = fetch(response.Links.Next)
+				}
+				assert.Equal(t, tc.names, names)
+				if initial.Meta.Limit < 0 {
+					assert.Empty(t, initial.Links.Next)
+					assert.Equal(t, initial.Links.First, initial.Links.Last)
+					for _, link := range []string{initial.Links.First, initial.Links.Last} {
+						complete := fetch(link)
+						require.Len(t, complete.Data, 3)
+						assert.Equal(t, "A.whl", complete.Data[0].Filename)
+						assert.Equal(t, "b.tar.gz", complete.Data[1].Filename)
+						assert.Equal(t, "c.whl", complete.Data[2].Filename)
+						assert.Equal(t, 0, complete.Meta.Offset)
+						assert.Empty(t, complete.Links.Next)
+						assert.Empty(t, complete.Links.Prev)
+					}
+					if initial.Meta.Offset > 0 {
+						require.Equal(t, initial.Links.First, initial.Links.Prev)
+						previous := fetch(initial.Links.Prev)
+						assert.Len(t, previous.Data, 3)
+						assert.Empty(t, previous.Links.Next)
+						assert.Empty(t, previous.Links.Prev)
+					} else {
+						assert.Empty(t, initial.Links.Prev)
+					}
+				}
+			})
+		}
 	}
 }
 
