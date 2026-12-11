@@ -55,6 +55,7 @@ type PulpClient interface {
 	SearchVersionPackageNames(ctx context.Context, versionHrefs []string, search string, limit int) ([]zest.ContentViewPackageNameResponse, error)
 	UploadPackage(ctx context.Context, artifactHref *string, uploadHref *string) (*string, error)
 	LookupPackage(ctx context.Context, sha256sum string) (*string, error)
+	ListContentSearchPackages(ctx context.Context, versionHrefs []string, search string, offset, limit int) ([]zest.ContentViewPackageResponse, int, error)
 	ListVersionAllPackages(ctx context.Context, versionHref string) (pkgs []zest.RpmPackageResponse, err error)
 	ListVersionPackagesWithFilters(ctx context.Context, versionHref string, offset, limit int32, search string, ordering []string) (pkgs []zest.RpmPackageResponse, total int, err error)
 

@@ -126,6 +126,7 @@ type MockKessel struct {
 }
 type FeatureSet struct {
 	TangToZestRpmSearch                   Feature   `mapstructure:"tang_to_zest_rpm_search"`
+	TangToZestRpmList                     Feature   `mapstructure:"tang_to_zest_rpm_list"`
 	LightwellLensInternalEntitledFeatures *[]string `mapstructure:"lightwell_lens_internal_entitled_features"` // Internal Lens entitlements; values must be in options.feature_filter
 	Snapshots                             Feature
 	AdminTasks                            Feature `mapstructure:"admin_tasks"`
@@ -446,6 +447,7 @@ func setDefaults(v *viper.Viper) {
 	// In viper you have to set defaults, otherwise loading from ENV doesn't work
 	//   without a config file present
 	v.SetDefault("features.tang_to_zest_rpm_search.enabled", false)
+	v.SetDefault("features.tang_to_zest_rpm_list.enabled", false)
 	v.SetDefault("database.host", "")
 	v.SetDefault("database.port", "")
 	v.SetDefault("database.user", "")

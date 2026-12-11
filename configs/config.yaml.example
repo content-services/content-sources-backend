@@ -303,6 +303,8 @@ copr_ingest:
 features:
   tang_to_zest_rpm_search:
     enabled: false # Use Zest for snapshot and dated RPM name search.
+  tang_to_zest_rpm_list:
+    enabled: false # Use Zest for snapshot and template RPM listing and Red Hat OS detection.
   # Internal Lens and coverage-upload access. Values must also be in options.feature_filter.
   lightwell_lens_internal_entitled_features: #["lightwellFeature"]
   snapshots:
