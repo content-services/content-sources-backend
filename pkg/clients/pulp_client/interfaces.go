@@ -119,6 +119,7 @@ type PulpClient interface {
 	ListMavenFlatPackages(ctx context.Context, repoHref string) (zest.PaginatedMavenRepositoryFlatPackageResponseList, error)
 	GetMavenRepositoryMetrics(ctx context.Context, repoHref string) (zest.MavenRepositoryMetricsResponse, error)
 	ListMavenPackageContent(ctx context.Context, repoHref, groupId, artifactId, baseVersion string) ([]zest.MavenMavenPackageResponse, error)
+	ListMavenPackageFiles(ctx context.Context, basePath, group, name, version string) ([]MavenPackageFile, error)
 
 	// Python content (one unit per distribution file)
 	ListPythonPackageContent(ctx context.Context, filters PythonPackageContentFilters, each func([]zest.PythonPythonPackageContentResponse) error) error

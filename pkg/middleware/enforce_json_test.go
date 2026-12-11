@@ -82,6 +82,37 @@ func TestPythonDownloadJSONSkipperIsNarrow(t *testing.T) {
 	}
 }
 
+func TestMavenDownloadJSONSkipperIsNarrow(t *testing.T) {
+	for _, prefix := range []string{"/api/lightwell/v0.1", api.FullRootPath(), api.MajorRootPath()} {
+		for _, tc := range []struct {
+			method, suffix string
+			expected       int
+		}{
+			{http.MethodGet, "/:filename", http.StatusOK},
+			{http.MethodGet, "", http.StatusUnsupportedMediaType},
+			{http.MethodPost, "/:filename", http.StatusUnsupportedMediaType},
+		} {
+			t.Run(prefix+tc.method+tc.suffix, func(t *testing.T) {
+				e := echo.New()
+				e.HTTPErrorHandler = config.CustomHTTPErrorHandler
+				e.Use(EnforceJSONContentType)
+				path := prefix + "/repositories/:uuid/java_packages/:group/:name/:version/files" + tc.suffix
+				e.Add(tc.method, path, func(c echo.Context) error { return c.NoContent(http.StatusOK) })
+				target := prefix + "/repositories/repo/java_packages/org.example/package/version/files"
+				if tc.suffix != "" {
+					target += "/package.jar"
+				}
+				req := httptest.NewRequest(tc.method, target, nil)
+				// HTTP/2 supplies a reader even for an empty request body.
+				req.Body = io.NopCloser(strings.NewReader(""))
+				rr := httptest.NewRecorder()
+				e.ServeHTTP(rr, req)
+				assert.Equal(t, tc.expected, rr.Code)
+			})
+		}
+	}
+}
+
 func TestJSONContentType(t *testing.T) {
 	path := "/"
 	status, _, err := serveRouter(http.MethodPatch, "application/json", path, true)

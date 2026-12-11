@@ -32,7 +32,7 @@ func (r *pulpDaoImpl) ListPythonPackageFiles(ctx context.Context, basePath, name
 		return nil, fmt.Errorf("python inventory requires a distribution base path, normalized name, and exact version")
 	}
 
-	versionHref, err := r.pythonDistributionVersion(ctx, basePath)
+	versionHref, err := r.packageDistributionVersion(ctx, basePath)
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +97,7 @@ func (r *pulpDaoImpl) ListPythonPackageFiles(ctx context.Context, basePath, name
 	return files, nil
 }
 
-func (r *pulpDaoImpl) pythonDistributionVersion(ctx context.Context, basePath string) (string, error) {
+func (r *pulpDaoImpl) packageDistributionVersion(ctx context.Context, basePath string) (string, error) {
 	distribution, err := r.FindGenericDistributionByBasePath(ctx, basePath)
 	if err != nil {
 		return "", err
@@ -110,14 +110,14 @@ func (r *pulpDaoImpl) pythonDistributionVersion(ctx context.Context, basePath st
 	}
 	repoHref := distribution.GetRepository()
 	if repoHref == "" {
-		return "", fmt.Errorf("python distribution has no repository mapping")
+		return "", fmt.Errorf("package distribution has no repository mapping")
 	}
 	href, err := r.GetLatestVersionHref(ctx, repoHref)
 	if err != nil {
 		return "", err
 	}
 	if href == nil || *href == "" {
-		return "", fmt.Errorf("python distribution repository has no latest version")
+		return "", fmt.Errorf("package distribution repository has no latest version")
 	}
 	return *href, nil
 }
