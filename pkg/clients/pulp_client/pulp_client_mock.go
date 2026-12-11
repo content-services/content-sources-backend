@@ -7,6 +7,7 @@ package pulp_client
 import (
 	"context"
 	"os"
+	"time"
 
 	"github.com/content-services/zest/release/v2026"
 	mock "github.com/stretchr/testify/mock"
@@ -2413,6 +2414,78 @@ func (_c *MockPulpClient_GetMavenRepositoryMetrics_Call) Return(mavenRepositoryM
 }
 
 func (_c *MockPulpClient_GetMavenRepositoryMetrics_Call) RunAndReturn(run func(ctx context.Context, repoHref string) (zest.MavenRepositoryMetricsResponse, error)) *MockPulpClient_GetMavenRepositoryMetrics_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetMavenNewestPackageLastUpdated provides a mock function for the type MockPulpClient
+func (_mock *MockPulpClient) GetMavenNewestPackageLastUpdated(ctx context.Context, repoHref string) (time.Time, bool, error) {
+	ret := _mock.Called(ctx, repoHref)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetMavenNewestPackageLastUpdated")
+	}
+
+	var r0 time.Time
+	var r1 bool
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (time.Time, bool, error)); ok {
+		return returnFunc(ctx, repoHref)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) time.Time); ok {
+		r0 = returnFunc(ctx, repoHref)
+	} else {
+		r0 = ret.Get(0).(time.Time)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) bool); ok {
+		r1 = returnFunc(ctx, repoHref)
+	} else {
+		r1 = ret.Get(1).(bool)
+	}
+	if returnFunc, ok := ret.Get(2).(func(context.Context, string) error); ok {
+		r2 = returnFunc(ctx, repoHref)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
+}
+
+// MockPulpClient_GetMavenNewestPackageLastUpdated_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetMavenNewestPackageLastUpdated'
+type MockPulpClient_GetMavenNewestPackageLastUpdated_Call struct {
+	*mock.Call
+}
+
+// GetMavenNewestPackageLastUpdated is a helper method to define mock.On call
+//   - ctx context.Context
+//   - repoHref string
+func (_e *MockPulpClient_Expecter) GetMavenNewestPackageLastUpdated(ctx any, repoHref any) *MockPulpClient_GetMavenNewestPackageLastUpdated_Call {
+	return &MockPulpClient_GetMavenNewestPackageLastUpdated_Call{Call: _e.mock.On("GetMavenNewestPackageLastUpdated", ctx, repoHref)}
+}
+
+func (_c *MockPulpClient_GetMavenNewestPackageLastUpdated_Call) Run(run func(ctx context.Context, repoHref string)) *MockPulpClient_GetMavenNewestPackageLastUpdated_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockPulpClient_GetMavenNewestPackageLastUpdated_Call) Return(v time.Time, b bool, err error) *MockPulpClient_GetMavenNewestPackageLastUpdated_Call {
+	_c.Call.Return(v, b, err)
+	return _c
+}
+
+func (_c *MockPulpClient_GetMavenNewestPackageLastUpdated_Call) RunAndReturn(run func(ctx context.Context, repoHref string) (time.Time, bool, error)) *MockPulpClient_GetMavenNewestPackageLastUpdated_Call {
 	_c.Call.Return(run)
 	return _c
 }

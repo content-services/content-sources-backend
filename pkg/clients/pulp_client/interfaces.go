@@ -3,6 +3,7 @@ package pulp_client
 import (
 	"context"
 	"os"
+	"time"
 
 	zest "github.com/content-services/zest/release/v2026"
 )
@@ -118,6 +119,7 @@ type PulpClient interface {
 	ListMavenPackages(ctx context.Context, repoHref string, search string, limit, offset int) (zest.PaginatedMavenRepositoryPackageListResponse, error)
 	ListMavenFlatPackages(ctx context.Context, repoHref string) (zest.PaginatedMavenRepositoryFlatPackageResponseList, error)
 	GetMavenRepositoryMetrics(ctx context.Context, repoHref string) (zest.MavenRepositoryMetricsResponse, error)
+	GetMavenNewestPackageLastUpdated(ctx context.Context, repoHref string) (time.Time, bool, error)
 	ListMavenPackageContent(ctx context.Context, repoHref, groupId, artifactId, baseVersion string) ([]zest.MavenMavenPackageResponse, error)
 
 	// Python content (one unit per distribution file)

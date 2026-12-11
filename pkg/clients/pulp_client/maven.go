@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/content-services/content-sources-backend/pkg/config"
 	zest "github.com/content-services/zest/release/v2026"
@@ -206,6 +207,41 @@ func resolvePulpPageURL(server, next string) (string, error) {
 		RawQuery: nextURL.RawQuery,
 	}
 	return rewritten.String(), nil
+}
+
+// GetMavenNewestPackageLastUpdated returns the newest package membership time in a Maven repository.
+// It reads the repo-scoped packages/ endpoint ordered by -last_updated with a single row, so it works
+// for unversioned repositories where there is no repository version to diff. The boolean is false when
+// the repository has no packages (its membership time is undefined).
+func (r *pulpDaoImpl) GetMavenNewestPackageLastUpdated(ctx context.Context, repoHref string) (time.Time, bool, error) {
+	if repoHref == "" {
+		return time.Time{}, false, fmt.Errorf("maven repository href is required")
+	}
+
+	ctx, client, err := getZestClient(ctx)
+	if err != nil {
+		return time.Time{}, false, err
+	}
+
+	resp, httpResp, err := client.RepositoriesMavenAPI.RepositoriesMavenMavenPackages(ctx, zestHrefPathParam(repoHref)).
+		Ordering([]string{"-last_updated"}).
+		Limit(1).
+		Offset(0).
+		Execute()
+	if httpResp != nil {
+		defer httpResp.Body.Close()
+	}
+	if err != nil {
+		return time.Time{}, false, errorWithResponseBody("error reading newest maven package", httpResp, err)
+	}
+	if resp == nil || len(resp.Results) == 0 {
+		return time.Time{}, false, nil
+	}
+	updated, ok := resp.Results[0].GetLastUpdatedOk()
+	if !ok || updated == nil {
+		return time.Time{}, false, nil
+	}
+	return *updated, true, nil
 }
 
 // GetMavenRepositoryMetrics returns distinct MavenPackage GA / GAV / base-version counts for a repo.
