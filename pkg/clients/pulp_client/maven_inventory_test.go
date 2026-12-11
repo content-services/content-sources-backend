@@ -274,7 +274,8 @@ func TestListMavenPackageFilesMetadataBatchesAndCappedPages(t *testing.T) {
 		rows[i]["artifact"] = href
 		byHref[href] = i
 	}
-	var metadataOffsets []string
+	metadataPages := 0
+	var metadataBatches [][]string
 	client := pythonInventoryTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		if serveMavenFileMapping(t, w, r) {
 			return
@@ -289,7 +290,10 @@ func TestListMavenPackageFilesMetadataBatchesAndCappedPages(t *testing.T) {
 		require.Equal(t, mavenFileTestCore, r.URL.Path)
 		batch := strings.Split(r.URL.Query().Get("pulp_href__in"), ",")
 		require.LessOrEqual(t, len(batch), 100)
-		metadataOffsets = append(metadataOffsets, strconv.Itoa(len(batch))+":"+strconv.Itoa(offset))
+		metadataPages++
+		if offset == 0 {
+			metadataBatches = append(metadataBatches, batch)
+		}
 		results := []map[string]any{}
 		for _, href := range batch[offset:min(offset+30, len(batch))] {
 			i, ok := byHref[href]
@@ -303,13 +307,103 @@ func TestListMavenPackageFilesMetadataBatchesAndCappedPages(t *testing.T) {
 	files, err := client.ListMavenPackageFiles(context.Background(), mavenFileTestBase, mavenFileTestGroup, mavenFileTestName, mavenFileTestRelease)
 	require.NoError(t, err)
 	require.Len(t, files, count)
-	assert.Equal(t, []string{"100:0", "100:30", "100:60", "100:90", "3:0"}, metadataOffsets)
+	assert.Greater(t, metadataPages, len(metadataBatches), "metadata batches must still consume capped upstream pages")
 	for i, file := range files {
 		require.NotNil(t, file.Size)
 		assert.Equal(t, int64(i), *file.Size)
 		require.NotNil(t, file.Sha256)
 		assert.Equal(t, fmt.Sprintf("%064x", i), *file.Sha256)
 	}
+}
+
+func TestListMavenPackageFilesMetadataRequestLineLimit(t *testing.T) {
+	for _, domain := range []string{"lightwell", strings.Repeat("d", 200)} {
+		t.Run(fmt.Sprintf("domain-length-%d", len(domain)), func(t *testing.T) {
+			const count = 103
+			corePath := "/api/pulp/" + domain + "/api/v3/artifacts/"
+			contentPath := "/api/pulp/" + domain + "/api/v3/content/maven/artifact/"
+			versionHref := "/api/pulp/" + domain + "/api/v3/repositories/maven/maven/00000000-0000-0000-0000-000000000000/versions/4/"
+			rows := make([]map[string]any, count)
+			byHref := map[string]int{}
+			var expectedHrefs []string
+			for i := range rows {
+				identity := fmt.Sprintf("00000000-0000-0000-0000-%012d", i)
+				rows[i] = mavenInventoryRow(fmt.Sprintf("artifact-%03d.jar", i), identity)
+				rows[i]["pulp_href"] = contentPath + identity + "/"
+				href := corePath + identity + "/"
+				rows[i]["artifact"] = href
+				byHref[href] = i
+				expectedHrefs = append(expectedHrefs, href)
+			}
+			metadataRequests, oversizedRequests := 0, 0
+			var requestedHrefs []string
+			client := pythonInventoryTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+				// httptest accepts longer URLs than Pulp's default Gunicorn
+				// configuration, so enforce the real 4094-byte request-line limit.
+				if len(r.Method+" "+r.RequestURI+" "+r.Proto) > 4094 {
+					oversizedRequests++
+					http.Error(w, "Request Line is too large", http.StatusBadRequest)
+					return
+				}
+				if r.URL.Path == "/api/pulp/"+domain+"/api/v3/distributions/" {
+					writePythonInventoryJSON(t, w, map[string]any{"count": 1, "results": []map[string]any{{
+						"name": mavenFileTestBase, "base_path": mavenFileTestBase, "repository_version": versionHref,
+					}}})
+					return
+				}
+				offset, err := strconv.Atoi(r.URL.Query().Get("offset"))
+				require.NoError(t, err)
+				if r.URL.Path == contentPath {
+					writePythonInventoryJSON(t, w, map[string]any{"count": count, "results": rows[offset:min(offset+100, count)]})
+					return
+				}
+				require.Equal(t, corePath, r.URL.Path)
+				metadataRequests++
+				assert.Equal(t, versionHref, r.URL.Query().Get("repository_version"))
+				batch := strings.Split(r.URL.Query().Get("pulp_href__in"), ",")
+				if offset == 0 {
+					requestedHrefs = append(requestedHrefs, batch...)
+				}
+				results := []map[string]any{}
+				for _, href := range batch[offset:min(offset+7, len(batch))] {
+					i, ok := byHref[href]
+					require.True(t, ok)
+					results = append(results, map[string]any{"pulp_href": href, "file": "internal/path", "size": i,
+						"sha256": fmt.Sprintf("%064x", i),
+					})
+				}
+				writePythonInventoryJSON(t, w, map[string]any{"count": len(batch), "results": results})
+			}).WithDomain(domain)
+			files, err := client.ListMavenPackageFiles(context.Background(), mavenFileTestBase, mavenFileTestGroup, mavenFileTestName, mavenFileTestRelease)
+			require.NoError(t, err)
+			assert.Zero(t, oversizedRequests)
+			assert.Greater(t, metadataRequests, 1)
+			assert.Len(t, requestedHrefs, count, "each artifact must be included in exactly one batch")
+			assert.ElementsMatch(t, expectedHrefs, requestedHrefs)
+			require.Len(t, files, count)
+			for i, file := range files {
+				require.NotNil(t, file.Size)
+				assert.Equal(t, int64(i), *file.Size)
+				require.NotNil(t, file.Sha256)
+				assert.Equal(t, fmt.Sprintf("%064x", i), *file.Sha256)
+			}
+		})
+	}
+}
+
+func TestListMavenPackageFilesRejectsOversizedMetadataFilter(t *testing.T) {
+	row := mavenInventoryRow("artifact.jar", "one")
+	row["artifact"] = mavenFileTestCore + strings.Repeat("x", 4094) + "/"
+	client := pythonInventoryTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if serveMavenFileMapping(t, w, r) {
+			return
+		}
+		require.Equal(t, mavenFileTestContent, r.URL.Path, "oversized metadata filters must not be sent")
+		writePythonInventoryJSON(t, w, map[string]any{"count": 1, "results": []map[string]any{row}})
+	})
+	files, err := client.ListMavenPackageFiles(context.Background(), mavenFileTestBase, mavenFileTestGroup, mavenFileTestName, mavenFileTestRelease)
+	require.ErrorContains(t, err, "exceeds request-line limit")
+	assert.Nil(t, files)
 }
 
 func TestListMavenPackageFilesConflictingArtifactMetadata(t *testing.T) {
