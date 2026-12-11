@@ -515,6 +515,178 @@ func TestImportRepo(t *testing.T) {
 	}
 }
 
+func TestUnversionedMavenStateToken(t *testing.T) {
+	ctx := context.Background()
+	repoHref := "/repo/href/"
+	updated := time.Date(2026, 12, 1, 21, 0, 36, 334486000, time.UTC)
+
+	t.Run("packages present", func(t *testing.T) {
+		mp := pulp_client.NewMockPulpClient(t)
+		mp.On("GetMavenRepositoryMetrics", mock.Anything, repoHref).Return(zest.MavenRepositoryMetricsResponse{BuildCount: 7}, nil)
+		mp.On("GetMavenNewestPackageLastUpdated", mock.Anything, repoHref).Return(updated, true, nil)
+		got, err := unversionedMavenStateToken(ctx, mp, repoHref)
+		assert.NoError(t, err)
+		assert.Equal(t, "unversioned|7|"+updated.UTC().Format(time.RFC3339Nano), got)
+	})
+
+	t.Run("empty repo has a stable token", func(t *testing.T) {
+		mp := pulp_client.NewMockPulpClient(t)
+		mp.On("GetMavenRepositoryMetrics", mock.Anything, repoHref).Return(zest.MavenRepositoryMetricsResponse{BuildCount: 0}, nil)
+		mp.On("GetMavenNewestPackageLastUpdated", mock.Anything, repoHref).Return(time.Time{}, false, nil)
+		got, err := unversionedMavenStateToken(ctx, mp, repoHref)
+		assert.NoError(t, err)
+		assert.Equal(t, "unversioned|0|", got)
+	})
+
+	t.Run("metrics error propagates", func(t *testing.T) {
+		mp := pulp_client.NewMockPulpClient(t)
+		mp.On("GetMavenRepositoryMetrics", mock.Anything, repoHref).Return(zest.MavenRepositoryMetricsResponse{}, fmt.Errorf("boom"))
+		_, err := unversionedMavenStateToken(ctx, mp, repoHref)
+		assert.Error(t, err)
+	})
+}
+
+func TestImportRepoUnversioned(t *testing.T) {
+	origLoad := loadMavenCentralMetadata
+	t.Cleanup(func() { loadMavenCentralMetadata = origLoad })
+	loadMavenCentralMetadata = func(context.Context, string, string, string) (handler.MavenCentralMetadata, error) {
+		return handler.MavenCentralMetadata{}, nil
+	}
+
+	repoHref := "/repo/href/"
+	updated := time.Date(2026, 12, 1, 21, 0, 36, 334486000, time.UTC)
+	token := "unversioned|7|" + updated.UTC().Format(time.RFC3339Nano)
+
+	type mocks struct {
+		pulp *pulp_client.MockPulpClient
+		rc   *dao.MockRepositoryConfigDao
+		repo *dao.MockRepositoryDao
+		lw   *dao.MockLightwellPackageDao
+		mvn  *dao.MockMavenPackagesDao
+		reg  *dao.DaoRegistry
+	}
+	newMocks := func(t *testing.T) mocks {
+		m := mocks{
+			pulp: pulp_client.NewMockPulpClient(t),
+			rc:   dao.NewMockRepositoryConfigDao(t),
+			repo: dao.NewMockRepositoryDao(t),
+			lw:   dao.NewMockLightwellPackageDao(t),
+			mvn:  dao.NewMockMavenPackagesDao(t),
+		}
+		m.reg = &dao.DaoRegistry{
+			RepositoryConfig: m.rc,
+			Repository:       m.repo,
+			LightwellPackage: m.lw,
+			MavenPackages:    m.mvn,
+		}
+		return m
+	}
+	// expectTokenBuild wires the two calls that build the unversioned Maven token (build_count = 7, newest = updated).
+	expectTokenBuild := func(m mocks) {
+		m.pulp.On("GetMavenRepositoryMetrics", mock.Anything, repoHref).Return(zest.MavenRepositoryMetricsResponse{BuildCount: 7}, nil)
+		m.pulp.On("GetMavenNewestPackageLastUpdated", mock.Anything, repoHref).Return(updated, true, nil)
+	}
+	// expectFetchAndSync wires the repo-scoped flat fetch and the mirror sync.
+	expectFetchAndSync := func(m mocks, repoConfigUUID string) {
+		m.pulp.On("ListMavenFlatPackages", mock.Anything, repoHref).Return(zest.PaginatedMavenRepositoryFlatPackageResponseList{
+			Results: []zest.MavenRepositoryFlatPackageResponse{{
+				GroupId:     "org.test",
+				ArtifactId:  "test-artifact",
+				Version:     "1.0",
+				LastUpdated: updated,
+			}},
+			Count: 1,
+		}, nil)
+		m.mvn.On("Fetch", mock.Anything, "org.test", "test-artifact").Return(nil, nil)
+		m.lw.On("SyncPackagesForRepository", mock.Anything, repoConfigUUID, mock.Anything).Return(nil)
+	}
+	// expectCounts wires the post-import recount; counts match stored so no UpdateCounts is expected.
+	expectCountsUnchanged := func(m mocks, repoConfigUUID string) {
+		m.lw.On("InternalOnlyCountStoredContent", mock.Anything, repoConfigUUID).Return(1, 1, 1, nil)
+	}
+
+	mavenRepo := func(uuid string) dao.LightwellRepoToImport {
+		return dao.LightwellRepoToImport{
+			RepoConfigUUID: uuid,
+			RepositoryUUID: "repo-" + uuid,
+			OrgID:          "org1",
+			Name:           "unv-repo",
+			ContentType:    config.ContentTypeMaven,
+			BasePath:       "test/path",
+			PackageCount:   1,
+			BuildCount:     1,
+			VersionCount:   1,
+		}
+	}
+
+	t.Run("first import of an unversioned maven repo stamps the token", func(t *testing.T) {
+		m := newMocks(t)
+		repo := mavenRepo("uuid-u1")
+		repo.LastImportRepositoryVersion = ""
+		m.pulp.On("ResolveRepositoryFromBasePath", mock.Anything, repo.BasePath).Return(&repoHref, nil)
+		m.pulp.On("GetLatestVersionHref", mock.Anything, repoHref).Return(strPtr(""), nil)
+		expectTokenBuild(m)
+		expectFetchAndSync(m, repo.RepoConfigUUID)
+		expectCountsUnchanged(m, repo.RepoConfigUUID)
+		m.rc.On("InternalOnly_UpdateLastImportRepositoryVersion", mock.Anything, repo.RepoConfigUUID, token, "").Return(nil)
+
+		assert.NoError(t, importRepo(context.Background(), m.reg, m.pulp, repo, false, ""))
+	})
+
+	t.Run("unchanged token skips the import", func(t *testing.T) {
+		m := newMocks(t)
+		repo := mavenRepo("uuid-u2")
+		repo.LastImportRepositoryVersion = token // already imported this state
+		m.pulp.On("ResolveRepositoryFromBasePath", mock.Anything, repo.BasePath).Return(&repoHref, nil)
+		m.pulp.On("GetLatestVersionHref", mock.Anything, repoHref).Return(strPtr(""), nil)
+		expectTokenBuild(m)
+		expectCountsUnchanged(m, repo.RepoConfigUUID)
+
+		assert.NoError(t, importRepo(context.Background(), m.reg, m.pulp, repo, false, ""))
+	})
+
+	t.Run("changed token triggers a re-import", func(t *testing.T) {
+		m := newMocks(t)
+		repo := mavenRepo("uuid-u3")
+		repo.LastImportRepositoryVersion = "unversioned|6|2026-11-01T00:00:00Z" // older state
+		m.pulp.On("ResolveRepositoryFromBasePath", mock.Anything, repo.BasePath).Return(&repoHref, nil)
+		m.pulp.On("GetLatestVersionHref", mock.Anything, repoHref).Return(strPtr(""), nil)
+		expectTokenBuild(m)
+		expectFetchAndSync(m, repo.RepoConfigUUID)
+		expectCountsUnchanged(m, repo.RepoConfigUUID)
+		m.rc.On("InternalOnly_UpdateLastImportRepositoryVersion", mock.Anything, repo.RepoConfigUUID, token, "").Return(nil)
+
+		assert.NoError(t, importRepo(context.Background(), m.reg, m.pulp, repo, false, ""))
+	})
+
+	t.Run("force re-imports an unchanged unversioned repo", func(t *testing.T) {
+		m := newMocks(t)
+		repo := mavenRepo("uuid-u4")
+		repo.LastImportRepositoryVersion = token // unchanged, but forced
+		m.pulp.On("ResolveRepositoryFromBasePath", mock.Anything, repo.BasePath).Return(&repoHref, nil)
+		m.pulp.On("GetLatestVersionHref", mock.Anything, repoHref).Return(strPtr(""), nil)
+		expectTokenBuild(m)
+		expectFetchAndSync(m, repo.RepoConfigUUID)
+		expectCountsUnchanged(m, repo.RepoConfigUUID)
+		m.rc.On("InternalOnly_UpdateLastImportRepositoryVersion", mock.Anything, repo.RepoConfigUUID, token, "").Return(nil)
+
+		assert.NoError(t, importRepo(context.Background(), m.reg, m.pulp, repo, true, ""))
+	})
+
+	t.Run("unversioned non-maven repo is skipped with counts kept current", func(t *testing.T) {
+		m := newMocks(t)
+		repo := mavenRepo("uuid-u5")
+		repo.ContentType = config.ContentTypePython
+		repo.LastImportRepositoryVersion = ""
+		m.pulp.On("ResolveRepositoryFromBasePath", mock.Anything, repo.BasePath).Return(&repoHref, nil)
+		m.pulp.On("GetLatestVersionHref", mock.Anything, repoHref).Return(strPtr(""), nil)
+		// No metrics / newest / fetch / sync / stamp calls: it must bail out before building a token.
+		expectCountsUnchanged(m, repo.RepoConfigUUID)
+
+		assert.NoError(t, importRepo(context.Background(), m.reg, m.pulp, repo, false, ""))
+	})
+}
+
 func strPtr(s string) *string {
 	return &s
 }

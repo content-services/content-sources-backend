@@ -151,15 +151,43 @@ func importRepo(ctx context.Context, daoReg *dao.DaoRegistry, pulpClient pulp_cl
 	if err != nil {
 		return err
 	}
+
+	// stateToken is the value compared against LastImportRepositoryVersion and stored after an
+	// import. For a versioned repository it is the latest version href (unchanged behavior).
+	// versionHref is the repository version passed to the fetch path; it is empty for an
+	// unversioned repository, which has no repository version.
+	stateToken := currentVersion
+	versionHref := ""
+	if currentVersion != nil {
+		versionHref = *currentVersion
+	}
+
+	// An unversioned repository has no latest version href. There is no repository version to
+	// diff, so change detection uses a synthetic content token instead. Only Maven is supported;
+	// Python and npm still depend on a repository version for their fetch.
+	if currentVersion != nil && *currentVersion == "" {
+		if repo.ContentType != config.ContentTypeMaven {
+			log.Warn().Str("repo", repo.Name).Str("content_type", repo.ContentType).
+				Msg("unversioned lightwell repo is only supported for maven, skipping")
+			return saveStoredContentCounts(ctx, daoReg, repo)
+		}
+		token, err := unversionedMavenStateToken(ctx, pulpClient, *repoHref)
+		if err != nil {
+			return err
+		}
+		stateToken = &token
+		versionHref = ""
+	}
+
 	// A new options.lightwell_package_import_force_at value forces this repository once.
 	// The stored value is that request, so the same value does not force it again.
 	requested := forceRequest != "" && repo.PackageImportForcedAt != forceRequest
 	forced := force || requested
-	if !shouldImport(currentVersion, repo.LastImportRepositoryVersion, forced) {
+	if !shouldImport(stateToken, repo.LastImportRepositoryVersion, forced) {
 		return saveStoredContentCounts(ctx, daoReg, repo)
 	}
 
-	if err := syncRepoPackages(ctx, daoReg, pulpClient, repo, *repoHref, *currentVersion, forced); err != nil {
+	if err := syncRepoPackages(ctx, daoReg, pulpClient, repo, *repoHref, versionHref, forced); err != nil {
 		return err
 	}
 	// Counts are saved before the version stamp. A failure here leaves the repository
@@ -167,7 +195,28 @@ func importRepo(ctx context.Context, daoReg *dao.DaoRegistry, pulpClient pulp_cl
 	if err := saveStoredContentCounts(ctx, daoReg, repo); err != nil {
 		return err
 	}
-	return daoReg.RepositoryConfig.InternalOnly_UpdateLastImportRepositoryVersion(ctx, repo.RepoConfigUUID, *currentVersion, forceRequest)
+	return daoReg.RepositoryConfig.InternalOnly_UpdateLastImportRepositoryVersion(ctx, repo.RepoConfigUUID, *stateToken, forceRequest)
+}
+
+// unversionedMavenStateToken builds a change-detection token for an unversioned Maven repository.
+// The token combines the distinct GAV build count with the newest package membership time, so it
+// changes when a package is added (newest time advances), removed (count drops), or swapped (an
+// add always advances the newest time). It replaces the latest version href that versioned
+// repositories diff against.
+func unversionedMavenStateToken(ctx context.Context, pulpClient pulp_client.PulpClient, repoHref string) (string, error) {
+	metrics, err := pulpClient.GetMavenRepositoryMetrics(ctx, repoHref)
+	if err != nil {
+		return "", err
+	}
+	newest, ok, err := pulpClient.GetMavenNewestPackageLastUpdated(ctx, repoHref)
+	if err != nil {
+		return "", err
+	}
+	updated := ""
+	if ok {
+		updated = newest.UTC().Format(time.RFC3339Nano)
+	}
+	return fmt.Sprintf("unversioned|%d|%s", metrics.GetBuildCount(), updated), nil
 }
 
 // syncRepoPackages writes the packages in currentVersion to the mirror.
