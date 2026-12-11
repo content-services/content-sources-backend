@@ -143,6 +143,7 @@ type FeatureSet struct {
 	AdminJfrogUpload                      Feature `mapstructure:"admin_jfrog_upload"`
 	AdminSonatypeUpload                   Feature `mapstructure:"admin_sonatype_upload"`
 	AdminLensDemandSignals                Feature `mapstructure:"admin_lens_demand_signals"`
+	LightwellLensCoverageTracking         Feature `mapstructure:"lightwell_lens_coverage_tracking"`
 }
 
 type Feature struct {
@@ -651,6 +652,10 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("features.lightwell_lens.accounts", nil)
 	v.SetDefault("features.lightwell_lens.organizations", nil)
 	v.SetDefault("features.lightwell_lens.users", nil)
+	v.SetDefault("features.lightwell_lens_coverage_tracking.enabled", false)
+	v.SetDefault("features.lightwell_lens_coverage_tracking.accounts", nil)
+	v.SetDefault("features.lightwell_lens_coverage_tracking.organizations", nil)
+	v.SetDefault("features.lightwell_lens_coverage_tracking.users", nil)
 	v.SetDefault("features.lightwell_store_uploads.enabled", false)
 	v.SetDefault("features.lightwell_store_uploads.accounts", nil)
 	v.SetDefault("features.lightwell_store_uploads.organizations", nil)

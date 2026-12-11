@@ -13,6 +13,13 @@
  */
 
 import { mapValues } from '../runtime';
+import type { ApiEcosystemCoveragePercentages } from './ApiEcosystemCoveragePercentages';
+import {
+    ApiEcosystemCoveragePercentagesFromJSON,
+    ApiEcosystemCoveragePercentagesFromJSONTyped,
+    ApiEcosystemCoveragePercentagesToJSON,
+    ApiEcosystemCoveragePercentagesToJSONTyped,
+} from './ApiEcosystemCoveragePercentages';
 import type { ApiCveCount } from './ApiCveCount';
 import {
     ApiCveCountFromJSON,
@@ -59,11 +66,23 @@ export interface ApiCoverageReportResponse {
      */
     createdAt?: string;
     /**
+     * 
+     * @type {string}
+     * @memberof ApiCoverageReportResponse
+     */
+    createdBy?: string;
+    /**
      * Count of CVEs fixed in remediated repos across covered packages, by severity
      * @type {ApiCveCount}
      * @memberof ApiCoverageReportResponse
      */
     cveSummary?: ApiCveCount;
+    /**
+     * Per-ecosystem percentages, in the same order as ecosystem_coverage_summary
+     * @type {Array<ApiEcosystemCoveragePercentages>}
+     * @memberof ApiCoverageReportResponse
+     */
+    ecosystemCoveragePercentages?: Array<ApiEcosystemCoveragePercentages>;
     /**
      * Per-ecosystem breakdown
      * @type {Array<ApiEcosystemCoverageSummary>}
@@ -76,6 +95,12 @@ export interface ApiCoverageReportResponse {
      * @memberof ApiCoverageReportResponse
      */
     exactMatches?: number;
+    /**
+     * 
+     * @type {string}
+     * @memberof ApiCoverageReportResponse
+     */
+    filename?: string;
     /**
      * Detected manifest format
      * @type {string}
@@ -141,9 +166,12 @@ export function ApiCoverageReportResponseFromJSONTyped(json: any, ignoreDiscrimi
         'analysisTaskUuid': json['analysis_task_uuid'] == null ? undefined : json['analysis_task_uuid'],
         'completedAt': json['completed_at'] == null ? undefined : json['completed_at'],
         'createdAt': json['created_at'] == null ? undefined : json['created_at'],
+        'createdBy': json['created_by'] == null ? undefined : json['created_by'],
         'cveSummary': json['cve_summary'] == null ? undefined : ApiCveCountFromJSON(json['cve_summary']),
+        'ecosystemCoveragePercentages': json['ecosystem_coverage_percentages'] == null ? undefined : ((json['ecosystem_coverage_percentages'] as Array<any>).map(ApiEcosystemCoveragePercentagesFromJSON)),
         'ecosystemCoverageSummary': json['ecosystem_coverage_summary'] == null ? undefined : ((json['ecosystem_coverage_summary'] as Array<any>).map(ApiEcosystemCoverageSummaryFromJSON)),
         'exactMatches': json['exact_matches'] == null ? undefined : json['exact_matches'],
+        'filename': json['filename'] == null ? undefined : json['filename'],
         'inputFormat': json['input_format'] == null ? undefined : json['input_format'],
         'partialMatches': json['partial_matches'] == null ? undefined : json['partial_matches'],
         'skippedEntries': json['skipped_entries'] == null ? undefined : json['skipped_entries'],
@@ -169,9 +197,12 @@ export function ApiCoverageReportResponseToJSONTyped(value?: ApiCoverageReportRe
         'analysis_task_uuid': value['analysisTaskUuid'],
         'completed_at': value['completedAt'],
         'created_at': value['createdAt'],
+        'created_by': value['createdBy'],
         'cve_summary': ApiCveCountToJSON(value['cveSummary']),
+        'ecosystem_coverage_percentages': value['ecosystemCoveragePercentages'] == null ? undefined : ((value['ecosystemCoveragePercentages'] as Array<any>).map(ApiEcosystemCoveragePercentagesToJSON)),
         'ecosystem_coverage_summary': value['ecosystemCoverageSummary'] == null ? undefined : ((value['ecosystemCoverageSummary'] as Array<any>).map(ApiEcosystemCoverageSummaryToJSON)),
         'exact_matches': value['exactMatches'],
+        'filename': value['filename'],
         'input_format': value['inputFormat'],
         'partial_matches': value['partialMatches'],
         'skipped_entries': value['skippedEntries'],

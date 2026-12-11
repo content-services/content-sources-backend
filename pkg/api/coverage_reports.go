@@ -4,6 +4,8 @@ import "time"
 
 // CoverageReportResponse represents the coverage report
 type CoverageReportResponse struct {
+	CreatedBy                    *string                        `json:"created_by,omitempty"`
+	Filename                     *string                        `json:"filename,omitempty"`
 	SkippedEntries               *int                           `json:"skipped_entries,omitempty"` // Package entries skipped because no usable identity could be extracted; absent for older reports
 	UUID                         string                         `json:"uuid"`
 	Status                       string                         `json:"status"`                         // Coverage analysis task status
@@ -97,4 +99,16 @@ type ListCoverageReportPackagesRequest struct {
 // CreateCoverageReportRequest represents the request for creating a coverage report
 type CreateCoverageReportRequest struct {
 	File string `form:"file" validate:"required"` // Manifest file
+}
+
+// CoverageReportCollectionResponse represents a paginated collection of coverage reports
+type CoverageReportCollectionResponse struct {
+	Data  []CoverageReportResponse `json:"data"`
+	Meta  ResponseMetadata         `json:"meta"`
+	Links Links                    `json:"links"`
+}
+
+func (r *CoverageReportCollectionResponse) SetMetadata(meta ResponseMetadata, links Links) {
+	r.Meta = meta
+	r.Links = links
 }

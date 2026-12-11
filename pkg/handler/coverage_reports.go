@@ -20,6 +20,7 @@ import (
 	"github.com/content-services/content-sources-backend/pkg/utils"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
+	"github.com/redhatinsights/platform-go-middlewares/v2/identity"
 )
 
 const maxCoverageUploadSizeBytes = 15 * 1024 * 1024 // 15 MiB
@@ -46,6 +47,24 @@ func checkLightwellLensAccessible(fsClient feature_service_client.FeatureService
 	}
 }
 
+func getCreatedBy(c echo.Context) string {
+	id := identity.Get(c.Request().Context())
+	if id.Identity.User != nil && id.Identity.User.Username != "" {
+		return id.Identity.User.Username
+	} else if id.Identity.ServiceAccount != nil {
+		return id.Identity.ServiceAccount.Username
+	}
+	return ""
+}
+
+func isOrgAdmin(c echo.Context) bool {
+	id := identity.Get(c.Request().Context())
+	if id.Identity.User != nil && id.Identity.User.OrgAdmin {
+		return true
+	}
+	return false
+}
+
 func RegisterCoverageReportRoutes(engine *echo.Group, daoReg *dao.DaoRegistry, taskClient *client.TaskClient, s3Client s3_client.S3Client, fsClient *feature_service_client.FeatureServiceClient, middleware ...echo.MiddlewareFunc) {
 	if fsClient == nil {
 		panic("fsClient is nil")
@@ -60,6 +79,8 @@ func RegisterCoverageReportRoutes(engine *echo.Group, daoReg *dao.DaoRegistry, t
 	addRepoRoute(engine, http.MethodPost, "/coverage_reports/", ch.createCoverageReport, rbac.RbacVerbRead, routeMiddleware...)
 	addRepoRoute(engine, http.MethodGet, "/coverage_reports/:uuid", ch.getCoverageReport, rbac.RbacVerbRead, routeMiddleware...)
 	addRepoRoute(engine, http.MethodGet, "/coverage_reports/:uuid/packages", ch.listCoverageReportPackages, rbac.RbacVerbRead, routeMiddleware...)
+	addRepoRoute(engine, http.MethodGet, "/coverage_reports/", ch.listCoverageReports, rbac.RbacVerbRead, routeMiddleware...)
+	addRepoRoute(engine, http.MethodDelete, "/coverage_reports/:uuid", ch.deleteCoverageReport, rbac.RbacVerbRead, routeMiddleware...)
 }
 
 // CreateCoverageReport godoc
@@ -134,7 +155,7 @@ func (ch *CoverageReportHandler) createCoverageReport(c echo.Context) error {
 	sha256Hex := hex.EncodeToString(hash.Sum(nil))
 	sizeBytes := n
 
-	reportParams := dao.CreateCoverageReportParams{OrgID: orgID}
+	reportParams := dao.CreateCoverageReportParams{OrgID: orgID, CreatedBy: utils.Ptr(getCreatedBy(c)), Filename: utils.Ptr(fileHeader.Filename)}
 	if accountID != "" {
 		reportParams.AccountID = utils.Ptr(accountID)
 	}
@@ -215,6 +236,58 @@ func (ch *CoverageReportHandler) listCoverageReportPackages(c echo.Context) erro
 	}
 
 	return c.JSON(http.StatusOK, SetCollectionResponseMetadataForPage(&response, c, pageData, totalCount))
+}
+
+// ListCoverageReports godoc
+// @Summary      List coverage reports
+// @ID           listCoverageReports
+// @Description  List coverage reports.
+// @Tags         coverage_reports
+// @Produce      json
+// @Param        offset query int false "Starting point for pagination. Default: 0"
+// @Param        limit query int false "Number of items per page. Default: 100, maximum: 100"
+// @Success      200 {object} api.CoverageReportCollectionResponse
+// @Failure      400 {object} ce.ErrorResponse
+// @Failure      428 {object} ce.ErrorResponse
+// @Failure      500 {object} ce.ErrorResponse
+// @Router       /coverage_reports/ [get]
+func (ch *CoverageReportHandler) listCoverageReports(c echo.Context) error {
+	_, orgID := GetAccountIdOrgId(c)
+	createdBy := getCreatedBy(c)
+	isAdmin := isOrgAdmin(c)
+
+	pageData := ParsePagination(c)
+
+	resp, total, err := ch.DaoRegistry.CoverageReport.List(c.Request().Context(), orgID, createdBy, isAdmin, pageData)
+	if err != nil {
+		return ce.NewErrorResponse(ce.HttpCodeForDaoError(err), "Error listing coverage reports", err.Error())
+	}
+
+	return c.JSON(http.StatusOK, SetCollectionResponseMetadataForPage(&resp, c, pageData, total))
+}
+
+// DeleteCoverageReport godoc
+// @Summary      Delete coverage report
+// @ID           deleteCoverageReport
+// @Description  Delete a coverage report.
+// @Tags         coverage_reports
+// @Produce      json
+// @Param        uuid path string true "Coverage report UUID"
+// @Success      204
+// @Failure      404 {object} ce.ErrorResponse
+// @Failure      428 {object} ce.ErrorResponse
+// @Failure      500 {object} ce.ErrorResponse
+// @Router       /coverage_reports/{uuid} [delete]
+func (ch *CoverageReportHandler) deleteCoverageReport(c echo.Context) error {
+	_, orgID := GetAccountIdOrgId(c)
+	createdBy := getCreatedBy(c)
+	isAdmin := isOrgAdmin(c)
+
+	if err := ch.DaoRegistry.CoverageReport.Delete(c.Request().Context(), orgID, createdBy, isAdmin, c.Param("uuid")); err != nil {
+		return ce.NewErrorResponse(ce.HttpCodeForDaoError(err), "Error deleting coverage report", err.Error())
+	}
+
+	return c.NoContent(http.StatusNoContent)
 }
 
 func (ch *CoverageReportHandler) enqueueCoverageAnalysisEvent(c echo.Context, report api.CoverageReportResponse, uploadUUID string, filename string, catalogSource string) uuid.UUID {

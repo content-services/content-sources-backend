@@ -25,6 +25,8 @@ const coverageReportPackageFullNameSQL = `(CASE WHEN COALESCE(namespace, '') = '
 type CreateCoverageReportParams struct {
 	OrgID     string
 	AccountID *string
+	CreatedBy *string
+	Filename  *string
 }
 
 type CreateCoverageUploadParams struct {
@@ -84,6 +86,53 @@ func (d coverageReportDaoImpl) Fetch(ctx context.Context, orgID string, uuid str
 	}
 	resp.EcosystemCoveragePercentages = percentages
 	return resp, nil
+}
+
+func (d coverageReportDaoImpl) List(ctx context.Context, orgID string, createdBy string, isOrgAdmin bool, pageData api.PaginationData) (api.CoverageReportCollectionResponse, int64, error) {
+	query := d.db.WithContext(ctx).Model(&models.CoverageReport{}).Where("org_id = ?", orgID)
+	if !isOrgAdmin {
+		query = query.Where("created_by = ?", createdBy)
+	}
+
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return api.CoverageReportCollectionResponse{}, 0, d.toApiError(err)
+	}
+
+	var reports []models.CoverageReport
+	if err := query.Order("created_at DESC").Order("uuid ASC").Offset(pageData.Offset).Limit(pageData.Limit).Find(&reports).Error; err != nil {
+		return api.CoverageReportCollectionResponse{}, 0, d.toApiError(err)
+	}
+
+	data := make([]api.CoverageReportResponse, len(reports))
+	for i, r := range reports {
+		resp := d.modelToResponse(r)
+		if r.EcosystemCoverageSummary != nil {
+			percentages, err := d.ecosystemCoveragePercentages(ctx, r.UUID, *r.EcosystemCoverageSummary)
+			if err != nil {
+				return api.CoverageReportCollectionResponse{}, 0, d.toApiError(err)
+			}
+			resp.EcosystemCoveragePercentages = percentages
+		}
+		data[i] = resp
+	}
+
+	return api.CoverageReportCollectionResponse{Data: data}, total, nil
+}
+
+func (d coverageReportDaoImpl) Delete(ctx context.Context, orgID string, createdBy string, isOrgAdmin bool, uuid string) error {
+	query := d.db.WithContext(ctx).Where("uuid = ? AND org_id = ?", uuid, orgID)
+	if !isOrgAdmin {
+		query = query.Where("created_by = ?", createdBy)
+	}
+	result := query.Delete(&models.CoverageReport{})
+	if result.Error != nil {
+		return d.toApiError(result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return d.toApiError(gorm.ErrRecordNotFound)
+	}
+	return nil
 }
 
 func (d coverageReportDaoImpl) ListPackages(ctx context.Context, orgID string, reportUUID string, pageData api.PaginationData, filterData api.ListCoverageReportPackagesRequest) (api.CoverageReportPackageCollectionResponse, int64, error) {
@@ -325,6 +374,8 @@ func (d coverageReportDaoImpl) SaveCoverageAnalysis(ctx context.Context, reportU
 func (d coverageReportDaoImpl) coverageReportCreateParamsToModels(report CreateCoverageReportParams, upload CreateCoverageUploadParams, modelReport *models.CoverageReport, modelUpload *models.CoverageUpload) {
 	modelReport.OrgID = report.OrgID
 	modelReport.AccountID = report.AccountID
+	modelReport.CreatedBy = report.CreatedBy
+	modelReport.Filename = report.Filename
 
 	modelUpload.UUID = upload.UUID
 	modelUpload.StorageKey = upload.StorageKey
@@ -334,6 +385,8 @@ func (d coverageReportDaoImpl) coverageReportCreateParamsToModels(report CreateC
 
 func (d coverageReportDaoImpl) modelToResponse(r models.CoverageReport) api.CoverageReportResponse {
 	resp := api.CoverageReportResponse{
+		CreatedBy:      r.CreatedBy,
+		Filename:       r.Filename,
 		SkippedEntries: r.SkippedEntries,
 		UUID:           r.UUID,
 		Status:         r.Status,

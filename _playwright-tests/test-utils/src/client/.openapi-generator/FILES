@@ -21,12 +21,14 @@ models/ApiAddUploadsRequest.ts
 models/ApiArtifact.ts
 models/ApiBulkRemoveRpmsRequest.ts
 models/ApiContentUnitSearchRequest.ts
+models/ApiCoverageReportCollectionResponse.ts
 models/ApiCoverageReportPackageCollectionResponse.ts
 models/ApiCoverageReportPackageResponse.ts
 models/ApiCoverageReportResponse.ts
 models/ApiCreateUploadRequest.ts
 models/ApiCveCount.ts
 models/ApiCveRange.ts
+models/ApiEcosystemCoveragePercentages.ts
 models/ApiEcosystemCoverageSummary.ts
 models/ApiExtendedReleaseArchitecture.ts
 models/ApiExtendedReleaseStream.ts
@@ -37,6 +39,8 @@ models/ApiFetchGPGKeyResponse.ts
 models/ApiGenericAttributeValidationResponse.ts
 models/ApiLightwellAdvisoryCollectionResponse.ts
 models/ApiLightwellAdvisoryResponse.ts
+models/ApiLightwellBeaconGlobalStatisticsMonth.ts
+models/ApiLightwellBeaconGlobalStatisticsResponse.ts
 models/ApiLightwellBeaconPackage.ts
 models/ApiLightwellBeaconPackageCollection.ts
 models/ApiLightwellBeaconPackageMeta.ts
@@ -44,6 +48,7 @@ models/ApiLightwellBeaconPackageVulnerability.ts
 models/ApiLightwellBeaconPackageVulnerabilityCollection.ts
 models/ApiLightwellBeaconPackageVulnerabilityMeta.ts
 models/ApiLightwellBeaconStatusResponse.ts
+models/ApiLightwellBeaconTotalVulnerabilityMonth.ts
 models/ApiLightwellBeaconVulnerabilitySummary.ts
 models/ApiLightwellCustomerIdsResponse.ts
 models/ApiLightwellLtwlsuptTicketIdsResponse.ts
