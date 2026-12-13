@@ -24,6 +24,7 @@ import (
 	"github.com/content-services/content-sources-backend/pkg/tasks/queue"
 	"github.com/content-services/content-sources-backend/pkg/test"
 	test_handler "github.com/content-services/content-sources-backend/pkg/test/handler"
+	"github.com/content-services/content-sources-backend/pkg/utils"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"github.com/redhatinsights/platform-go-middlewares/v2/identity"
@@ -51,10 +52,13 @@ func (suite *CoverageReportSuite) SetupTest() {
 	suite.tcMock = client.NewMockTaskClient(suite.T())
 	suite.fsMock = feature_service_client.NewMockFeatureServiceClient(suite.T())
 	oldLightwellEntitledFeatures := config.Get().Features.LightwellLensInternalEntitledFeatures
+	oldTrackingFeature := config.Get().Features.LightwellLensCoverageTracking
 	suite.T().Cleanup(func() {
 		config.Get().Features.LightwellLensInternalEntitledFeatures = oldLightwellEntitledFeatures
+		config.Get().Features.LightwellLensCoverageTracking = oldTrackingFeature
 	})
 	config.Get().Features.LightwellLensInternalEntitledFeatures = &[]string{"lightwell-lens"}
+	config.Get().Features.LightwellLensCoverageTracking = config.Feature{}
 	config.Get().Options.SeedLightwellCoverageReports = false
 }
 
@@ -299,7 +303,7 @@ func (suite *CoverageReportSuite) TestCreateCoverageReport() {
 		Status:    config.TaskStatusPending,
 		CreatedAt: time.Now(),
 	}
-	suite.reg.CoverageReport.On("Create", mock.Anything, mock.Anything, mock.Anything).
+	suite.reg.CoverageReport.On("Create", mock.Anything, mock.MatchedBy(func(p dao.CreateCoverageReportParams) bool { return !p.TrackingRequested }), mock.Anything).
 		Return(expectedReport, nil)
 	suite.s3Mock.On("Put", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
 	suite.tcMock.On("Enqueue", mock.MatchedBy(func(task queue.Task) bool {
@@ -324,8 +328,9 @@ func (suite *CoverageReportSuite) TestCreateCoverageReport() {
 	assert.Equal(t, expectedReport.UUID, response.UUID)
 }
 
-func (suite *CoverageReportSuite) TestCreateCoverageReportCatalogSourceDB() {
+func (suite *CoverageReportSuite) TestCreateCoverageReportWithTracking() {
 	t := suite.T()
+	config.Get().Features.LightwellLensCoverageTracking.Enabled = true
 	config.Get().Features.LightwellStoreUploads = config.Feature{Enabled: true}
 	reqBody := &bytes.Buffer{}
 	writer := multipart.NewWriter(reqBody)
@@ -334,6 +339,7 @@ func (suite *CoverageReportSuite) TestCreateCoverageReportCatalogSourceDB() {
 	_, err = part.Write([]byte(`{"bomFormat":"CycloneDX"}`))
 	require.NoError(t, err)
 	require.NoError(t, writer.WriteField("catalog_source", "db"))
+	require.NoError(t, writer.WriteField("tracking_requested", "true"))
 	require.NoError(t, writer.Close())
 
 	expectedReport := api.CoverageReportResponse{
@@ -341,7 +347,7 @@ func (suite *CoverageReportSuite) TestCreateCoverageReportCatalogSourceDB() {
 		Status:    config.TaskStatusPending,
 		CreatedAt: time.Now(),
 	}
-	suite.reg.CoverageReport.On("Create", mock.Anything, mock.Anything, mock.Anything).
+	suite.reg.CoverageReport.On("Create", mock.Anything, mock.MatchedBy(func(p dao.CreateCoverageReportParams) bool { return p.TrackingRequested }), mock.Anything).
 		Return(expectedReport, nil)
 	suite.s3Mock.On("Put", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
 	suite.tcMock.On("Enqueue", mock.MatchedBy(func(task queue.Task) bool {
@@ -552,6 +558,156 @@ func (suite *CoverageReportSuite) TestListCoverageReportsNotAccessible() {
 	assert.Contains(t, string(body), "Neither the user nor account is allowed")
 }
 
+func (suite *CoverageReportSuite) TestListSessions() {
+	t := suite.T()
+	expected := api.CoverageReportSessionCollectionResponse{Data: []api.CoverageReportSessionResponse{
+		{
+			UUID: "550e8400-e29b-41d4-a716-446655440000", DisplayName: "manifest.csv",
+			InitialCoveredCount: utils.Ptr(0),
+			LastReport:          &api.CoverageReportResponse{UUID: "550e8400-e29b-41d4-a716-446655440001", Status: "completed"},
+		},
+	}}
+	suite.reg.CoverageReport.On("ListSessions", test.MockCtx(), test_handler.MockOrgId, "user", false,
+		api.PaginationData{Limit: DefaultLimit, Offset: DefaultOffset, SortBy: DefaultSortBy}, api.ListCoverageReportSessionsRequest{}).
+		Return(expected, int64(1), nil).Once()
+
+	req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("%s/coverage_report_sessions/", api.FullRootPath()), nil)
+	req.Header.Set(api.IdentityHeader, test_handler.EncodedIdentity(t))
+
+	code, body, err := suite.serveCoverageReportRouter(req, true, true)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, code)
+
+	var resp api.CoverageReportSessionCollectionResponse
+	require.NoError(t, json.Unmarshal(body, &resp))
+	require.Len(t, resp.Data, 1)
+	assert.Equal(t, "manifest.csv", resp.Data[0].DisplayName)
+	assert.Equal(t, utils.Ptr(0), resp.Data[0].InitialCoveredCount)
+	require.NotNil(t, resp.Data[0].LastReport)
+	assert.Equal(t, "550e8400-e29b-41d4-a716-446655440001", resp.Data[0].LastReport.UUID)
+	assert.Equal(t, int64(1), resp.Meta.Count)
+}
+
+func (suite *CoverageReportSuite) TestListSessionsWithFilters() {
+	t := suite.T()
+	for _, value := range []string{"active", "pending", "disabled", "invalid", ""} {
+		wantStatus := http.StatusBadRequest
+		if value != "invalid" {
+			wantStatus = http.StatusOK
+			filter := api.ListCoverageReportSessionsRequest{Search: "manifest", TrackingStatus: api.CoverageTrackingStatus(value)}
+			suite.reg.CoverageReport.On("ListSessions", test.MockCtx(), test_handler.MockOrgId, "user", false, mock.Anything, filter).
+				Return(api.CoverageReportSessionCollectionResponse{}, int64(0), nil).Once()
+		}
+		req := httptest.NewRequest(http.MethodGet, api.FullRootPath()+"/coverage_report_sessions/?search=manifest&tracking_status="+value, nil)
+		req.Header.Set(api.IdentityHeader, test_handler.EncodedIdentity(t))
+		code, _, err := suite.serveCoverageReportRouter(req, true, true)
+		require.NoError(t, err)
+		assert.Equal(t, wantStatus, code)
+	}
+}
+
+func (suite *CoverageReportSuite) TestListSessionsNotAccessible() {
+	t := suite.T()
+	suite.fsMock.On("GetEntitledFeatures", mock.Anything, test_handler.MockOrgId).Return([]string{}, nil).Once()
+
+	req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("%s/coverage_report_sessions/", api.FullRootPath()), nil)
+	req.Header.Set(api.IdentityHeader, test_handler.EncodedIdentity(t))
+
+	code, body, err := suite.serveCoverageReportRouter(req, true, false)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusBadRequest, code)
+	assert.Contains(t, string(body), "Neither the user nor account is allowed")
+}
+
+func (suite *CoverageReportSuite) TestUpdateSessionTrackingStatus() {
+	t := suite.T()
+	sessionUUID := "550e8400-e29b-41d4-a716-446655440000"
+	config.Get().Features.LightwellLensCoverageTracking.Enabled = true
+
+	for _, tc := range []struct {
+		enabled bool
+		status  int
+		err     error
+	}{
+		{false, http.StatusNoContent, nil},
+		{true, http.StatusBadRequest, &ce.DaoError{BadValidation: true, Message: "Tracking can only be requested at upload."}},
+	} {
+		suite.reg.CoverageReport.On("UpdateSession", test.MockCtx(), test_handler.MockOrgId,
+			"user", false, sessionUUID, api.UpdateCoverageReportSessionRequest{TrackingEnabled: utils.Ptr(tc.enabled)}).
+			Return(tc.err).Once()
+
+		reqBody, err := json.Marshal(api.UpdateCoverageReportSessionRequest{TrackingEnabled: utils.Ptr(tc.enabled)})
+		require.NoError(t, err)
+
+		req := httptest.NewRequest(http.MethodPatch, api.FullRootPath()+"/coverage_report_sessions/"+sessionUUID,
+			bytes.NewReader(reqBody))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set(api.IdentityHeader, test_handler.EncodedIdentity(t))
+
+		code, _, err := suite.serveCoverageReportRouter(req, true, true)
+		require.NoError(t, err)
+		assert.Equal(t, tc.status, code)
+	}
+}
+
+func (suite *CoverageReportSuite) TestUpdateSessionDisplayName() {
+	t := suite.T()
+	sessionUUID := uuid.NewString()
+	config.Get().Features.LightwellLensCoverageTracking.Enabled = false
+
+	suite.reg.CoverageReport.On("UpdateSession", test.MockCtx(), test_handler.MockOrgId, "user", false,
+		sessionUUID, api.UpdateCoverageReportSessionRequest{DisplayName: utils.Ptr("Production dependencies")}).Return(nil).Once()
+
+	req := httptest.NewRequest(http.MethodPatch, api.FullRootPath()+"/coverage_report_sessions/"+sessionUUID,
+		bytes.NewBufferString(`{"display_name":"Production dependencies"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(api.IdentityHeader, test_handler.EncodedIdentity(t))
+
+	code, _, err := suite.serveCoverageReportRouter(req, true, true)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusNoContent, code)
+}
+
+func (suite *CoverageReportSuite) TestUpdateSessionTrackingFeatureDisabled() {
+	t := suite.T()
+	config.Get().Features.LightwellLensCoverageTracking.Enabled = false
+
+	for _, enabled := range []bool{true, false} {
+		t.Run(fmt.Sprintf("tracking_enabled=%t", enabled), func(t *testing.T) {
+			body, err := json.Marshal(api.UpdateCoverageReportSessionRequest{TrackingEnabled: utils.Ptr(enabled)})
+			require.NoError(t, err)
+
+			req := httptest.NewRequest(http.MethodPatch, api.FullRootPath()+"/coverage_report_sessions/session-id", bytes.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set(api.IdentityHeader, test_handler.EncodedIdentity(t))
+
+			code, response, err := suite.serveCoverageReportRouter(req, true, true)
+			require.NoError(t, err)
+			assert.Equal(t, http.StatusBadRequest, code)
+			assert.Contains(t, string(response), "Coverage tracking feature is disabled")
+		})
+	}
+}
+
+func (suite *CoverageReportSuite) TestUpdateSessionNotFound() {
+	t := suite.T()
+	config.Get().Features.LightwellLensCoverageTracking.Enabled = true
+	sessionUUID := "550e8400-e29b-41d4-a716-446655440000"
+
+	suite.reg.CoverageReport.On("UpdateSession", test.MockCtx(), test_handler.MockOrgId,
+		"user", false, sessionUUID, api.UpdateCoverageReportSessionRequest{TrackingEnabled: utils.Ptr(false)}).
+		Return(&ce.DaoError{NotFound: true, Message: "not found"}).Once()
+
+	req := httptest.NewRequest(http.MethodPatch, api.FullRootPath()+"/coverage_report_sessions/"+sessionUUID,
+		bytes.NewBufferString(`{"tracking_enabled":false}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(api.IdentityHeader, test_handler.EncodedIdentity(t))
+
+	code, _, err := suite.serveCoverageReportRouter(req, true, true)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusNotFound, code)
+}
+
 func (suite *CoverageReportSuite) TestDeleteCoverageReport() {
 	t := suite.T()
 	orgID := test_handler.MockOrgId
@@ -565,6 +721,22 @@ func (suite *CoverageReportSuite) TestDeleteCoverageReport() {
 	code, _, err := suite.serveCoverageReportRouter(req, true, true)
 	assert.NoError(t, err)
 	assert.Equal(t, http.StatusNoContent, code)
+}
+
+func (suite *CoverageReportSuite) TestDeleteLatestTrackedCoverageReport() {
+	t := suite.T()
+	reportUUID := uuid.NewString()
+	message := "Tracking requires a completed report. Disable tracking before deleting this session's latest completed report."
+	suite.reg.CoverageReport.On("Delete", test.MockCtx(), test_handler.MockOrgId, "user", false, reportUUID).
+		Return(&ce.DaoError{BadValidation: true, Message: message}).Once()
+
+	req := httptest.NewRequest(http.MethodDelete, api.FullRootPath()+"/coverage_reports/"+reportUUID, nil)
+	req.Header.Set(api.IdentityHeader, test_handler.EncodedIdentity(t))
+
+	code, body, err := suite.serveCoverageReportRouter(req, true, true)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusBadRequest, code)
+	assert.Contains(t, string(body), message)
 }
 
 func (suite *CoverageReportSuite) TestDeleteCoverageReportNotFound() {

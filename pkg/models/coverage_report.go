@@ -53,6 +53,7 @@ type CoverageReport struct {
 	CreatedAt                time.Time                 `json:"created_at" gorm:"not null"`
 	OrgID                    string                    `json:"org_id" gorm:"not null"`
 	AccountID                *string                   `json:"account_id,omitempty"`
+	SessionUUID              *string                   `json:"session_uuid,omitempty" gorm:"type:uuid"`
 	CreatedBy                *string                   `json:"created_by,omitempty" gorm:"column:created_by"`
 	Filename                 *string                   `json:"filename,omitempty" gorm:"column:filename"`
 	Status                   string                    `json:"status" gorm:"not null"`

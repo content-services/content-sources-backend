@@ -19,6 +19,11 @@ import {
     ApiMavenPackageDetailResponseToJSON,
 } from '../models/ApiMavenPackageDetailResponse';
 import {
+    type ApiMavenPackageFileCollectionResponse,
+    ApiMavenPackageFileCollectionResponseFromJSON,
+    ApiMavenPackageFileCollectionResponseToJSON,
+} from '../models/ApiMavenPackageFileCollectionResponse';
+import {
     type ApiMavenPackageVersionsResponse,
     ApiMavenPackageVersionsResponseFromJSON,
     ApiMavenPackageVersionsResponseToJSON,
@@ -28,6 +33,11 @@ import {
     ApiNpmPackageDetailResponseFromJSON,
     ApiNpmPackageDetailResponseToJSON,
 } from '../models/ApiNpmPackageDetailResponse';
+import {
+    type ApiNpmPackageFileCollectionResponse,
+    ApiNpmPackageFileCollectionResponseFromJSON,
+    ApiNpmPackageFileCollectionResponseToJSON,
+} from '../models/ApiNpmPackageFileCollectionResponse';
 import {
     type ApiNpmPackageVersionsResponse,
     ApiNpmPackageVersionsResponseFromJSON,
@@ -58,6 +68,22 @@ import {
     ErrorsErrorResponseFromJSON,
     ErrorsErrorResponseToJSON,
 } from '../models/ErrorsErrorResponse';
+
+export interface DownloadMavenPackageFileRequest {
+    uuid: string;
+    group: string;
+    name: string;
+    version: string;
+    filename: string;
+}
+
+export interface DownloadNpmPackageFileRequest {
+    uuid: string;
+    scope: string;
+    name: string;
+    version: string;
+    filename: string;
+}
 
 export interface DownloadPythonPackageFileRequest {
     uuid: string;
@@ -103,6 +129,26 @@ export interface ListJavaPackageVersionsRequest {
     name: string;
 }
 
+export interface ListMavenPackageFilesRequest {
+    uuid: string;
+    group: string;
+    name: string;
+    version: string;
+    limit?: number;
+    offset?: number;
+    sortBy?: string;
+}
+
+export interface ListNpmPackageFilesRequest {
+    uuid: string;
+    scope: string;
+    name: string;
+    version: string;
+    limit?: number;
+    offset?: number;
+    sortBy?: string;
+}
+
 export interface ListPackagesRequest {
     uuid: string;
     offset?: number;
@@ -124,6 +170,172 @@ export interface ListPythonPackageFilesRequest {
  * 
  */
 export class PackagesApi extends runtime.BaseAPI {
+
+    /**
+     * Creates request options for downloadMavenPackageFile without sending the request
+     */
+    async downloadMavenPackageFileRequestOpts(requestParameters: DownloadMavenPackageFileRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['uuid'] == null) {
+            throw new runtime.RequiredError(
+                'uuid',
+                'Required parameter "uuid" was null or undefined when calling downloadMavenPackageFile().'
+            );
+        }
+
+        if (requestParameters['group'] == null) {
+            throw new runtime.RequiredError(
+                'group',
+                'Required parameter "group" was null or undefined when calling downloadMavenPackageFile().'
+            );
+        }
+
+        if (requestParameters['name'] == null) {
+            throw new runtime.RequiredError(
+                'name',
+                'Required parameter "name" was null or undefined when calling downloadMavenPackageFile().'
+            );
+        }
+
+        if (requestParameters['version'] == null) {
+            throw new runtime.RequiredError(
+                'version',
+                'Required parameter "version" was null or undefined when calling downloadMavenPackageFile().'
+            );
+        }
+
+        if (requestParameters['filename'] == null) {
+            throw new runtime.RequiredError(
+                'filename',
+                'Required parameter "filename" was null or undefined when calling downloadMavenPackageFile().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        if (this.configuration && this.configuration.apiKey) {
+            headerParameters["x-rh-identity"] = await this.configuration.apiKey("x-rh-identity"); // RhIdentity authentication
+        }
+
+
+        let urlPath = `/repositories/{uuid}/java_packages/{group}/{name}/{version}/files/{filename}`;
+        urlPath = urlPath.replace('{uuid}', encodeURIComponent(String(requestParameters['uuid'])));
+        urlPath = urlPath.replace('{group}', encodeURIComponent(String(requestParameters['group'])));
+        urlPath = urlPath.replace('{name}', encodeURIComponent(String(requestParameters['name'])));
+        urlPath = urlPath.replace('{version}', encodeURIComponent(String(requestParameters['version'])));
+        urlPath = urlPath.replace('{filename}', encodeURIComponent(String(requestParameters['filename'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     * Stream one exact, case-sensitive filename selected from the complete authorized Maven artifact inventory for an exact full release. Encode each path segment once. Listing pagination does not constrain selection. Returns the full 200 representation; range/resume and conditional downloads are not supported. Interrupted streams abort without appending JSON. Check transfer completion and verify the listing SHA-256 when available. Inventory and content are separate requests against a mutable distribution.
+     * Download a Maven Package File
+     */
+    async downloadMavenPackageFileRaw(requestParameters: DownloadMavenPackageFileRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Blob>> {
+        const requestOptions = await this.downloadMavenPackageFileRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.BlobApiResponse(response);
+    }
+
+    /**
+     * Stream one exact, case-sensitive filename selected from the complete authorized Maven artifact inventory for an exact full release. Encode each path segment once. Listing pagination does not constrain selection. Returns the full 200 representation; range/resume and conditional downloads are not supported. Interrupted streams abort without appending JSON. Check transfer completion and verify the listing SHA-256 when available. Inventory and content are separate requests against a mutable distribution.
+     * Download a Maven Package File
+     */
+    async downloadMavenPackageFile(requestParameters: DownloadMavenPackageFileRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Blob> {
+        const response = await this.downloadMavenPackageFileRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for downloadNpmPackageFile without sending the request
+     */
+    async downloadNpmPackageFileRequestOpts(requestParameters: DownloadNpmPackageFileRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['uuid'] == null) {
+            throw new runtime.RequiredError(
+                'uuid',
+                'Required parameter "uuid" was null or undefined when calling downloadNpmPackageFile().'
+            );
+        }
+
+        if (requestParameters['scope'] == null) {
+            throw new runtime.RequiredError(
+                'scope',
+                'Required parameter "scope" was null or undefined when calling downloadNpmPackageFile().'
+            );
+        }
+
+        if (requestParameters['name'] == null) {
+            throw new runtime.RequiredError(
+                'name',
+                'Required parameter "name" was null or undefined when calling downloadNpmPackageFile().'
+            );
+        }
+
+        if (requestParameters['version'] == null) {
+            throw new runtime.RequiredError(
+                'version',
+                'Required parameter "version" was null or undefined when calling downloadNpmPackageFile().'
+            );
+        }
+
+        if (requestParameters['filename'] == null) {
+            throw new runtime.RequiredError(
+                'filename',
+                'Required parameter "filename" was null or undefined when calling downloadNpmPackageFile().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        if (this.configuration && this.configuration.apiKey) {
+            headerParameters["x-rh-identity"] = await this.configuration.apiKey("x-rh-identity"); // RhIdentity authentication
+        }
+
+
+        let urlPath = `/repositories/{uuid}/javascript_packages/{scope}/{name}/{version}/files/{filename}`;
+        urlPath = urlPath.replace('{uuid}', encodeURIComponent(String(requestParameters['uuid'])));
+        urlPath = urlPath.replace('{scope}', encodeURIComponent(String(requestParameters['scope'])));
+        urlPath = urlPath.replace('{name}', encodeURIComponent(String(requestParameters['name'])));
+        urlPath = urlPath.replace('{version}', encodeURIComponent(String(requestParameters['version'])));
+        urlPath = urlPath.replace('{filename}', encodeURIComponent(String(requestParameters['filename'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     * Stream one exact, case-sensitive filename selected from the complete authorized npm inventory for an exact full release. Encode each path segment once. Listing pagination does not constrain selection. Returns the full 200 representation; range/resume and conditional downloads are not supported. Interrupted streams abort without appending JSON. Check transfer completion and verify the listing SHA-256 when available. Inventory and content are separate requests against a mutable distribution.
+     * Download an npm Package File
+     */
+    async downloadNpmPackageFileRaw(requestParameters: DownloadNpmPackageFileRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Blob>> {
+        const requestOptions = await this.downloadNpmPackageFileRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.BlobApiResponse(response);
+    }
+
+    /**
+     * Stream one exact, case-sensitive filename selected from the complete authorized npm inventory for an exact full release. Encode each path segment once. Listing pagination does not constrain selection. Returns the full 200 representation; range/resume and conditional downloads are not supported. Interrupted streams abort without appending JSON. Check transfer completion and verify the listing SHA-256 when available. Inventory and content are separate requests against a mutable distribution.
+     * Download an npm Package File
+     */
+    async downloadNpmPackageFile(requestParameters: DownloadNpmPackageFileRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Blob> {
+        const response = await this.downloadNpmPackageFileRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
 
     /**
      * Creates request options for downloadPythonPackageFile without sending the request
@@ -583,6 +795,180 @@ export class PackagesApi extends runtime.BaseAPI {
      */
     async listJavaPackageVersions(requestParameters: ListJavaPackageVersionsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ApiMavenPackageVersionsResponse> {
         const response = await this.listJavaPackageVersionsRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for listMavenPackageFiles without sending the request
+     */
+    async listMavenPackageFilesRequestOpts(requestParameters: ListMavenPackageFilesRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['uuid'] == null) {
+            throw new runtime.RequiredError(
+                'uuid',
+                'Required parameter "uuid" was null or undefined when calling listMavenPackageFiles().'
+            );
+        }
+
+        if (requestParameters['group'] == null) {
+            throw new runtime.RequiredError(
+                'group',
+                'Required parameter "group" was null or undefined when calling listMavenPackageFiles().'
+            );
+        }
+
+        if (requestParameters['name'] == null) {
+            throw new runtime.RequiredError(
+                'name',
+                'Required parameter "name" was null or undefined when calling listMavenPackageFiles().'
+            );
+        }
+
+        if (requestParameters['version'] == null) {
+            throw new runtime.RequiredError(
+                'version',
+                'Required parameter "version" was null or undefined when calling listMavenPackageFiles().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['limit'] != null) {
+            queryParameters['limit'] = requestParameters['limit'];
+        }
+
+        if (requestParameters['offset'] != null) {
+            queryParameters['offset'] = requestParameters['offset'];
+        }
+
+        if (requestParameters['sortBy'] != null) {
+            queryParameters['sort_by'] = requestParameters['sortBy'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        if (this.configuration && this.configuration.apiKey) {
+            headerParameters["x-rh-identity"] = await this.configuration.apiKey("x-rh-identity"); // RhIdentity authentication
+        }
+
+
+        let urlPath = `/repositories/{uuid}/java_packages/{group}/{name}/{version}/files`;
+        urlPath = urlPath.replace('{uuid}', encodeURIComponent(String(requestParameters['uuid'])));
+        urlPath = urlPath.replace('{group}', encodeURIComponent(String(requestParameters['group'])));
+        urlPath = urlPath.replace('{name}', encodeURIComponent(String(requestParameters['name'])));
+        urlPath = urlPath.replace('{version}', encodeURIComponent(String(requestParameters['version'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     * List discovered Maven artifact files (including JARs, POMs, and classifiers) for one exact full release. No upstream-version grouping or latest-build fallback. Unknown metadata is null. Maven repository metadata and separately stored security artifacts are not included. Append /{filename} to download a selected file.
+     * List Maven Package Files
+     */
+    async listMavenPackageFilesRaw(requestParameters: ListMavenPackageFilesRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<ApiMavenPackageFileCollectionResponse>> {
+        const requestOptions = await this.listMavenPackageFilesRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => ApiMavenPackageFileCollectionResponseFromJSON(jsonValue));
+    }
+
+    /**
+     * List discovered Maven artifact files (including JARs, POMs, and classifiers) for one exact full release. No upstream-version grouping or latest-build fallback. Unknown metadata is null. Maven repository metadata and separately stored security artifacts are not included. Append /{filename} to download a selected file.
+     * List Maven Package Files
+     */
+    async listMavenPackageFiles(requestParameters: ListMavenPackageFilesRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ApiMavenPackageFileCollectionResponse> {
+        const response = await this.listMavenPackageFilesRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Creates request options for listNpmPackageFiles without sending the request
+     */
+    async listNpmPackageFilesRequestOpts(requestParameters: ListNpmPackageFilesRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['uuid'] == null) {
+            throw new runtime.RequiredError(
+                'uuid',
+                'Required parameter "uuid" was null or undefined when calling listNpmPackageFiles().'
+            );
+        }
+
+        if (requestParameters['scope'] == null) {
+            throw new runtime.RequiredError(
+                'scope',
+                'Required parameter "scope" was null or undefined when calling listNpmPackageFiles().'
+            );
+        }
+
+        if (requestParameters['name'] == null) {
+            throw new runtime.RequiredError(
+                'name',
+                'Required parameter "name" was null or undefined when calling listNpmPackageFiles().'
+            );
+        }
+
+        if (requestParameters['version'] == null) {
+            throw new runtime.RequiredError(
+                'version',
+                'Required parameter "version" was null or undefined when calling listNpmPackageFiles().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        if (requestParameters['limit'] != null) {
+            queryParameters['limit'] = requestParameters['limit'];
+        }
+
+        if (requestParameters['offset'] != null) {
+            queryParameters['offset'] = requestParameters['offset'];
+        }
+
+        if (requestParameters['sortBy'] != null) {
+            queryParameters['sort_by'] = requestParameters['sortBy'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        if (this.configuration && this.configuration.apiKey) {
+            headerParameters["x-rh-identity"] = await this.configuration.apiKey("x-rh-identity"); // RhIdentity authentication
+        }
+
+
+        let urlPath = `/repositories/{uuid}/javascript_packages/{scope}/{name}/{version}/files`;
+        urlPath = urlPath.replace('{uuid}', encodeURIComponent(String(requestParameters['uuid'])));
+        urlPath = urlPath.replace('{scope}', encodeURIComponent(String(requestParameters['scope'])));
+        urlPath = urlPath.replace('{name}', encodeURIComponent(String(requestParameters['name'])));
+        urlPath = urlPath.replace('{version}', encodeURIComponent(String(requestParameters['version'])));
+
+        return {
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     * List discovered npm package files for one exact full release. No upstream-version grouping or latest-build fallback. Unknown metadata is null. npm registry metadata and separately stored security artifacts are not included. Append /{filename} to download a selected file.
+     * List npm Package Files
+     */
+    async listNpmPackageFilesRaw(requestParameters: ListNpmPackageFilesRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<ApiNpmPackageFileCollectionResponse>> {
+        const requestOptions = await this.listNpmPackageFilesRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.JSONApiResponse(response, (jsonValue) => ApiNpmPackageFileCollectionResponseFromJSON(jsonValue));
+    }
+
+    /**
+     * List discovered npm package files for one exact full release. No upstream-version grouping or latest-build fallback. Unknown metadata is null. npm registry metadata and separately stored security artifacts are not included. Append /{filename} to download a selected file.
+     * List npm Package Files
+     */
+    async listNpmPackageFiles(requestParameters: ListNpmPackageFilesRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ApiNpmPackageFileCollectionResponse> {
+        const response = await this.listNpmPackageFilesRaw(requestParameters, initOverrides);
         return await response.value();
     }
 

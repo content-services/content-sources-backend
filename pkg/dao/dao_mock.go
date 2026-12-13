@@ -12971,6 +12971,101 @@ func (_c *MockCoverageReportDao_List_Call) RunAndReturn(run func(ctx context.Con
 	return _c
 }
 
+func (_mock *MockCoverageReportDao) ListSessions(ctx context.Context, orgID string, createdBy string, isOrgAdmin bool, pageData api.PaginationData, filter api.ListCoverageReportSessionsRequest) (api.CoverageReportSessionCollectionResponse, int64, error) {
+	ret := _mock.Called(ctx, orgID, createdBy, isOrgAdmin, pageData, filter)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListSessions")
+	}
+
+	var r0 api.CoverageReportSessionCollectionResponse
+	var r1 int64
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, bool, api.PaginationData, api.ListCoverageReportSessionsRequest) (api.CoverageReportSessionCollectionResponse, int64, error)); ok {
+		return returnFunc(ctx, orgID, createdBy, isOrgAdmin, pageData, filter)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, bool, api.PaginationData, api.ListCoverageReportSessionsRequest) api.CoverageReportSessionCollectionResponse); ok {
+		r0 = returnFunc(ctx, orgID, createdBy, isOrgAdmin, pageData, filter)
+	} else {
+		r0 = ret.Get(0).(api.CoverageReportSessionCollectionResponse)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, bool, api.PaginationData, api.ListCoverageReportSessionsRequest) int64); ok {
+		r1 = returnFunc(ctx, orgID, createdBy, isOrgAdmin, pageData, filter)
+	} else {
+		r1 = ret.Get(1).(int64)
+	}
+	if returnFunc, ok := ret.Get(2).(func(context.Context, string, string, bool, api.PaginationData, api.ListCoverageReportSessionsRequest) error); ok {
+		r2 = returnFunc(ctx, orgID, createdBy, isOrgAdmin, pageData, filter)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
+}
+
+// MockCoverageReportDao_ListSessions_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListSessions'
+type MockCoverageReportDao_ListSessions_Call struct {
+	*mock.Call
+}
+
+// ListSessions is a helper method to define mock.On call
+//   - ctx context.Context
+//   - orgID string
+//   - createdBy string
+//   - isOrgAdmin bool
+//   - pageData api.PaginationData
+//   - filter api.ListCoverageReportSessionsRequest
+func (_e *MockCoverageReportDao_Expecter) ListSessions(ctx any, orgID any, createdBy any, isOrgAdmin any, pageData any, filter any) *MockCoverageReportDao_ListSessions_Call {
+	return &MockCoverageReportDao_ListSessions_Call{Call: _e.mock.On("ListSessions", ctx, orgID, createdBy, isOrgAdmin, pageData, filter)}
+}
+
+func (_c *MockCoverageReportDao_ListSessions_Call) Run(run func(ctx context.Context, orgID string, createdBy string, isOrgAdmin bool, pageData api.PaginationData, filter api.ListCoverageReportSessionsRequest)) *MockCoverageReportDao_ListSessions_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 bool
+		if args[3] != nil {
+			arg3 = args[3].(bool)
+		}
+		var arg4 api.PaginationData
+		if args[4] != nil {
+			arg4 = args[4].(api.PaginationData)
+		}
+		var arg5 api.ListCoverageReportSessionsRequest
+		if args[5] != nil {
+			arg5 = args[5].(api.ListCoverageReportSessionsRequest)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+			arg5,
+		)
+	})
+	return _c
+}
+
+func (_c *MockCoverageReportDao_ListSessions_Call) Return(coverageReportSessionCollectionResponse api.CoverageReportSessionCollectionResponse, n int64, err error) *MockCoverageReportDao_ListSessions_Call {
+	_c.Call.Return(coverageReportSessionCollectionResponse, n, err)
+	return _c
+}
+
+func (_c *MockCoverageReportDao_ListSessions_Call) RunAndReturn(run func(ctx context.Context, orgID string, createdBy string, isOrgAdmin bool, pageData api.PaginationData, filter api.ListCoverageReportSessionsRequest) (api.CoverageReportSessionCollectionResponse, int64, error)) *MockCoverageReportDao_ListSessions_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 func (_mock *MockCoverageReportDao) Fetch(ctx context.Context, orgID string, uuid1 string, createdBy string, isOrgAdmin bool) (api.CoverageReportResponse, error) {
 	ret := _mock.Called(ctx, orgID, uuid1, createdBy, isOrgAdmin)
 
@@ -13491,6 +13586,87 @@ func (_c *MockCoverageReportDao_UpdateCoverageReportStatus_Call) Return(err erro
 }
 
 func (_c *MockCoverageReportDao_UpdateCoverageReportStatus_Call) RunAndReturn(run func(ctx context.Context, reportUUID string, status string, errMsg *string) error) *MockCoverageReportDao_UpdateCoverageReportStatus_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// UpdateSession provides a mock function for the type MockCoverageReportDao
+func (_mock *MockCoverageReportDao) UpdateSession(ctx context.Context, orgID string, createdBy string, isOrgAdmin bool, sessionUUID string, params api.UpdateCoverageReportSessionRequest) error {
+	ret := _mock.Called(ctx, orgID, createdBy, isOrgAdmin, sessionUUID, params)
+
+	if len(ret) == 0 {
+		panic("no return value specified for UpdateSession")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, bool, string, api.UpdateCoverageReportSessionRequest) error); ok {
+		r0 = returnFunc(ctx, orgID, createdBy, isOrgAdmin, sessionUUID, params)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockCoverageReportDao_UpdateSession_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdateSession'
+type MockCoverageReportDao_UpdateSession_Call struct {
+	*mock.Call
+}
+
+// UpdateSession is a helper method to define mock.On call
+//   - ctx context.Context
+//   - orgID string
+//   - createdBy string
+//   - isOrgAdmin bool
+//   - sessionUUID string
+//   - params api.UpdateCoverageReportSessionRequest
+func (_e *MockCoverageReportDao_Expecter) UpdateSession(ctx any, orgID any, createdBy any, isOrgAdmin any, sessionUUID any, params any) *MockCoverageReportDao_UpdateSession_Call {
+	return &MockCoverageReportDao_UpdateSession_Call{Call: _e.mock.On("UpdateSession", ctx, orgID, createdBy, isOrgAdmin, sessionUUID, params)}
+}
+
+func (_c *MockCoverageReportDao_UpdateSession_Call) Run(run func(ctx context.Context, orgID string, createdBy string, isOrgAdmin bool, sessionUUID string, params api.UpdateCoverageReportSessionRequest)) *MockCoverageReportDao_UpdateSession_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 bool
+		if args[3] != nil {
+			arg3 = args[3].(bool)
+		}
+		var arg4 string
+		if args[4] != nil {
+			arg4 = args[4].(string)
+		}
+		var arg5 api.UpdateCoverageReportSessionRequest
+		if args[5] != nil {
+			arg5 = args[5].(api.UpdateCoverageReportSessionRequest)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+			arg5,
+		)
+	})
+	return _c
+}
+
+func (_c *MockCoverageReportDao_UpdateSession_Call) Return(err error) *MockCoverageReportDao_UpdateSession_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockCoverageReportDao_UpdateSession_Call) RunAndReturn(run func(ctx context.Context, orgID string, createdBy string, isOrgAdmin bool, sessionUUID string, params api.UpdateCoverageReportSessionRequest) error) *MockCoverageReportDao_UpdateSession_Call {
 	_c.Call.Return(run)
 	return _c
 }

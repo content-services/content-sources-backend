@@ -67,6 +67,8 @@ func TestTermsMiddlewareRoutes(t *testing.T) {
 		{http.MethodGet, "/lightwell/package_versions", nil},
 		{http.MethodGet, "/lightwell/advisories", nil},
 		{http.MethodPost, "/coverage_reports/", &config.Get().Features.LightwellLens},
+		{http.MethodGet, "/coverage_report_sessions/", &config.Get().Features.LightwellLens},
+		{http.MethodPatch, "/coverage_report_sessions/session-id", &config.Get().Features.LightwellLens},
 		{http.MethodGet, "/coverage_reports/report", &config.Get().Features.LightwellLens},
 		{http.MethodGet, "/coverage_reports/report/packages", &config.Get().Features.LightwellLens},
 		{http.MethodGet, "/lightwell/beacon/status/", nil},

@@ -3,6 +3,7 @@ package dao
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	ce "github.com/content-services/content-sources-backend/pkg/errors"
 	"github.com/content-services/content-sources-backend/pkg/models"
 	"github.com/content-services/content-sources-backend/pkg/utils"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/lib/pq"
 	"gorm.io/gorm"
 )
@@ -23,10 +25,11 @@ const coverageReportPackageFullNameSQL = `(CASE WHEN COALESCE(namespace, '') = '
 	ELSE namespace || '/' || name END)`
 
 type CreateCoverageReportParams struct {
-	OrgID     string
-	AccountID *string
-	CreatedBy *string
-	Filename  *string
+	OrgID             string
+	AccountID         *string
+	CreatedBy         *string
+	Filename          *string
+	TrackingRequested bool
 }
 
 type CreateCoverageUploadParams struct {
@@ -53,6 +56,13 @@ type SaveCoverageAnalysisParams struct {
 func (d coverageReportDaoImpl) Create(ctx context.Context, reportParams CreateCoverageReportParams, uploadParams CreateCoverageUploadParams) (api.CoverageReportResponse, error) {
 	var report models.CoverageReport
 	var upload models.CoverageUpload
+	session := models.CoverageReportSession{OrgID: reportParams.OrgID, CreatedBy: reportParams.CreatedBy, TrackingStatus: api.TrackingDisabled}
+	if reportParams.TrackingRequested {
+		session.TrackingStatus = api.TrackingPending
+	}
+	if reportParams.Filename != nil {
+		session.DisplayName = strings.TrimSpace(*reportParams.Filename)
+	}
 
 	d.coverageReportCreateParamsToModels(reportParams, uploadParams, &report, &upload)
 	report.Status = config.TaskStatusPending
@@ -61,6 +71,10 @@ func (d coverageReportDaoImpl) Create(ctx context.Context, reportParams CreateCo
 		if err := tx.Create(&upload).Error; err != nil {
 			return err
 		}
+		if err := tx.Create(&session).Error; err != nil {
+			return err
+		}
+		report.SessionUUID = &session.UUID
 		return tx.Create(&report).Error
 	})
 	if err != nil {
@@ -81,6 +95,21 @@ func (d coverageReportDaoImpl) Fetch(ctx context.Context, orgID string, uuid str
 		return api.CoverageReportResponse{}, d.toApiError(result.Error)
 	}
 	resp := d.modelToResponse(report)
+	if report.SessionUUID != nil && report.Status == config.TaskStatusCompleted {
+		sessionQuery := d.db.WithContext(ctx).Model(&models.CoverageReportSession{}).
+			Select("uuid, display_name, tracking_status").Where("uuid = ? AND org_id = ?", *report.SessionUUID, orgID)
+		if !isOrgAdmin {
+			sessionQuery = sessionQuery.Where("created_by = ?", createdBy)
+		}
+		var session api.CoverageReportSessionSummary
+		sessionResult := sessionQuery.Find(&session)
+		if sessionResult.Error != nil {
+			return api.CoverageReportResponse{}, d.toApiError(sessionResult.Error)
+		}
+		if sessionResult.RowsAffected != 0 {
+			resp.Session = &session
+		}
+	}
 	if report.EcosystemCoverageSummary == nil {
 		return resp, nil
 	}
@@ -125,7 +154,7 @@ func (d coverageReportDaoImpl) List(ctx context.Context, orgID string, createdBy
 }
 
 func (d coverageReportDaoImpl) Delete(ctx context.Context, orgID string, createdBy string, isOrgAdmin bool, uuid string) error {
-	query := d.db.WithContext(ctx).Where("uuid = ? AND org_id = ?", uuid, orgID)
+	query := d.db.WithContext(ctx).Where("uuid = ? AND org_id = ?", UuidifyString(uuid), orgID)
 	if !isOrgAdmin {
 		query = query.Where("created_by = ?", createdBy)
 	}
@@ -227,6 +256,83 @@ func (d coverageReportDaoImpl) ListPackages(ctx context.Context, orgID string, r
 	}
 
 	return api.CoverageReportPackageCollectionResponse{Data: items}, totalPackages, nil
+}
+
+const sessionHasReports = "EXISTS (SELECT 1 FROM coverage_reports WHERE session_uuid = coverage_report_sessions.uuid)"
+
+func (d coverageReportDaoImpl) ListSessions(ctx context.Context, orgID string, createdBy string, isOrgAdmin bool, pageData api.PaginationData, filterData api.ListCoverageReportSessionsRequest) (api.CoverageReportSessionCollectionResponse, int64, error) {
+	query := d.db.WithContext(ctx).Model(&models.CoverageReportSession{}).
+		Where("coverage_report_sessions.org_id = ?", orgID).Where(sessionHasReports)
+	if !isOrgAdmin {
+		query = query.Where("coverage_report_sessions.created_by = ?", createdBy)
+	}
+	if filterData.Search != "" {
+		query = query.Where("coverage_report_sessions.display_name ILIKE ?", "%"+filterData.Search+"%")
+	}
+	if filterData.TrackingStatus != "" {
+		query = query.Where("coverage_report_sessions.tracking_status = ?", filterData.TrackingStatus)
+	}
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return api.CoverageReportSessionCollectionResponse{}, 0, d.toApiError(err)
+	}
+	var sessions []models.CoverageReportSession
+	if err := query.Joins("LastReport").
+		Order("coverage_report_sessions.created_at DESC").Order("coverage_report_sessions.uuid ASC").
+		Offset(pageData.Offset).Limit(pageData.Limit).Find(&sessions).Error; err != nil {
+		return api.CoverageReportSessionCollectionResponse{}, 0, d.toApiError(err)
+	}
+	data := make([]api.CoverageReportSessionResponse, len(sessions))
+	for i, session := range sessions {
+		resp := api.CoverageReportSessionResponse{
+			UUID: session.UUID, DisplayName: session.DisplayName, CreatedAt: session.CreatedAt, UpdatedAt: session.UpdatedAt,
+			CreatedBy: session.CreatedBy, TrackingStatus: session.TrackingStatus, InitialCoveredCount: session.InitialCoveredCount,
+			LastAnalyzedAt: session.LastAnalyzedAt, LastReportUUID: session.LastReportUUID,
+		}
+		if session.LastReportUUID != nil {
+			report := session.LastReport
+			if report == nil || report.OrgID != session.OrgID || report.SessionUUID == nil ||
+				*report.SessionUUID != session.UUID || report.Status != config.TaskStatusCompleted {
+				return api.CoverageReportSessionCollectionResponse{}, 0, d.toApiError(fmt.Errorf("session has an inconsistent last report"))
+			}
+			latest := d.modelToResponse(*report)
+			resp.LastReport = &latest
+		}
+		data[i] = resp
+	}
+	return api.CoverageReportSessionCollectionResponse{Data: data}, total, nil
+}
+
+func (d coverageReportDaoImpl) UpdateSession(ctx context.Context, orgID, createdBy string, isOrgAdmin bool, sessionUUID string, params api.UpdateCoverageReportSessionRequest) error {
+	updates := make(map[string]interface{})
+	if params.DisplayName != nil {
+		name := strings.TrimSpace(*params.DisplayName)
+		if name == "" {
+			return &ce.DaoError{BadValidation: true, Message: "Display name cannot be blank."}
+		}
+		updates["display_name"] = name
+	}
+	if params.TrackingEnabled != nil {
+		if *params.TrackingEnabled {
+			return &ce.DaoError{BadValidation: true, Message: "Tracking can only be requested at upload."}
+		}
+		updates["tracking_status"] = api.TrackingDisabled
+	}
+	if len(updates) == 0 {
+		return &ce.DaoError{BadValidation: true, Message: "No session fields provided."}
+	}
+	query := d.db.WithContext(ctx).Model(&models.CoverageReportSession{}).Where("uuid = ? AND org_id = ?", UuidifyString(sessionUUID), orgID)
+	if !isOrgAdmin {
+		query = query.Where("created_by = ?", createdBy)
+	}
+	result := query.Updates(updates)
+	if result.Error != nil {
+		return d.toApiError(result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return d.toApiError(gorm.ErrRecordNotFound)
+	}
+	return nil
 }
 
 func (d coverageReportDaoImpl) InternalOnlyFetchCoverageUpload(ctx context.Context, uploadUUID string) (models.CoverageUpload, error) {
@@ -371,6 +477,27 @@ func (d coverageReportDaoImpl) SaveCoverageAnalysis(ctx context.Context, reportU
 				return err
 			}
 		}
+		if report.SessionUUID != nil {
+			updates := map[string]interface{}{"last_report_uuid": report.UUID, "last_analyzed_at": now}
+			if params.Summary.Total > 0 {
+				covered := params.Summary.ExactMatches + params.Summary.PartialMatches
+				updates["initial_covered_count"] = gorm.Expr("CASE WHEN last_report_uuid IS NULL THEN COALESCE(initial_covered_count, ?) ELSE initial_covered_count END", covered)
+				// Consume a pending opt-in atomically. Retries must not re-enable a
+				// session the user has since untracked or reset its checkpoint.
+				updates["tracking_status"] = gorm.Expr("CASE WHEN tracking_status = ? THEN ? ELSE tracking_status END", api.TrackingPending, api.TrackingActive)
+				updates["notification_checkpoint_covered_count"] = gorm.Expr(
+					"CASE WHEN tracking_status = ? THEN COALESCE(notification_checkpoint_covered_count, ?) ELSE notification_checkpoint_covered_count END",
+					api.TrackingPending, covered)
+			}
+			result := tx.Model(&models.CoverageReportSession{}).
+				Where("uuid = ? AND org_id = ?", *report.SessionUUID, report.OrgID).Updates(updates)
+			if result.Error != nil {
+				return result.Error
+			}
+			if result.RowsAffected == 0 {
+				return gorm.ErrRecordNotFound
+			}
+		}
 		return nil
 	})
 	if err != nil {
@@ -457,6 +584,16 @@ func coverageVersions(versions []string) []string {
 func (d coverageReportDaoImpl) toApiError(e error) *ce.DaoError {
 	if e == nil {
 		return nil
+	}
+
+	var daoErr *ce.DaoError
+	if errors.As(e, &daoErr) {
+		return daoErr
+	}
+
+	var pgErr *pgconn.PgError
+	if errors.As(e, &pgErr) && pgErr.Code == "23514" && pgErr.ConstraintName == "tracking_requires_latest_report" {
+		return &ce.DaoError{BadValidation: true, Message: "Tracking requires a completed report. Disable tracking before deleting this session's latest completed report."}
 	}
 
 	dbError, ok := e.(models.Error)

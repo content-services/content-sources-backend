@@ -19,6 +19,134 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
+        "/coverage_report_sessions/": {
+            "get": {
+                "description": "List coverage report sessions with at least one report.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "coverage_report_sessions"
+                ],
+                "summary": "List coverage report sessions",
+                "operationId": "listCoverageReportSessions",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Starting point for pagination. Default: 0",
+                        "name": "offset",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Number of items per page. Default: 100, maximum: 100",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by session display name",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by session tracking status (disabled, pending, active)",
+                        "name": "tracking_status",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/api.CoverageReportSessionCollectionResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "428": {
+                        "description": "Precondition Required",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/coverage_report_sessions/{uuid}": {
+            "patch": {
+                "description": "Update a coverage report session.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "coverage_report_sessions"
+                ],
+                "summary": "Update coverage report session",
+                "operationId": "updateCoverageReportSession",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Coverage report session UUID",
+                        "name": "uuid",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Session fields to update",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/api.UpdateCoverageReportSessionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "428": {
+                        "description": "Precondition Required",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/coverage_reports/": {
             "get": {
                 "description": "List coverage reports.",
@@ -96,6 +224,12 @@ const docTemplate = `{
                         "type": "string",
                         "description": "Catalog source for analysis: db (default) or pulp",
                         "name": "catalog_source",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Enable tracking after the first completed analysis with coverage metrics (default false)",
+                        "name": "tracking_requested",
                         "in": "formData"
                     }
                 ],
@@ -202,6 +336,12 @@ const docTemplate = `{
                 "responses": {
                     "204": {
                         "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
                     },
                     "404": {
                         "description": "Not Found",
@@ -6516,6 +6656,14 @@ const docTemplate = `{
                     "description": "Number of packages with name found but not version",
                     "type": "integer"
                 },
+                "session": {
+                    "description": "Current session on report detail, when visible to the caller.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/api.CoverageReportSessionSummary"
+                        }
+                    ]
+                },
                 "skipped_entries": {
                     "description": "Package entries skipped because no usable identity could be extracted; absent for older reports",
                     "type": "integer"
@@ -6536,6 +6684,85 @@ const docTemplate = `{
                     "type": "string"
                 }
             }
+        },
+        "api.CoverageReportSessionCollectionResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/api.CoverageReportSessionResponse"
+                    }
+                },
+                "links": {
+                    "$ref": "#/definitions/api.Links"
+                },
+                "meta": {
+                    "$ref": "#/definitions/api.ResponseMetadata"
+                }
+            }
+        },
+        "api.CoverageReportSessionResponse": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "display_name": {
+                    "type": "string"
+                },
+                "initial_covered_count": {
+                    "type": "integer"
+                },
+                "last_analyzed_at": {
+                    "type": "string"
+                },
+                "last_report": {
+                    "$ref": "#/definitions/api.CoverageReportResponse"
+                },
+                "last_report_uuid": {
+                    "type": "string"
+                },
+                "tracking_status": {
+                    "$ref": "#/definitions/api.CoverageTrackingStatus"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "uuid": {
+                    "type": "string"
+                }
+            }
+        },
+        "api.CoverageReportSessionSummary": {
+            "type": "object",
+            "properties": {
+                "display_name": {
+                    "type": "string"
+                },
+                "tracking_status": {
+                    "$ref": "#/definitions/api.CoverageTrackingStatus"
+                },
+                "uuid": {
+                    "type": "string"
+                }
+            }
+        },
+        "api.CoverageTrackingStatus": {
+            "type": "string",
+            "enum": [
+                "disabled",
+                "pending",
+                "active"
+            ],
+            "x-enum-varnames": [
+                "TrackingDisabled",
+                "TrackingPending",
+                "TrackingActive"
+            ]
         },
         "api.CreateUploadRequest": {
             "type": "object",
@@ -9815,6 +10042,20 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "api.UpdateCoverageReportSessionRequest": {
+            "type": "object",
+            "properties": {
+                "display_name": {
+                    "type": "string"
+                },
+                "tracking_enabled": {
+                    "type": "boolean",
+                    "enum": [
+                        false
+                    ]
                 }
             }
         },

@@ -246,6 +246,14 @@
                         "description": "Number of packages with name found but not version",
                         "type": "integer"
                     },
+                    "session": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/api.CoverageReportSessionSummary"
+                            }
+                        ],
+                        "description": "Current session on report detail, when visible to the caller."
+                    },
                     "skipped_entries": {
                         "description": "Package entries skipped because no usable identity could be extracted; absent for older reports",
                         "type": "integer"
@@ -267,6 +275,85 @@
                     }
                 },
                 "type": "object"
+            },
+            "api.CoverageReportSessionCollectionResponse": {
+                "properties": {
+                    "data": {
+                        "items": {
+                            "$ref": "#/components/schemas/api.CoverageReportSessionResponse"
+                        },
+                        "type": "array"
+                    },
+                    "links": {
+                        "$ref": "#/components/schemas/api.Links"
+                    },
+                    "meta": {
+                        "$ref": "#/components/schemas/api.ResponseMetadata"
+                    }
+                },
+                "type": "object"
+            },
+            "api.CoverageReportSessionResponse": {
+                "properties": {
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "created_by": {
+                        "type": "string"
+                    },
+                    "display_name": {
+                        "type": "string"
+                    },
+                    "initial_covered_count": {
+                        "type": "integer"
+                    },
+                    "last_analyzed_at": {
+                        "type": "string"
+                    },
+                    "last_report": {
+                        "$ref": "#/components/schemas/api.CoverageReportResponse"
+                    },
+                    "last_report_uuid": {
+                        "type": "string"
+                    },
+                    "tracking_status": {
+                        "$ref": "#/components/schemas/api.CoverageTrackingStatus"
+                    },
+                    "updated_at": {
+                        "type": "string"
+                    },
+                    "uuid": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "api.CoverageReportSessionSummary": {
+                "properties": {
+                    "display_name": {
+                        "type": "string"
+                    },
+                    "tracking_status": {
+                        "$ref": "#/components/schemas/api.CoverageTrackingStatus"
+                    },
+                    "uuid": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "api.CoverageTrackingStatus": {
+                "enum": [
+                    "disabled",
+                    "pending",
+                    "active"
+                ],
+                "type": "string",
+                "x-enum-varnames": [
+                    "TrackingDisabled",
+                    "TrackingPending",
+                    "TrackingActive"
+                ]
             },
             "api.CreateUploadRequest": {
                 "properties": {
@@ -3549,6 +3636,20 @@
                 ],
                 "type": "object"
             },
+            "api.UpdateCoverageReportSessionRequest": {
+                "properties": {
+                    "display_name": {
+                        "type": "string"
+                    },
+                    "tracking_enabled": {
+                        "enum": [
+                            false
+                        ],
+                        "type": "boolean"
+                    }
+                },
+                "type": "object"
+            },
             "api.Upload": {
                 "properties": {
                     "href": {
@@ -3739,6 +3840,170 @@
     },
     "openapi": "3.0.3",
     "paths": {
+        "/coverage_report_sessions/": {
+            "get": {
+                "description": "List coverage report sessions with at least one report.",
+                "operationId": "listCoverageReportSessions",
+                "parameters": [
+                    {
+                        "description": "Starting point for pagination. Default: 0",
+                        "in": "query",
+                        "name": "offset",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "Number of items per page. Default: 100, maximum: 100",
+                        "in": "query",
+                        "name": "limit",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "Filter by session display name",
+                        "in": "query",
+                        "name": "search",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Filter by session tracking status (disabled, pending, active)",
+                        "in": "query",
+                        "name": "tracking_status",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/api.CoverageReportSessionCollectionResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/errors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "428": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/errors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Precondition Required"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/errors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal Server Error"
+                    }
+                },
+                "summary": "List coverage report sessions",
+                "tags": [
+                    "coverage_report_sessions"
+                ]
+            }
+        },
+        "/coverage_report_sessions/{uuid}": {
+            "patch": {
+                "description": "Update a coverage report session.",
+                "operationId": "updateCoverageReportSession",
+                "parameters": [
+                    {
+                        "description": "Coverage report session UUID",
+                        "in": "path",
+                        "name": "uuid",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/api.UpdateCoverageReportSessionRequest"
+                            }
+                        }
+                    },
+                    "description": "Session fields to update",
+                    "required": true,
+                    "x-originalParamName": "body"
+                },
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/errors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/errors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    },
+                    "428": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/errors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Precondition Required"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/errors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal Server Error"
+                    }
+                },
+                "summary": "Update coverage report session",
+                "tags": [
+                    "coverage_report_sessions"
+                ]
+            }
+        },
         "/coverage_reports/": {
             "get": {
                 "description": "List coverage reports.",
@@ -3826,6 +4091,11 @@
                                         "format": "binary",
                                         "type": "string",
                                         "x-formData-name": "file"
+                                    },
+                                    "tracking_requested": {
+                                        "description": "Enable tracking after the first completed analysis with coverage metrics (default false)",
+                                        "type": "boolean",
+                                        "x-formData-name": "tracking_requested"
                                     }
                                 },
                                 "required": [
@@ -3912,6 +4182,16 @@
                 "responses": {
                     "204": {
                         "description": "No Content"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/errors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
                     },
                     "404": {
                         "content": {
