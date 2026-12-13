@@ -17,6 +17,7 @@ type CoverageReportResponse struct {
 	ExactMatches                 int                            `json:"exact_matches"`                  // Number of packages with name and version found
 	PartialMatches               int                            `json:"partial_matches"`                // Number of packages with name found but not version
 	Unmatched                    int                            `json:"unmatched"`                      // Number of packages with name not found
+	CoveredCount                 int                            `json:"covered_count"`                  // Packages in the exact, patch, minor, or major Lens buckets
 	EcosystemCoverageSummary     []EcosystemCoverageSummary     `json:"ecosystem_coverage_summary"`     // Per-ecosystem breakdown
 	EcosystemCoverageCounts      []EcosystemCoverageCounts      `json:"ecosystem_coverage_counts"`      // Per-ecosystem package counts, in the same order as ecosystem_coverage_summary
 	EcosystemCoveragePercentages []EcosystemCoveragePercentages `json:"ecosystem_coverage_percentages"` // Per-ecosystem percentages, in the same order as ecosystem_coverage_summary
@@ -110,6 +111,7 @@ type ListCoverageReportPackagesRequest struct {
 	MatchStatus   string `query:"match_status"`   // Optional filter for match status (exact, partial, none)
 	MatchView     string `query:"match_view"`     // Optional filter for Lens buckets (exact, patch, minor, major, none). none is a different major version, or no catalog version
 	CveSeverities string `query:"cve_severities"` // Optional filter for CVE severity (critical, important, moderate, low)
+	NewlyCovered  bool   `query:"newly_covered"`  // Optional filter for packages unmatched at upload that are now covered in this report
 }
 
 // CreateCoverageReportRequest represents the request for creating a coverage report
@@ -156,6 +158,7 @@ type CoverageReportSessionResponse struct {
 	LastAnalyzedAt      *time.Time              `json:"last_analyzed_at"`
 	LastReportUUID      *string                 `json:"last_report_uuid"`
 	LastReport          *CoverageReportResponse `json:"last_report,omitempty"`
+	InitialReportUUID   *string                 `json:"initial_report_uuid"`
 	InitialCoveredCount *int                    `json:"initial_covered_count"`
 }
 
@@ -179,7 +182,10 @@ type UpdateCoverageReportSessionRequest struct {
 
 // CoverageReportSessionSummary identifies the session associated with a report.
 type CoverageReportSessionSummary struct {
-	UUID           string                 `json:"uuid"`
-	DisplayName    string                 `json:"display_name"`
-	TrackingStatus CoverageTrackingStatus `json:"tracking_status"`
+	UUID                string                 `json:"uuid"`
+	DisplayName         string                 `json:"display_name"`
+	CreatedAt           time.Time              `json:"created_at"`
+	TrackingStatus      CoverageTrackingStatus `json:"tracking_status"`
+	InitialReportUUID   *string                `json:"initial_report_uuid"`
+	InitialCoveredCount *int                   `json:"initial_covered_count"`
 }
