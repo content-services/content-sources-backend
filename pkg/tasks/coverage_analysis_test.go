@@ -397,3 +397,68 @@ func (s *CoverageAnalysisSuite) TestIgnoredJavaScriptIsUnsupported() {
 		assert.Equal(s.T(), ecosystem.Ecosystem != "JavaScript", ecosystem.Supported)
 	}
 }
+
+func (s *CoverageAnalysisSuite) TestCoverageAnalysisStoredPackagesMode() {
+	for _, tc := range []struct {
+		name, previousStatus string
+		changed              bool
+	}{
+		{"changed", models.CoverageMatchStatusNone, true},
+		{"unchanged", models.CoverageMatchStatusExact, false},
+	} {
+		s.Run(tc.name, func() {
+			ctx := context.Background()
+			sessionUUID := uuid.NewString()
+			reportUUID := uuid.NewString()
+			s.mockDaoRegistry.CoverageReport.On("InternalOnlyFetchAnalysisInput", ctx, sessionUUID).
+				Return(dao.AnalysisInput{
+					Session: models.CoverageReportSession{UUID: sessionUUID, TrackingStatus: api.TrackingActive},
+					Report:  models.CoverageReport{UUID: reportUUID, Status: config.TaskStatusCompleted, InputFormat: utils.Ptr("csv"), SkippedEntries: utils.Ptr(2)},
+					Packages: []models.CoverageReportPackage{{
+						Ecosystem: "Java", Namespace: utils.Ptr("org.example"), Name: "lib",
+						Version: "1.0", MatchStatus: tc.previousStatus,
+					}},
+				}, nil).Once()
+			s.mockDaoRegistry.LightwellPackage.On("InternalOnlyListLensCatalog", ctx).Return([]dao.LensCatalogPackageRow{{
+				Ecosystem: config.ContentTypeMaven, Group: "org.example", Name: "lib", Version: "1.0",
+			}}, nil).Once()
+			s.mockDaoRegistry.LightwellAdvisory.On("ListRemediatedAdvisories", ctx, config.LightwellOrg, mock.Anything).
+				Return([]dao.RemediatedAdvisory{}, nil).Once()
+			s.mockDaoRegistry.CoverageReport.On("SaveAnalysisResult", ctx, sessionUUID, reportUUID, tc.changed, mock.Anything).
+				Run(func(args mock.Arguments) {
+					params, ok := args.Get(4).(dao.SaveCoverageAnalysisParams)
+					require.True(s.T(), ok)
+					assert.Equal(s.T(), "csv", params.InputFormat)
+					assert.Equal(s.T(), 2, params.SkippedEntries)
+					require.Len(s.T(), params.Results, 1)
+					assert.Equal(s.T(), matcher.MatchStatusExact, params.Results[0].MatchStatus)
+					assert.Equal(s.T(), "org.example", params.Results[0].Namespace)
+				}).Return("", nil).Once()
+
+			analysis := s.newTask(ctx, &payloads.CoverageAnalysisPayload{Mode: payloads.CoverageAnalysisModeStoredPackages, SessionUUID: sessionUUID})
+			require.NoError(s.T(), analysis.Run())
+		})
+	}
+}
+
+func (s *CoverageAnalysisSuite) TestCoverageAnalysisSkippedWhenTrackingDisabled() {
+	ctx := context.Background()
+	sessionUUID := uuid.NewString()
+	s.mockDaoRegistry.CoverageReport.On("InternalOnlyFetchAnalysisInput", ctx, sessionUUID).
+		Return(dao.AnalysisInput{Session: models.CoverageReportSession{UUID: sessionUUID, TrackingStatus: api.TrackingDisabled}}, nil).Once()
+
+	analysis := s.newTask(ctx, &payloads.CoverageAnalysisPayload{Mode: payloads.CoverageAnalysisModeStoredPackages, SessionUUID: sessionUUID})
+	require.ErrorIs(s.T(), analysis.Run(), dao.ErrAnalysisSuperseded)
+}
+
+func (s *CoverageAnalysisSuite) TestCoverageAnalysisHandlerRejectsInvalidPayload() {
+	for _, tc := range []struct{ name, payload, wantError string }{
+		{"missing session UUID", `{"Mode":"stored-packages"}`, "invalid stored-packages payload"},
+		{"unknown mode", `{"Mode":"unknown"}`, "invalid coverage analysis mode"},
+	} {
+		s.Run(tc.name, func() {
+			err := CoverageAnalysisHandler(context.Background(), &models.TaskInfo{Payload: []byte(tc.payload)}, nil)
+			require.ErrorContains(s.T(), err, tc.wantError)
+		})
+	}
+}
