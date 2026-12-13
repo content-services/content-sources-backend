@@ -37,6 +37,7 @@ import {
 export interface CreateCoverageReportRequest {
     file: Blob;
     catalogSource?: string;
+    trackingRequested?: boolean;
 }
 
 export interface DeleteCoverageReportRequest {
@@ -104,6 +105,10 @@ export class CoverageReportsApi extends runtime.BaseAPI {
 
         if (requestParameters['file'] != null) {
             formParams.append('file', requestParameters['file'] as any);
+        }
+
+        if (requestParameters['trackingRequested'] != null) {
+            formParams.append('tracking_requested', requestParameters['trackingRequested'] as any);
         }
 
 

@@ -381,6 +381,8 @@ type CoverageReportDao interface {
 	Create(ctx context.Context, report CreateCoverageReportParams, upload CreateCoverageUploadParams) (api.CoverageReportResponse, error)
 	Fetch(ctx context.Context, orgID string, uuid string, createdBy string, isOrgAdmin bool) (api.CoverageReportResponse, error)
 	List(ctx context.Context, orgID string, createdBy string, isOrgAdmin bool, pageData api.PaginationData) (api.CoverageReportCollectionResponse, int64, error)
+	ListSessions(ctx context.Context, orgID string, createdBy string, isOrgAdmin bool, pageData api.PaginationData, filter api.ListCoverageReportSessionsRequest) (api.CoverageReportSessionCollectionResponse, int64, error)
+	UpdateSession(ctx context.Context, orgID, createdBy string, isOrgAdmin bool, sessionUUID string, params api.UpdateCoverageReportSessionRequest) error
 	Delete(ctx context.Context, orgID string, createdBy string, isOrgAdmin bool, uuid string) error
 	ListPackages(ctx context.Context, orgID string, reportUUID string, createdBy string, isOrgAdmin bool, pageData api.PaginationData, filterData api.ListCoverageReportPackagesRequest) (api.CoverageReportPackageCollectionResponse, int64, error)
 	ListDemandSignals(ctx context.Context, pageData api.PaginationData, filterData api.AdminDemandSignalFilterData) (api.AdminDemandSignalCollectionResponse, int64, error)

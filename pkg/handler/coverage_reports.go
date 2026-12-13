@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"io"
 	"net/http"
+	"strconv"
 
 	"github.com/content-services/content-sources-backend/pkg/api"
 	"github.com/content-services/content-sources-backend/pkg/clients/feature_service_client"
@@ -81,6 +82,8 @@ func RegisterCoverageReportRoutes(engine *echo.Group, daoReg *dao.DaoRegistry, t
 	addRepoRoute(engine, http.MethodGet, "/coverage_reports/:uuid/packages", ch.listCoverageReportPackages, rbac.RbacVerbRead, routeMiddleware...)
 	addRepoRoute(engine, http.MethodGet, "/coverage_reports/", ch.listCoverageReports, rbac.RbacVerbRead, routeMiddleware...)
 	addRepoRoute(engine, http.MethodDelete, "/coverage_reports/:uuid", ch.deleteCoverageReport, rbac.RbacVerbRead, routeMiddleware...)
+	addRepoRoute(engine, http.MethodGet, "/coverage_report_sessions/", ch.listCoverageReportSessions, rbac.RbacVerbRead, routeMiddleware...)
+	addRepoRoute(engine, http.MethodPatch, "/coverage_report_sessions/:uuid", ch.updateCoverageReportSession, rbac.RbacVerbRead, routeMiddleware...)
 }
 
 // CreateCoverageReport godoc
@@ -92,6 +95,7 @@ func RegisterCoverageReportRoutes(engine *echo.Group, daoReg *dao.DaoRegistry, t
 // @Produce      json
 // @Param        file formData file true "Manifest file (CycloneDX, SPDX, etc.)"
 // @Param        catalog_source formData string false "Catalog source for analysis: db (default) or pulp"
+// @Param        tracking_requested formData boolean false "Enable tracking after the first completed analysis with coverage metrics (default false)"
 // @Success      201 {object} api.CoverageReportResponse
 // @Failure      400 {object} ce.ErrorResponse
 // @Failure      401 {object} ce.ErrorResponse
@@ -101,6 +105,17 @@ func RegisterCoverageReportRoutes(engine *echo.Group, daoReg *dao.DaoRegistry, t
 func (ch *CoverageReportHandler) createCoverageReport(c echo.Context) error {
 	accountID, orgID := GetAccountIdOrgId(c)
 
+	trackingRequested := false
+	if raw := c.FormValue("tracking_requested"); raw != "" {
+		var err error
+		trackingRequested, err = strconv.ParseBool(raw)
+		if err != nil {
+			return ce.NewErrorResponse(http.StatusBadRequest, "Error binding parameters", "tracking_requested must be a boolean")
+		}
+	}
+	if trackingRequested && !config.FeatureAccessible(c.Request().Context(), config.Get().Features.LightwellLensCoverageTracking) {
+		return ce.NewErrorResponse(http.StatusBadRequest, "Cannot create coverage report", "Coverage tracking feature is disabled.")
+	}
 	catalogSource := c.FormValue("catalog_source")
 	if !config.ValidCatalogSource(catalogSource) {
 		return ce.NewErrorResponse(http.StatusBadRequest, "Error binding parameters", "Catalog source must be empty, pulp, or db")
@@ -155,7 +170,7 @@ func (ch *CoverageReportHandler) createCoverageReport(c echo.Context) error {
 	sha256Hex := hex.EncodeToString(hash.Sum(nil))
 	sizeBytes := n
 
-	reportParams := dao.CreateCoverageReportParams{OrgID: orgID, CreatedBy: utils.Ptr(getCreatedBy(c)), Filename: utils.Ptr(fileHeader.Filename)}
+	reportParams := dao.CreateCoverageReportParams{OrgID: orgID, CreatedBy: utils.Ptr(getCreatedBy(c)), Filename: utils.Ptr(fileHeader.Filename), TrackingRequested: trackingRequested}
 	if accountID != "" {
 		reportParams.AccountID = utils.Ptr(accountID)
 	}
@@ -279,6 +294,7 @@ func (ch *CoverageReportHandler) listCoverageReports(c echo.Context) error {
 // @Produce      json
 // @Param        uuid path string true "Coverage report UUID"
 // @Success      204
+// @Failure      400 {object} ce.ErrorResponse
 // @Failure      404 {object} ce.ErrorResponse
 // @Failure      428 {object} ce.ErrorResponse
 // @Failure      500 {object} ce.ErrorResponse
@@ -292,6 +308,78 @@ func (ch *CoverageReportHandler) deleteCoverageReport(c echo.Context) error {
 		return ce.NewErrorResponse(ce.HttpCodeForDaoError(err), "Error deleting coverage report", err.Error())
 	}
 
+	return c.NoContent(http.StatusNoContent)
+}
+
+// ListCoverageReportSessions godoc
+// @Summary      List coverage report sessions
+// @ID           listCoverageReportSessions
+// @Description  List coverage report sessions with at least one report.
+// @Tags         coverage_report_sessions
+// @Produce      json
+// @Param        offset query int false "Starting point for pagination. Default: 0"
+// @Param        limit query int false "Number of items per page. Default: 100, maximum: 100"
+// @Param        search query string false "Filter by session display name"
+// @Param        tracking_status query string false "Filter by session tracking status (disabled, pending, active)"
+// @Success      200 {object} api.CoverageReportSessionCollectionResponse
+// @Failure      400 {object} ce.ErrorResponse
+// @Failure      428 {object} ce.ErrorResponse
+// @Failure      500 {object} ce.ErrorResponse
+// @Router       /coverage_report_sessions/ [get]
+func (ch *CoverageReportHandler) listCoverageReportSessions(c echo.Context) error {
+	_, orgID := GetAccountIdOrgId(c)
+	createdBy := getCreatedBy(c)
+	isAdmin := isOrgAdmin(c)
+	pageData := ParsePagination(c)
+
+	var req api.ListCoverageReportSessionsRequest
+	if err := c.Bind(&req); err != nil {
+		return ce.NewErrorResponse(http.StatusBadRequest, "Error binding parameters", err.Error())
+	}
+	switch req.TrackingStatus {
+	case "", api.TrackingDisabled, api.TrackingPending, api.TrackingActive:
+	default:
+		return ce.NewErrorResponse(http.StatusBadRequest, "Error binding parameters", "tracking_status must be disabled, pending, or active")
+	}
+	resp, total, err := ch.DaoRegistry.CoverageReport.ListSessions(c.Request().Context(), orgID, createdBy, isAdmin, pageData, req)
+	if err != nil {
+		return ce.NewErrorResponse(ce.HttpCodeForDaoError(err), "Error listing coverage report sessions", err.Error())
+	}
+	return c.JSON(http.StatusOK, SetCollectionResponseMetadataForPage(&resp, c, pageData, total))
+}
+
+// UpdateCoverageReportSession godoc
+// @Summary      Update coverage report session
+// @ID           updateCoverageReportSession
+// @Description  Update a coverage report session.
+// @Tags         coverage_report_sessions
+// @Accept       json
+// @Produce      json
+// @Param        uuid path string true "Coverage report session UUID"
+// @Param        body body api.UpdateCoverageReportSessionRequest true "Session fields to update"
+// @Success      204
+// @Failure      400 {object} ce.ErrorResponse
+// @Failure      404 {object} ce.ErrorResponse
+// @Failure      428 {object} ce.ErrorResponse
+// @Failure      500 {object} ce.ErrorResponse
+// @Router       /coverage_report_sessions/{uuid} [patch]
+func (ch *CoverageReportHandler) updateCoverageReportSession(c echo.Context) error {
+	_, orgID := GetAccountIdOrgId(c)
+	createdBy := getCreatedBy(c)
+	isAdmin := isOrgAdmin(c)
+
+	var req api.UpdateCoverageReportSessionRequest
+	if err := c.Bind(&req); err != nil {
+		return ce.NewErrorResponse(http.StatusBadRequest, "Error binding parameters", err.Error())
+	}
+
+	if req.TrackingEnabled != nil && !config.FeatureAccessible(c.Request().Context(), config.Get().Features.LightwellLensCoverageTracking) {
+		return ce.NewErrorResponse(http.StatusBadRequest, "Cannot update coverage tracking", "Coverage tracking feature is disabled.")
+	}
+
+	if err := ch.DaoRegistry.CoverageReport.UpdateSession(c.Request().Context(), orgID, createdBy, isAdmin, c.Param("uuid"), req); err != nil {
+		return ce.NewErrorResponse(ce.HttpCodeForDaoError(err), "Error updating coverage report session", err.Error())
+	}
 	return c.NoContent(http.StatusNoContent)
 }
 

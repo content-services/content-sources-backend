@@ -4,6 +4,7 @@ import "time"
 
 // CoverageReportResponse represents the coverage report
 type CoverageReportResponse struct {
+	Session                      *CoverageReportSessionSummary  `json:"session,omitempty"` // Current session on report detail, when visible to the caller.
 	CreatedBy                    *string                        `json:"created_by,omitempty"`
 	Filename                     *string                        `json:"filename,omitempty"`
 	SkippedEntries               *int                           `json:"skipped_entries,omitempty"` // Package entries skipped because no usable identity could be extracted; absent for older reports
@@ -113,7 +114,8 @@ type ListCoverageReportPackagesRequest struct {
 
 // CreateCoverageReportRequest represents the request for creating a coverage report
 type CreateCoverageReportRequest struct {
-	File string `form:"file" validate:"required"` // Manifest file
+	File              string `form:"file" validate:"required"` // Manifest file
+	TrackingRequested bool   `form:"tracking_requested"`       // Request tracking after a successful analysis.
 }
 
 // CoverageReportCollectionResponse represents a paginated collection of coverage reports
@@ -126,4 +128,58 @@ type CoverageReportCollectionResponse struct {
 func (r *CoverageReportCollectionResponse) SetMetadata(meta ResponseMetadata, links Links) {
 	r.Meta = meta
 	r.Links = links
+}
+
+// CoverageTrackingStatus represents the session's tracking lifecycle
+type CoverageTrackingStatus string
+
+const (
+	TrackingDisabled CoverageTrackingStatus = "disabled"
+	TrackingPending  CoverageTrackingStatus = "pending"
+	TrackingActive   CoverageTrackingStatus = "active"
+)
+
+// ListCoverageReportSessionsRequest represents the request for listing coverage report sessions
+type ListCoverageReportSessionsRequest struct {
+	Search         string                 `query:"search"`          // Optional filter for session display name
+	TrackingStatus CoverageTrackingStatus `query:"tracking_status"` // Optional filter for tracking status
+}
+
+// CoverageReportSessionResponse represents the session’s tracking state and its latest completed coverage report when available.
+type CoverageReportSessionResponse struct {
+	UUID                string                  `json:"uuid"`
+	DisplayName         string                  `json:"display_name"`
+	CreatedAt           time.Time               `json:"created_at"`
+	UpdatedAt           time.Time               `json:"updated_at"`
+	CreatedBy           *string                 `json:"created_by,omitempty"`
+	TrackingStatus      CoverageTrackingStatus  `json:"tracking_status"`
+	LastAnalyzedAt      *time.Time              `json:"last_analyzed_at"`
+	LastReportUUID      *string                 `json:"last_report_uuid"`
+	LastReport          *CoverageReportResponse `json:"last_report,omitempty"`
+	InitialCoveredCount *int                    `json:"initial_covered_count"`
+}
+
+// CoverageReportSessionCollectionResponse is a paginated list of sessions.
+type CoverageReportSessionCollectionResponse struct {
+	Data  []CoverageReportSessionResponse `json:"data"`
+	Meta  ResponseMetadata                `json:"meta"`
+	Links Links                           `json:"links"`
+}
+
+func (r *CoverageReportSessionCollectionResponse) SetMetadata(meta ResponseMetadata, links Links) {
+	r.Meta = meta
+	r.Links = links
+}
+
+// UpdateCoverageReportSessionRequest contains fields to update on a session.
+type UpdateCoverageReportSessionRequest struct {
+	DisplayName     *string `json:"display_name,omitempty"`
+	TrackingEnabled *bool   `json:"tracking_enabled,omitempty" enums:"false"`
+}
+
+// CoverageReportSessionSummary identifies the session associated with a report.
+type CoverageReportSessionSummary struct {
+	UUID           string                 `json:"uuid"`
+	DisplayName    string                 `json:"display_name"`
+	TrackingStatus CoverageTrackingStatus `json:"tracking_status"`
 }

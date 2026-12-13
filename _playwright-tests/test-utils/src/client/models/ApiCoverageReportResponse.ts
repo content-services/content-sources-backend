@@ -27,6 +27,13 @@ import {
     ApiCveCountToJSON,
     ApiCveCountToJSONTyped,
 } from './ApiCveCount';
+import type { ApiCoverageReportSessionSummary } from './ApiCoverageReportSessionSummary';
+import {
+    ApiCoverageReportSessionSummaryFromJSON,
+    ApiCoverageReportSessionSummaryFromJSONTyped,
+    ApiCoverageReportSessionSummaryToJSON,
+    ApiCoverageReportSessionSummaryToJSONTyped,
+} from './ApiCoverageReportSessionSummary';
 import type { ApiEcosystemCoverageSummary } from './ApiEcosystemCoverageSummary';
 import {
     ApiEcosystemCoverageSummaryFromJSON,
@@ -114,6 +121,12 @@ export interface ApiCoverageReportResponse {
      */
     partialMatches?: number;
     /**
+     * Current session on report detail, when visible to the caller.
+     * @type {ApiCoverageReportSessionSummary}
+     * @memberof ApiCoverageReportResponse
+     */
+    session?: ApiCoverageReportSessionSummary;
+    /**
      * Package entries skipped because no usable identity could be extracted; absent for older reports
      * @type {number}
      * @memberof ApiCoverageReportResponse
@@ -174,6 +187,7 @@ export function ApiCoverageReportResponseFromJSONTyped(json: any, ignoreDiscrimi
         'filename': json['filename'] == null ? undefined : json['filename'],
         'inputFormat': json['input_format'] == null ? undefined : json['input_format'],
         'partialMatches': json['partial_matches'] == null ? undefined : json['partial_matches'],
+        'session': json['session'] == null ? undefined : ApiCoverageReportSessionSummaryFromJSON(json['session']),
         'skippedEntries': json['skipped_entries'] == null ? undefined : json['skipped_entries'],
         'status': json['status'] == null ? undefined : json['status'],
         'total': json['total'] == null ? undefined : json['total'],
@@ -205,6 +219,7 @@ export function ApiCoverageReportResponseToJSONTyped(value?: ApiCoverageReportRe
         'filename': value['filename'],
         'input_format': value['inputFormat'],
         'partial_matches': value['partialMatches'],
+        'session': ApiCoverageReportSessionSummaryToJSON(value['session']),
         'skipped_entries': value['skippedEntries'],
         'status': value['status'],
         'total': value['total'],

@@ -43,6 +43,7 @@ func (s *CoverageReportDaoSuite) createReport(orgID string, status string, optio
 	}
 	if len(options) > 0 && options[0] != nil {
 		o := options[0]
+		report.SessionUUID = o.SessionUUID
 		if o.CreatedBy != nil {
 			report.CreatedBy = o.CreatedBy
 		}
@@ -103,6 +104,7 @@ func (s *CoverageReportDaoSuite) TestFetch() {
 	resp, err := s.dao().Fetch(context.Background(), orgID, report.UUID, "test-user-1", false)
 	require.NoError(s.T(), err)
 	assert.Equal(s.T(), report.UUID, resp.UUID)
+	assert.Nil(s.T(), resp.Session)
 	assert.Equal(s.T(), "completed", resp.Status)
 	assert.Equal(s.T(), 10, resp.Total)
 	assert.Equal(s.T(), 8, resp.ExactMatches)
@@ -176,6 +178,19 @@ func (s *CoverageReportDaoSuite) TestFetchCoveragePercentages() {
 	python := resp.EcosystemCoveragePercentages[2]
 	assert.Equal(s.T(), "Python", python.Ecosystem)
 	assert.Equal(s.T(), api.EcosystemCoveragePercentages{Ecosystem: "Python"}, python)
+}
+
+func (s *CoverageReportDaoSuite) TestFetchReportSession() {
+	ctx, org, owner := context.Background(), seeds.RandomOrgId(), "owner"
+	session := models.CoverageReportSession{OrgID: org, CreatedBy: &owner, DisplayName: "manifest.csv"}
+	require.NoError(s.T(), s.tx.Create(&session).Error)
+
+	report := s.createReport(org, config.TaskStatusCompleted, &models.CoverageReport{SessionUUID: &session.UUID, CreatedBy: &owner})
+	require.NoError(s.T(), s.tx.Model(&session).Updates(map[string]interface{}{"last_report_uuid": report.UUID, "tracking_status": api.TrackingActive}).Error)
+
+	resp, err := s.dao().Fetch(ctx, org, report.UUID, owner, false)
+	require.NoError(s.T(), err)
+	assert.Equal(s.T(), &api.CoverageReportSessionSummary{UUID: session.UUID, DisplayName: session.DisplayName, TrackingStatus: api.TrackingActive}, resp.Session)
 }
 
 func (s *CoverageReportDaoSuite) TestFetchNotFound() {
@@ -405,6 +420,8 @@ func (s *CoverageReportDaoSuite) TestCreate() {
 		CreateCoverageReportParams{
 			OrgID:     orgIDTest,
 			AccountID: utils.Ptr("account-1"),
+			CreatedBy: utils.Ptr("uploader"),
+			Filename:  utils.Ptr("my-manifest.json"),
 		},
 		CreateCoverageUploadParams{
 			UUID:       uploadUUID,
@@ -422,6 +439,18 @@ func (s *CoverageReportDaoSuite) TestCreate() {
 	assert.Equal(s.T(), orgIDTest, readReport.OrgID)
 	require.NotNil(s.T(), readReport.AccountID)
 	assert.Equal(s.T(), "account-1", *readReport.AccountID)
+	require.NotNil(s.T(), readReport.SessionUUID)
+
+	var session models.CoverageReportSession
+	err = s.tx.First(&session, "uuid = ?", *readReport.SessionUUID).Error
+	require.NoError(s.T(), err)
+	assert.Equal(s.T(), orgIDTest, session.OrgID)
+	require.NotNil(s.T(), session.CreatedBy)
+	assert.Equal(s.T(), "uploader", *session.CreatedBy)
+	assert.Equal(s.T(), "my-manifest.json", session.DisplayName)
+	assert.Equal(s.T(), api.TrackingDisabled, session.TrackingStatus)
+	assert.Nil(s.T(), session.LastReportUUID, "pending reports are not the latest completed report")
+	assert.Nil(s.T(), session.LastAnalyzedAt)
 
 	var readUpload models.CoverageUpload
 	err = s.tx.Where("uuid = ?", uploadUUID).First(&readUpload).Error
@@ -710,6 +739,53 @@ func (s *CoverageReportDaoSuite) TestSaveCoverageAnalysisPersistsCVEData() {
 	assert.Nil(s.T(), flask.CveRange, "a package with no CVEs should have no cve_range")
 }
 
+func (s *CoverageReportDaoSuite) TestInitialAnalysisUpdatesSessionLastReport() {
+	uploadUUID := uuid.NewString()
+	created, err := s.dao().Create(context.Background(),
+		CreateCoverageReportParams{OrgID: orgIDTest, Filename: utils.Ptr("manifest.csv")},
+		CreateCoverageUploadParams{
+			UUID: uploadUUID, StorageKey: "coverage-uploads/" + uploadUUID,
+			Sha256: "sha256", SizeBytes: 1024,
+		},
+	)
+	require.NoError(s.T(), err)
+
+	var report models.CoverageReport
+	err = s.tx.First(&report, "uuid = ?", created.UUID).Error
+	require.NoError(s.T(), err)
+	require.NotNil(s.T(), report.SessionUUID)
+
+	err = s.dao().SaveCoverageAnalysis(context.Background(), report.UUID, SaveCoverageAnalysisParams{
+		InputFormat: "csv",
+		Results: []matcher.MatchResult{{
+			Package:     matcher.Package{Ecosystem: "Java", Name: "lib", Version: "1.0"},
+			MatchStatus: matcher.MatchStatusExact,
+		}},
+		Summary: matcher.MatchSummary{Total: 1, ExactMatches: 1, CatalogSnapshotAt: time.Now().UTC()},
+	})
+	require.NoError(s.T(), err)
+	err = s.tx.First(&report, "uuid = ?", report.UUID).Error
+	require.NoError(s.T(), err)
+
+	var session models.CoverageReportSession
+	err = s.tx.First(&session, "uuid = ?", *report.SessionUUID).Error
+	require.NoError(s.T(), err)
+	require.NotNil(s.T(), session.LastReportUUID)
+	assert.Equal(s.T(), report.UUID, *session.LastReportUUID)
+	require.NotNil(s.T(), session.LastAnalyzedAt)
+	require.NotNil(s.T(), report.CompletedAt)
+	assert.Equal(s.T(), *report.CompletedAt, *session.LastAnalyzedAt)
+	assert.Equal(s.T(), utils.Ptr(1), session.InitialCoveredCount)
+
+	next := s.createReport(report.OrgID, config.TaskStatusPending, &models.CoverageReport{SessionUUID: report.SessionUUID})
+	require.NoError(s.T(), s.dao().SaveCoverageAnalysis(context.Background(), next.UUID, SaveCoverageAnalysisParams{
+		Summary: matcher.MatchSummary{Total: 2, ExactMatches: 1, PartialMatches: 1},
+	}))
+	require.NoError(s.T(), s.tx.First(&session, "uuid = ?", session.UUID).Error)
+	assert.Equal(s.T(), utils.Ptr(next.UUID), session.LastReportUUID)
+	assert.Equal(s.T(), utils.Ptr(1), session.InitialCoveredCount)
+}
+
 func (s *CoverageReportDaoSuite) TestSaveCoverageAnalysisNotFound() {
 	err := s.dao().SaveCoverageAnalysis(context.Background(), uuid.NewString(), SaveCoverageAnalysisParams{
 		InputFormat: "csv",
@@ -722,19 +798,19 @@ func (s *CoverageReportDaoSuite) TestSaveCoverageAnalysisNotFound() {
 	assert.True(s.T(), daoErr.NotFound)
 }
 
-func TestCoverageReportSkippedEntriesResponse(t *testing.T) {
+func (s *CoverageReportDaoSuite) TestCoverageReportSkippedEntriesResponse() {
 	for _, count := range []*int{nil, utils.Ptr(0), utils.Ptr(9)} {
 		response := (coverageReportDaoImpl{}).modelToResponse(models.CoverageReport{SkippedEntries: count})
 		payload, err := json.Marshal(response)
-		require.NoError(t, err)
+		require.NoError(s.T(), err)
 		var fields map[string]json.RawMessage
-		require.NoError(t, json.Unmarshal(payload, &fields))
+		require.NoError(s.T(), json.Unmarshal(payload, &fields))
 		if count == nil {
-			assert.NotContains(t, fields, "skipped_entries")
+			assert.NotContains(s.T(), fields, "skipped_entries")
 		} else {
 			var got int
-			require.NoError(t, json.Unmarshal(fields["skipped_entries"], &got))
-			assert.Equal(t, *count, got)
+			require.NoError(s.T(), json.Unmarshal(fields["skipped_entries"], &got))
+			assert.Equal(s.T(), *count, got)
 		}
 	}
 }
@@ -997,6 +1073,198 @@ func (s *CoverageReportDaoSuite) TestListOrgIsolation() {
 	assert.Equal(s.T(), "test-2.json", *resp.Data[0].Filename)
 }
 
+func (s *CoverageReportDaoSuite) TestListSessions() {
+	orgID := seeds.RandomOrgId()
+	completed := models.CoverageReportSession{OrgID: orgID, CreatedBy: utils.Ptr("test-user-1"), DisplayName: "first.csv"}
+	pending := models.CoverageReportSession{OrgID: orgID, CreatedBy: utils.Ptr("test-user-1"), DisplayName: "pending.csv"}
+	err := s.tx.Create(&completed).Error
+	require.NoError(s.T(), err)
+	err = s.tx.Create(&pending).Error
+	require.NoError(s.T(), err)
+	s.createReport(orgID, config.TaskStatusPending, &models.CoverageReport{SessionUUID: &pending.UUID})
+
+	report := models.CoverageReport{
+		OrgID: orgID, SessionUUID: &completed.UUID, Status: config.TaskStatusCompleted,
+		Total: utils.Ptr(2), ExactMatches: utils.Ptr(1), PartialMatches: utils.Ptr(1),
+	}
+	err = s.tx.Create(&report).Error
+	require.NoError(s.T(), err)
+	updatedAt := completed.CreatedAt.Add(time.Hour).UTC().Truncate(time.Second)
+	err = s.tx.Model(&completed).Updates(map[string]interface{}{"last_report_uuid": report.UUID, "updated_at": updatedAt, "initial_covered_count": 2}).Error
+	require.NoError(s.T(), err)
+
+	resp, total, err := s.dao().ListSessions(context.Background(), orgID, "test-user-1", false, api.PaginationData{Limit: 10}, api.ListCoverageReportSessionsRequest{})
+	require.NoError(s.T(), err)
+	assert.Equal(s.T(), int64(2), total)
+	require.Len(s.T(), resp.Data, 2)
+	byName := map[string]api.CoverageReportSessionResponse{}
+	for _, item := range resp.Data {
+		byName[item.DisplayName] = item
+	}
+	assert.Equal(s.T(), completed.UUID, byName["first.csv"].UUID)
+	assert.True(s.T(), updatedAt.Equal(byName["first.csv"].UpdatedAt))
+	require.NotNil(s.T(), byName["first.csv"].LastReport)
+	assert.Equal(s.T(), report.UUID, byName["first.csv"].LastReport.UUID)
+	assert.Equal(s.T(), 2, byName["first.csv"].LastReport.Total)
+	assert.Equal(s.T(), pending.UUID, byName["pending.csv"].UUID)
+	assert.Nil(s.T(), byName["pending.csv"].LastReport)
+	assert.Nil(s.T(), byName["pending.csv"].LastReportUUID)
+	assert.Nil(s.T(), byName["pending.csv"].InitialCoveredCount)
+	assert.Equal(s.T(), utils.Ptr(2), byName["first.csv"].InitialCoveredCount)
+
+	resp, total, err = s.dao().ListSessions(context.Background(), orgID, "test-user-1", false, api.PaginationData{Limit: 1}, api.ListCoverageReportSessionsRequest{Search: "IRS"})
+	require.NoError(s.T(), err)
+	assert.EqualValues(s.T(), 1, total)
+	require.Len(s.T(), resp.Data, 1)
+	assert.Equal(s.T(), completed.UUID, resp.Data[0].UUID)
+}
+
+func (s *CoverageReportDaoSuite) TestListSessionsPagination() {
+	orgID := seeds.RandomOrgId()
+	now := time.Now().UTC().Truncate(time.Microsecond)
+
+	for i := 0; i < 3; i++ {
+		session := models.CoverageReportSession{
+			OrgID: orgID, CreatedBy: utils.Ptr("test-user-1"),
+			DisplayName: fmt.Sprintf("analysis-%d", i), CreatedAt: now.Add(time.Duration(i) * time.Hour),
+		}
+		err := s.tx.Create(&session).Error
+		require.NoError(s.T(), err)
+		s.createReport(session.OrgID, config.TaskStatusPending, &models.CoverageReport{SessionUUID: &session.UUID})
+	}
+
+	first, total, err := s.dao().ListSessions(context.Background(), orgID, "test-user-1", false, api.PaginationData{Limit: 2}, api.ListCoverageReportSessionsRequest{})
+	require.NoError(s.T(), err)
+	assert.Equal(s.T(), int64(3), total)
+	require.Len(s.T(), first.Data, 2)
+	assert.Equal(s.T(), "analysis-2", first.Data[0].DisplayName)
+	assert.Equal(s.T(), "analysis-1", first.Data[1].DisplayName)
+
+	second, total, err := s.dao().ListSessions(context.Background(), orgID, "test-user-1", false, api.PaginationData{Limit: 2, Offset: 2}, api.ListCoverageReportSessionsRequest{})
+	require.NoError(s.T(), err)
+	assert.Equal(s.T(), int64(3), total)
+	require.Len(s.T(), second.Data, 1)
+	assert.Equal(s.T(), "analysis-0", second.Data[0].DisplayName)
+}
+
+func (s *CoverageReportDaoSuite) TestListSessionsOrgIsolation() {
+	orgID := seeds.RandomOrgId()
+	otherOrgID := seeds.RandomOrgId()
+
+	for _, tc := range []struct{ orgID, user, name string }{
+		{orgID, "test-user-1", "own.csv"},
+		{orgID, "test-user-2", "other-user.csv"},
+		{otherOrgID, "test-user-1", "other-org.csv"},
+	} {
+		session := models.CoverageReportSession{OrgID: tc.orgID, CreatedBy: utils.Ptr(tc.user), DisplayName: tc.name}
+		err := s.tx.Create(&session).Error
+		require.NoError(s.T(), err)
+		s.createReport(session.OrgID, config.TaskStatusPending, &models.CoverageReport{SessionUUID: &session.UUID})
+	}
+
+	resp, total, err := s.dao().ListSessions(context.Background(), orgID, "test-user-1", false, api.PaginationData{Limit: 10}, api.ListCoverageReportSessionsRequest{})
+	require.NoError(s.T(), err)
+	assert.Equal(s.T(), int64(1), total)
+	require.Len(s.T(), resp.Data, 1)
+	assert.Equal(s.T(), "own.csv", resp.Data[0].DisplayName)
+
+	resp, total, err = s.dao().ListSessions(context.Background(), orgID, "test-user-1", true, api.PaginationData{Limit: 10}, api.ListCoverageReportSessionsRequest{})
+	require.NoError(s.T(), err)
+	assert.Equal(s.T(), int64(2), total, "org admin sees other users but not other orgs")
+	assert.Len(s.T(), resp.Data, 2)
+}
+
+func (s *CoverageReportDaoSuite) TestUpdateSessionDisplayName() {
+	orgID := seeds.RandomOrgId()
+	session := models.CoverageReportSession{OrgID: orgID, CreatedBy: utils.Ptr("test-user-1"), DisplayName: "manifest.csv"}
+	err := s.tx.Create(&session).Error
+	require.NoError(s.T(), err)
+
+	err = s.dao().UpdateSession(context.Background(), orgID, "test-user-1", false, session.UUID,
+		api.UpdateCoverageReportSessionRequest{DisplayName: utils.Ptr("  Production dependencies  ")})
+	require.NoError(s.T(), err)
+	err = s.tx.First(&session, "uuid = ?", session.UUID).Error
+	require.NoError(s.T(), err)
+	assert.Equal(s.T(), "Production dependencies", session.DisplayName)
+	assert.Equal(s.T(), api.TrackingDisabled, session.TrackingStatus)
+	assert.Nil(s.T(), session.NotificationCheckpointCoveredCount)
+}
+
+func (s *CoverageReportDaoSuite) TestUpdateSessionValidation() {
+	orgID := seeds.RandomOrgId()
+	session := models.CoverageReportSession{OrgID: orgID, CreatedBy: utils.Ptr("test-user-1")}
+	err := s.tx.Create(&session).Error
+	require.NoError(s.T(), err)
+
+	for _, tc := range []struct {
+		name    string
+		request api.UpdateCoverageReportSessionRequest
+		message string
+	}{
+		{
+			name:    "enabling is upload-only",
+			request: api.UpdateCoverageReportSessionRequest{TrackingEnabled: utils.Ptr(true)},
+			message: "Tracking can only be requested at upload.",
+		},
+		{
+			name:    "blank display name",
+			request: api.UpdateCoverageReportSessionRequest{DisplayName: utils.Ptr("  ")},
+			message: "Display name cannot be blank.",
+		},
+		{
+			name:    "empty patch",
+			request: api.UpdateCoverageReportSessionRequest{},
+			message: "No session fields provided.",
+		},
+	} {
+		err = s.dao().UpdateSession(context.Background(), orgID, "test-user-1", false, session.UUID, tc.request)
+		require.Error(s.T(), err, tc.name)
+		var daoErr *ce.DaoError
+		require.ErrorAs(s.T(), err, &daoErr, tc.name)
+		assert.True(s.T(), daoErr.BadValidation, tc.name)
+		assert.Equal(s.T(), tc.message, daoErr.Message, tc.name)
+	}
+
+	err = s.tx.First(&session, "uuid = ?", session.UUID).Error
+	require.NoError(s.T(), err)
+	assert.Equal(s.T(), api.TrackingDisabled, session.TrackingStatus)
+	assert.Nil(s.T(), session.NotificationCheckpointCoveredCount)
+}
+
+func (s *CoverageReportDaoSuite) TestUpdateSessionOrgIsolation() {
+	orgID := seeds.RandomOrgId()
+	session := models.CoverageReportSession{OrgID: orgID, CreatedBy: utils.Ptr("test-user-1")}
+	err := s.tx.Create(&session).Error
+	require.NoError(s.T(), err)
+
+	// Only a same-org admin can update another uploader's session.
+	for _, tc := range []struct {
+		orgID, user string
+		admin       bool
+	}{
+		{orgID: orgID, user: "test-user-2"},
+		{orgID: seeds.RandomOrgId(), user: "test-user-1", admin: true},
+	} {
+		err = s.dao().UpdateSession(context.Background(), tc.orgID, tc.user, tc.admin, session.UUID, api.UpdateCoverageReportSessionRequest{TrackingEnabled: utils.Ptr(false)})
+		require.Error(s.T(), err)
+		var daoErr *ce.DaoError
+		require.ErrorAs(s.T(), err, &daoErr)
+		assert.True(s.T(), daoErr.NotFound)
+	}
+	err = s.dao().UpdateSession(context.Background(), orgID, "test-user-2", true,
+		session.UUID, api.UpdateCoverageReportSessionRequest{TrackingEnabled: utils.Ptr(false)})
+	require.NoError(s.T(), err)
+}
+
+func (s *CoverageReportDaoSuite) TestUpdateSessionNotFound() {
+	err := s.dao().UpdateSession(context.Background(), seeds.RandomOrgId(), "test-user-1", false,
+		uuid.NewString(), api.UpdateCoverageReportSessionRequest{TrackingEnabled: utils.Ptr(false)})
+	require.Error(s.T(), err)
+	var daoErr *ce.DaoError
+	require.ErrorAs(s.T(), err, &daoErr)
+	assert.True(s.T(), daoErr.NotFound)
+}
+
 func (s *CoverageReportDaoSuite) TestDelete() {
 	orgID := seeds.RandomOrgId()
 	r := s.createReport(orgID, config.TaskStatusCompleted, &models.CoverageReport{CreatedBy: utils.Ptr("test-user-1"), Filename: utils.Ptr("test.json")})
@@ -1012,6 +1280,61 @@ func (s *CoverageReportDaoSuite) TestDelete() {
 
 	s.tx.Model(&models.CoverageReportPackage{}).Where("coverage_report_uuid = ?", r.UUID).Count(&count)
 	assert.Equal(s.T(), int64(0), count)
+}
+
+func (s *CoverageReportDaoSuite) TestDeleteSessionLatestReport() {
+	ctx := context.Background()
+	orgID := seeds.RandomOrgId()
+	owner := "test-user-1"
+	session := models.CoverageReportSession{OrgID: orgID, CreatedBy: &owner}
+	err := s.tx.Create(&session).Error
+	require.NoError(s.T(), err)
+	opts := &models.CoverageReport{SessionUUID: &session.UUID, CreatedBy: &owner}
+	older := s.createReport(orgID, config.TaskStatusCompleted, opts)
+	historical := s.createReport(orgID, config.TaskStatusCompleted, opts)
+	latest := models.CoverageReport{
+		OrgID: orgID, CreatedBy: &owner, SessionUUID: &session.UUID, Status: config.TaskStatusCompleted,
+		Total: utils.Ptr(2), ExactMatches: utils.Ptr(1), PartialMatches: utils.Ptr(0),
+	}
+	err = s.tx.Create(&latest).Error
+	require.NoError(s.T(), err)
+	err = s.tx.Model(&session).Update("last_report_uuid", latest.UUID).Error
+	require.NoError(s.T(), err)
+
+	// Check ownership before revealing which report the session needs.
+	err = s.dao().Delete(ctx, orgID, "test-user-2", false, latest.UUID)
+	var daoErr *ce.DaoError
+	require.ErrorAs(s.T(), err, &daoErr)
+	assert.True(s.T(), daoErr.NotFound)
+	err = s.dao().Delete(ctx, seeds.RandomOrgId(), owner, true, latest.UUID)
+	require.ErrorAs(s.T(), err, &daoErr)
+	assert.True(s.T(), daoErr.NotFound)
+
+	// Tracking protects only the latest completed report, even for an org admin.
+	require.NoError(s.T(), s.tx.Model(&session).Update("tracking_status", api.TrackingActive).Error)
+	// A constraint failure aborts the suite transaction unless we roll back to a savepoint.
+	require.NoError(s.T(), s.tx.SavePoint("before_protected_delete").Error)
+	err = s.dao().Delete(ctx, orgID, "test-user-2", true, latest.UUID)
+	require.ErrorAs(s.T(), err, &daoErr)
+	assert.True(s.T(), daoErr.BadValidation)
+	assert.Contains(s.T(), daoErr.Message, "Disable tracking before deleting")
+	require.NoError(s.T(), s.tx.RollbackTo("before_protected_delete").Error)
+	err = s.dao().Delete(ctx, orgID, owner, false, historical.UUID)
+	require.NoError(s.T(), err)
+
+	// Deleting while paused clears the pointer without selecting an older report.
+	err = s.dao().UpdateSession(ctx, orgID, owner, false, session.UUID, api.UpdateCoverageReportSessionRequest{TrackingEnabled: utils.Ptr(false)})
+	require.NoError(s.T(), err)
+	err = s.dao().Delete(ctx, orgID, owner, false, latest.UUID)
+	require.NoError(s.T(), err)
+
+	var remaining models.CoverageReportSession
+	err = s.tx.First(&remaining, "uuid = ?", session.UUID).Error
+	require.NoError(s.T(), err)
+	assert.Nil(s.T(), remaining.LastReportUUID)
+	assert.Equal(s.T(), api.TrackingDisabled, remaining.TrackingStatus)
+	_, err = s.dao().Fetch(ctx, orgID, older.UUID, owner, false)
+	require.NoError(s.T(), err)
 }
 
 func (s *CoverageReportDaoSuite) TestDeleteNotFound() {

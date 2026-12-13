@@ -1,3 +1,4 @@
+apis/CoverageReportSessionsApi.ts
 apis/CoverageReportsApi.ts
 apis/EnvironmentsApi.ts
 apis/FeaturesApi.ts
@@ -25,6 +26,10 @@ models/ApiCoverageReportCollectionResponse.ts
 models/ApiCoverageReportPackageCollectionResponse.ts
 models/ApiCoverageReportPackageResponse.ts
 models/ApiCoverageReportResponse.ts
+models/ApiCoverageReportSessionCollectionResponse.ts
+models/ApiCoverageReportSessionResponse.ts
+models/ApiCoverageReportSessionSummary.ts
+models/ApiCoverageTrackingStatus.ts
 models/ApiCreateUploadRequest.ts
 models/ApiCveCount.ts
 models/ApiCveRange.ts
@@ -63,8 +68,12 @@ models/ApiLinks.ts
 models/ApiListSnapshotByDateRequest.ts
 models/ApiListSnapshotByDateResponse.ts
 models/ApiMavenPackageDetailResponse.ts
+models/ApiMavenPackageFileCollectionResponse.ts
+models/ApiMavenPackageFileResponse.ts
 models/ApiMavenPackageVersionsResponse.ts
 models/ApiNpmPackageDetailResponse.ts
+models/ApiNpmPackageFileCollectionResponse.ts
+models/ApiNpmPackageFileResponse.ts
 models/ApiNpmPackageVersionsResponse.ts
 models/ApiNpmTarball.ts
 models/ApiPackageItem.ts
@@ -125,6 +134,7 @@ models/ApiTemplateResponse.ts
 models/ApiTemplateUpdateRequest.ts
 models/ApiTermsRequiredResponse.ts
 models/ApiUUIDListRequest.ts
+models/ApiUpdateCoverageReportSessionRequest.ts
 models/ApiUpload.ts
 models/ApiUploadResponse.ts
 models/ApiUrlValidationResponse.ts
