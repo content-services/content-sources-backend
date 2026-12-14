@@ -912,20 +912,26 @@ const docTemplatelightwell = `{
                     },
                     {
                         "type": "string",
-                        "description": "Filter by security level (validated, remediated)",
+                        "description": "Filter by security level (validated, remediated, predisclosure)",
                         "name": "security_level",
                         "in": "query"
                     },
                     {
                         "type": "string",
+                        "description": "Filter by repository name",
+                        "name": "repository",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "description": "Filter versions that resolve specific CVE ID",
-                        "name": "resolves_cve",
+                        "name": "resolves_cve_id",
                         "in": "query"
                     },
                     {
                         "type": "string",
                         "description": "Filter versions vulnerable to specific CVE ID",
-                        "name": "vulnerable_to_cve",
+                        "name": "vulnerable_to_cve_id",
                         "in": "query"
                     },
                     {

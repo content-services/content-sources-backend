@@ -5025,7 +5025,7 @@
                         }
                     },
                     {
-                        "description": "Filter by security level (validated, remediated)",
+                        "description": "Filter by security level (validated, remediated, predisclosure)",
                         "in": "query",
                         "name": "security_level",
                         "schema": {

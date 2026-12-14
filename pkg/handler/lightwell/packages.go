@@ -89,9 +89,10 @@ func (h *LightwellPackageHandler) listPackages(c echo.Context) error {
 // @Produce      json
 // @Param        ecosystem       query  string  false  "Filter by ecosystem (maven, python, npm)"
 // @Param        name            query  string  false  "Filter by package name (substring match)"
-// @Param        security_level  query  string  false  "Filter by security level (validated, remediated)"
-// @Param        resolves_cve    query  string  false  "Filter versions that resolve specific CVE ID"
-// @Param        vulnerable_to_cve query string false "Filter versions vulnerable to specific CVE ID"
+// @Param        security_level  query  string  false  "Filter by security level (validated, remediated, predisclosure)"
+// @Param        repository           query  string  false  "Filter by repository name"
+// @Param        resolves_cve_id    query  string  false  "Filter versions that resolve specific CVE ID"
+// @Param        vulnerable_to_cve_id query string false "Filter versions vulnerable to specific CVE ID"
 // @Param        demo            query  bool    false  "Return demo repositories instead of production ones (default false)"
 // @Param        limit           query  int     false  "Limit of results to return"
 // @Param        offset          query  int     false  "Offset into results"

@@ -1060,7 +1060,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Filter by security level (validated, remediated)",
+                        "description": "Filter by security level (validated, remediated, predisclosure)",
                         "name": "security_level",
                         "in": "query"
                     },
