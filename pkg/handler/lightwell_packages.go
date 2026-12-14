@@ -32,8 +32,8 @@ func RegisterLightwellPackageRoutes(engine *echo.Group, daoReg *dao.DaoRegistry,
 		PulpClient:           pulpClient,
 		FeatureServiceClient: *fsClient,
 	}
-	addRepoRoute(engine, http.MethodGet, "/lightwell/packages", h.ListPackages, rbac.RbacVerbRead, middleware...)
-	addRepoRoute(engine, http.MethodGet, "/lightwell/package_versions", h.ListPackageVersions, rbac.RbacVerbRead, middleware...)
+	addLightwellRepoRoute(engine, http.MethodGet, "/lightwell/packages", h.ListPackages, rbac.RbacVerbRead, rbac.LightwellPackagesAny, middleware...)
+	addLightwellRepoRoute(engine, http.MethodGet, "/lightwell/package_versions", h.ListPackageVersions, rbac.RbacVerbRead, rbac.LightwellPackagesAny, middleware...)
 }
 
 // listLightwellPackages godoc

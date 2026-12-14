@@ -19,6 +19,8 @@ WITH mirrored AS (
         AND r.origin = 'lightwell'
         AND r.content_type = sqlc.arg(ecosystem)::text
         AND lower(r.security_level) IN ('remediated', 'predisclosure')
+        -- allowed_security_levels is NULL when the caller is not restricted by Lightwell permissions
+        AND (sqlc.narg(allowed_security_levels)::text[] IS NULL OR lower(r.security_level) = ANY(sqlc.narg(allowed_security_levels)::text[]))
         AND NOT (rc.name = ANY(sqlc.arg(ignored_names)::text[]))
         AND ((rc.org_id = sqlc.arg(demo_org)::text) = sqlc.arg(is_demo)::bool)
         AND EXISTS (

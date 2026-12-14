@@ -22,7 +22,7 @@ func RegisterLightwellRepositoryRoutes(engine *echo.Group, daoReg *dao.DaoRegist
 	h := RepositoryHandler{
 		DaoRegistry: *daoReg,
 	}
-	addLightwellRoute(engine, http.MethodGet, "/repositories", h.listRepositories, rbac.RbacVerbRead)
+	addLightwellRoute(engine, http.MethodGet, "/repositories", h.listRepositories, rbac.RbacVerbRead, rbac.LightwellPackagesAny)
 }
 
 // listLightwellRepositories godoc

@@ -56,6 +56,19 @@ func (p Path) RemovePrefixes() Path {
 	return output[idx:]
 }
 
+// Namespace returns the API namespace of a prefixed path ("content-sources" or
+// "lightwell"), or "" when the path is not under a known API prefix.
+func (p Path) Namespace() string {
+	output := []string(p)
+	if len(p.RemovePrefixes()) == 0 {
+		return ""
+	}
+	if output[0] == "beta" {
+		return output[2]
+	}
+	return output[1]
+}
+
 // StartWithResources check if the indicated resources match
 // the path. It can be combined with a previous call to RemovePrefixes
 // to get a path list of items without prefixes.

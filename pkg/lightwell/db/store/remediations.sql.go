@@ -32,26 +32,28 @@ WITH mirrored AS (
         AND r.origin = 'lightwell'
         AND r.content_type = $1::text
         AND lower(r.security_level) IN ('remediated', 'predisclosure')
-        AND NOT (rc.name = ANY($2::text[]))
-        AND ((rc.org_id = $3::text) = $4::bool)
+        -- allowed_security_levels is NULL when the caller is not restricted by Lightwell permissions
+        AND ($2::text[] IS NULL OR lower(r.security_level) = ANY($2::text[]))
+        AND NOT (rc.name = ANY($3::text[]))
+        AND ((rc.org_id = $4::text) = $5::bool)
         AND EXISTS (
             SELECT 1
             FROM unnest(string_to_array(rc.feature_name, ',')) AS t(token)
-            WHERE btrim(t.token) = ANY($5::text[])
+            WHERE btrim(t.token) = ANY($6::text[])
         )
-        AND ($6::uuid IS NULL OR rc.uuid = $6::uuid)
-        AND ($7::text IS NULL
+        AND ($7::uuid IS NULL OR rc.uuid = $7::uuid)
+        AND ($8::text IS NULL
             OR CASE WHEN r.content_type = 'maven'
-                THEN p.package_group || ':' || p.name = $7::text
+                THEN p.package_group || ':' || p.name = $8::text
                 WHEN r.content_type = 'npm' THEN
-                    CASE WHEN p.package_group IN ('', '-') THEN p.name ELSE p.package_group || '/' || p.name END = $7::text
-                ELSE lightwell_normalize_python_name(p.name) = lightwell_normalize_python_name($7::text)
+                    CASE WHEN p.package_group IN ('', '-') THEN p.name ELSE p.package_group || '/' || p.name END = $8::text
+                ELSE lightwell_normalize_python_name(p.name) = lightwell_normalize_python_name($8::text)
             END)
-        AND ($8::text IS NULL OR pv.version = $8::text)
+        AND ($9::text IS NULL OR pv.version = $9::text)
         -- Filter stored upstream values before equivalent package names are grouped,
         -- so conflicting metadata cannot hide a release from an exact filter.
-        AND ($9::text IS NULL
-            OR COALESCE(NULLIF(pv.upstream_version, ''), pv.version) = $9::text)
+        AND ($10::text IS NULL
+            OR COALESCE(NULLIF(pv.upstream_version, ''), pv.version) = $10::text)
     GROUP BY rc.uuid, r.content_type,
         CASE WHEN r.content_type = 'maven' THEN p.package_group || ':' || p.name
             WHEN r.content_type = 'npm' THEN
@@ -60,19 +62,19 @@ WITH mirrored AS (
         END, pv.version
 ), filtered AS (
     SELECT repository_uuid, ecosystem, package_name, upstream_version, release_version FROM mirrored rel
-    WHERE $10::text IS NULL OR EXISTS (
+    WHERE $11::text IS NULL OR EXISTS (
         SELECT 1 FROM lightwell_advisories la
         WHERE la.repository_configuration_uuid = rel.repository_uuid
             AND CASE WHEN rel.ecosystem = 'python' THEN lightwell_normalize_python_name(la.package_name)
                 ELSE la.package_name
             END = rel.package_name
             AND rel.release_version = ANY(la.fixed_versions)
-            AND $10::text = ANY(la.upstream)
+            AND $11::text = ANY(la.upstream)
     )
 ), page AS (
     SELECT repository_uuid, ecosystem, package_name, upstream_version, release_version FROM filtered
     ORDER BY repository_uuid, package_name, release_version, upstream_version
-    LIMIT $12 OFFSET $11
+    LIMIT $13 OFFSET $12
 )
 SELECT
     totals.total_count,
@@ -102,18 +104,19 @@ ORDER BY page.repository_uuid, page.package_name, page.release_version, page.ups
 `
 
 type ListLightwellRemediationsParams struct {
-	Ecosystem        string      `json:"ecosystem"`
-	IgnoredNames     []string    `json:"ignored_names"`
-	DemoOrg          string      `json:"demo_org"`
-	IsDemo           bool        `json:"is_demo"`
-	EntitledFeatures []string    `json:"entitled_features"`
-	RepositoryUuid   pgtype.UUID `json:"repository_uuid"`
-	PackageName      *string     `json:"package_name"`
-	ReleaseVersion   *string     `json:"release_version"`
-	UpstreamVersion  *string     `json:"upstream_version"`
-	CveID            *string     `json:"cve_id"`
-	PageOffset       int32       `json:"page_offset"`
-	PageLimit        int32       `json:"page_limit"`
+	Ecosystem             string      `json:"ecosystem"`
+	AllowedSecurityLevels []string    `json:"allowed_security_levels"`
+	IgnoredNames          []string    `json:"ignored_names"`
+	DemoOrg               string      `json:"demo_org"`
+	IsDemo                bool        `json:"is_demo"`
+	EntitledFeatures      []string    `json:"entitled_features"`
+	RepositoryUuid        pgtype.UUID `json:"repository_uuid"`
+	PackageName           *string     `json:"package_name"`
+	ReleaseVersion        *string     `json:"release_version"`
+	UpstreamVersion       *string     `json:"upstream_version"`
+	CveID                 *string     `json:"cve_id"`
+	PageOffset            int32       `json:"page_offset"`
+	PageLimit             int32       `json:"page_limit"`
 }
 
 type ListLightwellRemediationsRow struct {
@@ -130,6 +133,7 @@ type ListLightwellRemediationsRow struct {
 func (q *Queries) ListLightwellRemediations(ctx context.Context, arg ListLightwellRemediationsParams) ([]ListLightwellRemediationsRow, error) {
 	rows, err := q.db.Query(ctx, listLightwellRemediations,
 		arg.Ecosystem,
+		arg.AllowedSecurityLevels,
 		arg.IgnoredNames,
 		arg.DemoOrg,
 		arg.IsDemo,

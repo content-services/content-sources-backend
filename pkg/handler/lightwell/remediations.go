@@ -24,7 +24,7 @@ type LightwellRemediationHandler struct {
 
 func RegisterLightwellRemediationRoutes(engine *echo.Group, daoReg *dao.DaoRegistry, fsClient *feature_service_client.FeatureServiceClient, middleware ...echo.MiddlewareFunc) {
 	h := LightwellRemediationHandler{DaoRegistry: *daoReg, FeatureServiceClient: *fsClient}
-	addLightwellRoute(engine, http.MethodGet, "/remediations", h.listRemediations, rbac.RbacVerbRead, middleware...)
+	addLightwellRoute(engine, http.MethodGet, "/remediations", h.listRemediations, rbac.RbacVerbRead, rbac.LightwellPackagesAny, middleware...)
 }
 
 // listRemediations godoc

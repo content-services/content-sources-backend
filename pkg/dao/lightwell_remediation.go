@@ -8,6 +8,7 @@ import (
 	"github.com/content-services/content-sources-backend/pkg/api"
 	"github.com/content-services/content-sources-backend/pkg/config"
 	"github.com/content-services/content-sources-backend/pkg/lightwell/db/store"
+	"github.com/content-services/content-sources-backend/pkg/rbac"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -42,8 +43,10 @@ func (d lightwellPackageDaoImpl) ListRemediations(ctx context.Context, opts List
 		IsDemo:           opts.Demo,
 		EntitledFeatures: opts.EntitledFeatures,
 		IgnoredNames:     append([]string{}, config.Get().Options.LightwellIgnoreRepos...),
-		PageLimit:        opts.Limit,
-		PageOffset:       opts.Offset,
+		// nil unless the caller is restricted by Lightwell permissions
+		AllowedSecurityLevels: rbac.LightwellSecurityLevelFilter(ctx),
+		PageLimit:             opts.Limit,
+		PageOffset:            opts.Offset,
 	}
 	if opts.RepositoryUUID != nil {
 		id, err := uuid.Parse(*opts.RepositoryUUID)

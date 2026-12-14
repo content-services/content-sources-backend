@@ -169,3 +169,18 @@ func TestStartWithResources(t *testing.T) {
 		assert.Equal(t, testCase.Expect, result)
 	}
 }
+
+func TestNamespace(t *testing.T) {
+	tests := map[string]string{
+		"/api/content-sources/v1/repositories/":       "content-sources",
+		"/beta/api/content-sources/v1.0/repositories": "content-sources",
+		"/api/lightwell/v0.1/repositories":            "lightwell",
+		"/beta/api/lightwell/v0.1/packages":           "lightwell",
+		"/api/other/v1/repositories":                  "",
+		"/api/lightwell":                              "",
+		"/":                                           "",
+	}
+	for path, want := range tests {
+		assert.Equal(t, want, NewPathWithString(path).Namespace(), path)
+	}
+}

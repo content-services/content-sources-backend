@@ -19,22 +19,41 @@ type MockKesselInventoryServiceServer struct {
 }
 
 func (s *MockKesselInventoryServiceServer) Check(ctx context.Context, req *v1beta2.CheckRequest) (*v1beta2.CheckResponse, error) {
-	readUsers := config.Get().Mocks.Kessel.UserRead
-	readWriteUsers := config.Get().Mocks.Kessel.UserReadWrite
-	allAllowedUsers := append(readUsers, readWriteUsers...)
+	return &v1beta2.CheckResponse{Allowed: mockReadAllowed(req.GetRelation(), req.GetSubject())}, nil
+}
 
-	resourceID := req.Subject.GetResource().ResourceId
+// CheckBulk answers each item the same way Check would
+func (s *MockKesselInventoryServiceServer) CheckBulk(ctx context.Context, req *v1beta2.CheckBulkRequest) (*v1beta2.CheckBulkResponse, error) {
+	resp := &v1beta2.CheckBulkResponse{}
+	for _, item := range req.GetItems() {
+		resp.Pairs = append(resp.Pairs, &v1beta2.CheckBulkResponsePair{
+			Request: item,
+			Response: &v1beta2.CheckBulkResponsePair_Item{
+				Item: &v1beta2.CheckBulkResponseItem{Allowed: mockReadAllowed(item.GetRelation(), item.GetSubject())},
+			},
+		})
+	}
+	return resp, nil
+}
+
+// mockReadAllowed grants lightwell_* relations from Mocks.Kessel.UserPermissions and every
+// other read relation to the read and read-write users.
+func mockReadAllowed(relation string, subject *v1beta2.SubjectReference) v1beta2.Allowed {
+	resourceID := subject.GetResource().GetResourceId()
 	userID := strings.Split(resourceID, "/")[1]
 
-	if slices.Contains(allAllowedUsers, userID) {
-		return &v1beta2.CheckResponse{
-			Allowed: v1beta2.Allowed_ALLOWED_TRUE,
-		}, nil
+	var allowed bool
+	if strings.HasPrefix(relation, "lightwell_") {
+		allowed = slices.Contains(config.Get().Mocks.Kessel.UserPermissions[userID], relation)
+	} else {
+		readUsers := config.Get().Mocks.Kessel.UserRead
+		readWriteUsers := config.Get().Mocks.Kessel.UserReadWrite
+		allowed = slices.Contains(readUsers, userID) || slices.Contains(readWriteUsers, userID)
 	}
-
-	return &v1beta2.CheckResponse{
-		Allowed: v1beta2.Allowed_ALLOWED_FALSE,
-	}, nil
+	if allowed {
+		return v1beta2.Allowed_ALLOWED_TRUE
+	}
+	return v1beta2.Allowed_ALLOWED_FALSE
 }
 
 func (s *MockKesselInventoryServiceServer) CheckForUpdate(ctx context.Context, req *v1beta2.CheckForUpdateRequest) (*v1beta2.CheckForUpdateResponse, error) {

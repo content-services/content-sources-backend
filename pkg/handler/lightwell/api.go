@@ -93,8 +93,13 @@ func RegisterRoutes(_ context.Context, engine *echo.Echo) {
 	RegisterClearinghouseRoutes(group, daoReg.ClearinghouseUpload, uploadS3)
 }
 
-func addLightwellRoute(e *echo.Group, method string, path string, h echo.HandlerFunc, verb rbac.Verb, m ...echo.MiddlewareFunc) {
+// addLightwellRoute registers a Lightwell API route. Callers with the legacy repositories
+// permission are always allowed; when rule is non-nil, callers with matching lightwell:*
+// permissions are also allowed (Kessel only, behind the lightwell_rbac feature).
+func addLightwellRoute(e *echo.Group, method string, path string, h echo.HandlerFunc, verb rbac.Verb, rule rbac.LightwellRule, m ...echo.MiddlewareFunc) {
 	e.Add(method, path, h, m...)
-	// using repositories resource until lightwell resource is available
 	rbac.ServicePermissions.Add(method, path, rbac.ResourceRepositories, verb)
+	if rule != nil {
+		rbac.LightwellPermissions.Add(rbac.NamespaceLightwell, method, path, rule)
+	}
 }

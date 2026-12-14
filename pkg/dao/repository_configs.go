@@ -18,6 +18,7 @@ import (
 	ce "github.com/content-services/content-sources-backend/pkg/errors"
 	"github.com/content-services/content-sources-backend/pkg/event"
 	"github.com/content-services/content-sources-backend/pkg/models"
+	"github.com/content-services/content-sources-backend/pkg/rbac"
 	"github.com/content-services/content-sources-backend/pkg/utils"
 	"github.com/content-services/yummy/pkg/yum"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -549,7 +550,9 @@ func (r repositoryConfigDaoImpl) List(
 
 	canViewPartnerRepos := canViewPartnerRepos(ctx)
 
-	filteredDB, err := r.filteredDbForList(OrgID, r.db.WithContext(ctx), filterData, accessibleFeatures, canViewPartnerRepos)
+	lightwellLevels := rbac.LightwellSecurityLevelFilter(ctx)
+
+	filteredDB, err := r.filteredDbForList(OrgID, r.db.WithContext(ctx), filterData, accessibleFeatures, canViewPartnerRepos, lightwellLevels)
 	if err != nil {
 		return api.RepositoryCollectionResponse{}, totalRepos, err
 	}
@@ -629,7 +632,10 @@ func (r repositoryConfigDaoImpl) List(
 	return api.RepositoryCollectionResponse{Data: repos}, totalRepos, nil
 }
 
-func (r repositoryConfigDaoImpl) filteredDbForList(OrgID string, filteredDB *gorm.DB, filterData api.FilterData, accessibleFeatures []string, canViewPartnerRepos bool) (*gorm.DB, error) {
+// filteredDbForList builds the List query. lightwellLevels is nil when the caller is not
+// restricted by Lightwell permissions; otherwise only Lightwell repositories with one of
+// those security levels are listed.
+func (r repositoryConfigDaoImpl) filteredDbForList(OrgID string, filteredDB *gorm.DB, filterData api.FilterData, accessibleFeatures []string, canViewPartnerRepos bool, lightwellLevels []string) (*gorm.DB, error) {
 	orgs := []string{OrgID, config.RedHatOrg, config.CommunityOrg, config.LightwellOrg, config.LightwellDemoOrg}
 
 	orgFilter := r.db.Where("repository_configurations.org_id in ?", orgs)
@@ -774,6 +780,13 @@ func (r repositoryConfigDaoImpl) filteredDbForList(OrgID string, filteredDB *gor
 			WHERE btrim(t.token) IN ?
 		)
 	)`, accessibleFeatures)
+
+	if lightwellLevels != nil {
+		filteredDB = filteredDB.Where(
+			"repositories.origin = ? AND lower(repositories.security_level) = ANY(?)",
+			config.OriginLightwell, pq.Array(lightwellLevels),
+		)
+	}
 
 	if filterData.FeatureName != "" {
 		features := strings.Split(filterData.FeatureName, ",")

@@ -31,19 +31,19 @@ func RegisterPackageRoutes(engine *echo.Group, daoReg *dao.DaoRegistry, tangClie
 		PulpClient:    pulpClient,
 		ContentClient: contentClient,
 	}
-	addRepoRoute(engine, http.MethodGet, "/repositories/:uuid/packages", ph.ListPackages, rbac.RbacVerbRead, middleware...)
-	addRepoRoute(engine, http.MethodGet, "/repositories/:uuid/java_packages/:group/:name", ph.ListJavaPackageVersions, rbac.RbacVerbRead, middleware...)
-	addRepoRoute(engine, http.MethodGet, "/repositories/:uuid/java_packages/:group/:name/:version", ph.GetJavaPackageDetail, rbac.RbacVerbRead, middleware...)
-	addRepoRoute(engine, http.MethodGet, "/repositories/:uuid/java_packages/:group/:name/:version/files", ph.ListMavenPackageFiles, rbac.RbacVerbRead, middleware...)
-	addRepoRoute(engine, http.MethodGet, "/repositories/:uuid/java_packages/:group/:name/:version/files/:filename", ph.DownloadMavenPackageFile, rbac.RbacVerbRead, middleware...)
-	addRepoRoute(engine, http.MethodGet, "/repositories/:uuid/python_packages/:name/:version", ph.GetPythonPackageDetail, rbac.RbacVerbRead, middleware...)
-	addRepoRoute(engine, http.MethodGet, "/repositories/:uuid/python_packages/:name/:version/files", ph.ListPythonPackageFiles, rbac.RbacVerbRead, middleware...)
-	addRepoRoute(engine, http.MethodGet, "/repositories/:uuid/python_packages/:name/:version/files/:filename", ph.DownloadPythonPackageFile, rbac.RbacVerbRead, middleware...)
-	addRepoRoute(engine, http.MethodGet, "/repositories/:uuid/python_packages/:name", ph.GetPythonPackageVersions, rbac.RbacVerbRead, middleware...)
-	addRepoRoute(engine, http.MethodGet, "/repositories/:uuid/javascript_packages/:scope/:name/:version", ph.GetNpmPackageDetail, rbac.RbacVerbRead, middleware...)
-	addRepoRoute(engine, http.MethodGet, "/repositories/:uuid/javascript_packages/:scope/:name/:version/files", ph.ListNpmPackageFiles, rbac.RbacVerbRead, middleware...)
-	addRepoRoute(engine, http.MethodGet, "/repositories/:uuid/javascript_packages/:scope/:name/:version/files/:filename", ph.DownloadNpmPackageFile, rbac.RbacVerbRead, middleware...)
-	addRepoRoute(engine, http.MethodGet, "/repositories/:uuid/javascript_packages/:scope/:name", ph.GetNpmPackageVersions, rbac.RbacVerbRead, middleware...)
+	addLightwellRepoRoute(engine, http.MethodGet, "/repositories/:uuid/packages", ph.ListPackages, rbac.RbacVerbRead, rbac.LightwellPackagesAny, middleware...)
+	addLightwellRepoRoute(engine, http.MethodGet, "/repositories/:uuid/java_packages/:group/:name", ph.ListJavaPackageVersions, rbac.RbacVerbRead, rbac.LightwellPackagesAny, middleware...)
+	addLightwellRepoRoute(engine, http.MethodGet, "/repositories/:uuid/java_packages/:group/:name/:version", ph.GetJavaPackageDetail, rbac.RbacVerbRead, rbac.LightwellPackagesAny, middleware...)
+	addLightwellRepoRoute(engine, http.MethodGet, "/repositories/:uuid/java_packages/:group/:name/:version/files", ph.ListMavenPackageFiles, rbac.RbacVerbRead, rbac.LightwellPackagesAny, middleware...)
+	addLightwellRepoRoute(engine, http.MethodGet, "/repositories/:uuid/java_packages/:group/:name/:version/files/:filename", ph.DownloadMavenPackageFile, rbac.RbacVerbRead, rbac.LightwellPackagesAny, middleware...)
+	addLightwellRepoRoute(engine, http.MethodGet, "/repositories/:uuid/python_packages/:name/:version", ph.GetPythonPackageDetail, rbac.RbacVerbRead, rbac.LightwellPackagesAny, middleware...)
+	addLightwellRepoRoute(engine, http.MethodGet, "/repositories/:uuid/python_packages/:name/:version/files", ph.ListPythonPackageFiles, rbac.RbacVerbRead, rbac.LightwellPackagesAny, middleware...)
+	addLightwellRepoRoute(engine, http.MethodGet, "/repositories/:uuid/python_packages/:name/:version/files/:filename", ph.DownloadPythonPackageFile, rbac.RbacVerbRead, rbac.LightwellPackagesAny, middleware...)
+	addLightwellRepoRoute(engine, http.MethodGet, "/repositories/:uuid/python_packages/:name", ph.GetPythonPackageVersions, rbac.RbacVerbRead, rbac.LightwellPackagesAny, middleware...)
+	addLightwellRepoRoute(engine, http.MethodGet, "/repositories/:uuid/javascript_packages/:scope/:name/:version", ph.GetNpmPackageDetail, rbac.RbacVerbRead, rbac.LightwellPackagesAny, middleware...)
+	addLightwellRepoRoute(engine, http.MethodGet, "/repositories/:uuid/javascript_packages/:scope/:name/:version/files", ph.ListNpmPackageFiles, rbac.RbacVerbRead, rbac.LightwellPackagesAny, middleware...)
+	addLightwellRepoRoute(engine, http.MethodGet, "/repositories/:uuid/javascript_packages/:scope/:name/:version/files/:filename", ph.DownloadNpmPackageFile, rbac.RbacVerbRead, rbac.LightwellPackagesAny, middleware...)
+	addLightwellRepoRoute(engine, http.MethodGet, "/repositories/:uuid/javascript_packages/:scope/:name", ph.GetNpmPackageVersions, rbac.RbacVerbRead, rbac.LightwellPackagesAny, middleware...)
 }
 
 func (ph *PackageHandler) fetchLightwellRepo(c echo.Context, uuid string) (api.RepositoryResponse, error) {

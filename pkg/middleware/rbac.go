@@ -27,6 +27,13 @@ type Rbac struct {
 	RbacClient     rbac.ClientWrapper
 	KesselClient   rbac.ClientWrapper
 	PermissionsMap *rbac.PermissionsMap
+	// LightwellRules and LightwellResolver let Lightwell routes accept lightwell:* permissions.
+	// They are only used on the Kessel path when the lightwell_rbac feature is accessible.
+	LightwellRules    *rbac.LightwellRules
+	LightwellResolver rbac.LightwellAccessResolver
+	// Exemptions lets routes skip permission checks when access is controlled elsewhere.
+	// They apply on every backend.
+	Exemptions *rbac.RbacExemptions
 }
 
 func NewRbac(rbacConfig Rbac) echo.MiddlewareFunc {
@@ -63,10 +70,27 @@ func NewRbac(rbacConfig Rbac) echo.MiddlewareFunc {
 				return echo.ErrUnauthorized
 			}
 
+			if rbacConfig.Exemptions != nil {
+				namespace := path_util.NewPathWithString(MatchedRoute(c)).Namespace()
+				if rbacConfig.Exemptions.Exempt(c.Request().Context(), namespace, method, path) {
+					logger.Debug().Msgf("rbac exemption for method=%s path=%s", method, path)
+					return next(c)
+				}
+			}
+
 			var allowed bool
 			if config.FeatureAccessible(c.Request().Context(), config.Get().Features.Kessel) {
 				logger.Debug().Msg("using kessel")
-				allowed, err = rbacConfig.KesselClient.Allowed(c.Request().Context(), resource, verb)
+				if rule, ok := lightwellRule(c, rbacConfig, method, path); ok {
+					var access rbac.LightwellAccess
+					access, err = rbacConfig.LightwellResolver.ResolveLightwellAccess(c.Request().Context())
+					if err == nil {
+						allowed = rule(access)
+						c.SetRequest(c.Request().WithContext(rbac.WithLightwellAccess(c.Request().Context(), access)))
+					}
+				} else {
+					allowed, err = rbacConfig.KesselClient.Allowed(c.Request().Context(), resource, verb)
+				}
 			} else {
 				logger.Debug().Msg("using rbac")
 				allowed, err = rbacConfig.RbacClient.Allowed(c.Request().Context(), resource, verb)
@@ -87,4 +111,17 @@ func NewRbac(rbacConfig Rbac) echo.MiddlewareFunc {
 			return next(c)
 		}
 	}
+}
+
+// lightwellRule returns the Lightwell rule for the matched route when Lightwell permissions
+// are enabled for the caller. path has its API prefix already removed.
+func lightwellRule(c echo.Context, rbacConfig Rbac, method string, path string) (rbac.LightwellRule, bool) {
+	if rbacConfig.LightwellRules == nil || rbacConfig.LightwellResolver == nil {
+		return nil, false
+	}
+	if !config.FeatureAccessible(c.Request().Context(), config.Get().Features.LightwellRbac) {
+		return nil, false
+	}
+	namespace := path_util.NewPathWithString(MatchedRoute(c)).Namespace()
+	return rbacConfig.LightwellRules.Rule(namespace, method, path)
 }

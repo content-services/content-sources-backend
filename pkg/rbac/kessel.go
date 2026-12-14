@@ -15,8 +15,13 @@ type KesselClientWrapper struct {
 	kesselClient kessel_client.KesselClient
 }
 
+// LightwellAccessResolver resolves what a caller may do in Lightwell.
+type LightwellAccessResolver interface {
+	ResolveLightwellAccess(ctx context.Context) (LightwellAccess, error)
+}
+
 // NewKesselClientWrapper creates a new Kessel RBAC client
-func NewKesselClientWrapper() (ClientWrapper, error) {
+func NewKesselClientWrapper() (*KesselClientWrapper, error) {
 	kesselClient, err := kessel_client.NewKesselClient()
 	if err != nil {
 		return nil, fmt.Errorf("failed to create kessel client: %w", err)
@@ -49,6 +54,44 @@ func (k *KesselClientWrapper) Allowed(ctx context.Context, resource Resource, ve
 	} else {
 		return k.kesselClient.CheckWrite(ctx, workspaceID, kesselPermission)
 	}
+}
+
+// ResolveLightwellAccess checks the legacy repositories read permission first, so existing
+// users keep a single permission check. Only callers without it have the Lightwell
+// permissions checked, in one bulk request.
+func (k *KesselClientWrapper) ResolveLightwellAccess(ctx context.Context) (LightwellAccess, error) {
+	id := identity.GetIdentity(ctx)
+	if id.Identity.User == nil && id.Identity.ServiceAccount == nil {
+		return LightwellAccess{}, fmt.Errorf("no user or service account identity found in context")
+	}
+
+	workspaceID, _, err := k.kesselClient.GetDefaultWorkspaceID(ctx, id.Identity.OrgID)
+	if err != nil {
+		return LightwellAccess{}, fmt.Errorf("failed to get root workspace ID: %w", err)
+	}
+
+	legacy, err := k.kesselClient.CheckRead(ctx, workspaceID, mapToKesselPermission(ResourceRepositories, RbacVerbRead))
+	if err != nil {
+		return LightwellAccess{}, fmt.Errorf("failed to check repositories read permission: %w", err)
+	}
+	if legacy {
+		return NewLightwellAccess(true, nil), nil
+	}
+
+	relations := make([]string, 0, len(AllLightwellPermissions))
+	for _, p := range AllLightwellPermissions {
+		relations = append(relations, p.KesselRelation())
+	}
+	allowed, err := k.kesselClient.CheckBulk(ctx, workspaceID, relations)
+	if err != nil {
+		return LightwellAccess{}, fmt.Errorf("failed to check lightwell permissions: %w", err)
+	}
+
+	granted := make(map[LightwellPermission]bool, len(AllLightwellPermissions))
+	for _, p := range AllLightwellPermissions {
+		granted[p] = allowed[p.KesselRelation()]
+	}
+	return NewLightwellAccess(false, granted), nil
 }
 
 // mapToKesselPermission maps rbac v1 verbs to kessel verbs

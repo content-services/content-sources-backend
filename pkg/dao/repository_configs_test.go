@@ -17,6 +17,7 @@ import (
 	"github.com/content-services/content-sources-backend/pkg/config"
 	ce "github.com/content-services/content-sources-backend/pkg/errors"
 	"github.com/content-services/content-sources-backend/pkg/models"
+	"github.com/content-services/content-sources-backend/pkg/rbac"
 	"github.com/content-services/content-sources-backend/pkg/seeds"
 	"github.com/content-services/content-sources-backend/pkg/test"
 	test_handler "github.com/content-services/content-sources-backend/pkg/test/handler"
@@ -4845,4 +4846,78 @@ func (suite *RepositoryConfigSuite) TestInternalOnly_UpdateCoprMetadata() {
 	assert.NoError(t, err)
 	assert.Equal(t, coprProjectID, updated.CoprProjectID)
 	assert.Equal(t, coprRepoHref, updated.CoprRepositoryHref)
+}
+
+// seedRepoForLightwellAccess inserts a repository configuration in the Lightwell org, entitled
+// by the lightwell-python feature, and returns its UUID.
+func (suite *RepositoryConfigSuite) seedRepoForLightwellAccess(origin string, securityLevel string) string {
+	repoUUID := uuid.NewString()
+	repoConfigUUID := uuid.NewString()
+	name := "lw-access-" + repoConfigUUID
+	err := suite.tx.Exec(`
+		INSERT INTO repositories (uuid, created_at, updated_at, origin, content_type, security_level, url)
+		VALUES (?, NOW(), NOW(), ?, ?, NULLIF(?, ''), ?)`,
+		repoUUID, origin, config.ContentTypePython, securityLevel, "https://example.com/"+repoUUID+"/",
+	).Error
+	suite.Require().NoError(err)
+	err = suite.tx.Exec(`
+		INSERT INTO repository_configurations (uuid, created_at, updated_at, name, org_id, repository_uuid, feature_name, arch, versions, snapshot, label)
+		VALUES (?, NOW(), NOW(), ?, ?, ?, 'lightwell-python', 'any', '{any}', false, ?)`,
+		repoConfigUUID, name, config.LightwellOrg, repoUUID, name,
+	).Error
+	suite.Require().NoError(err)
+	return repoConfigUUID
+}
+
+func (suite *RepositoryConfigSuite) listUUIDsWithLightwellAccess(ctx context.Context, uuids []string) []string {
+	orgID := seeds.RandomOrgId()
+	rDao := repositoryConfigDaoImpl{db: suite.tx, pulpClient: suite.mockPulpClient, fsClient: suite.mockFsClient}
+	suite.mockFsClient.Mock.On("GetEntitledFeatures", ctx, orgID).Return([]string{"lightwell-python"}, nil).Once()
+	suite.mockPulpForListOrFetch(1)
+
+	response, _, err := rDao.List(ctx, orgID, api.PaginationData{Limit: 100}, api.FilterData{UUID: strings.Join(uuids, ",")})
+	suite.Require().NoError(err)
+	got := []string{}
+	for _, r := range response.Data {
+		got = append(got, r.UUID)
+	}
+	return got
+}
+
+func lightwellAccessCtx(perms ...rbac.LightwellPermission) context.Context {
+	granted := map[rbac.LightwellPermission]bool{}
+	for _, p := range perms {
+		granted[p] = true
+	}
+	return rbac.WithLightwellAccess(context.Background(), rbac.NewLightwellAccess(false, granted))
+}
+
+func (suite *RepositoryConfigSuite) TestListFiltersByLightwellAccess() {
+	validated := suite.seedRepoForLightwellAccess(config.OriginLightwell, "validated")
+	remediated := suite.seedRepoForLightwellAccess(config.OriginLightwell, "remediated")
+	predisclosure := suite.seedRepoForLightwellAccess(config.OriginLightwell, "predisclosure")
+	nonLightwell := suite.seedRepoForLightwellAccess(config.OriginExternal, "")
+	all := []string{validated, remediated, predisclosure, nonLightwell}
+
+	vrCtx := lightwellAccessCtx(rbac.PermLightwellRebuildsRead, rbac.PermLightwellBackportsRead)
+	suite.ElementsMatch([]string{validated, remediated}, suite.listUUIDsWithLightwellAccess(vrCtx, all),
+		"validated & remediated reader must not see predisclosure or non-lightwell repos")
+
+	novelCtx := lightwellAccessCtx(rbac.PermLightwellNovelRead)
+	suite.ElementsMatch([]string{predisclosure}, suite.listUUIDsWithLightwellAccess(novelCtx, all))
+
+	noneCtx := lightwellAccessCtx(rbac.PermLightwellSubmissionRead)
+	suite.Empty(suite.listUUIDsWithLightwellAccess(noneCtx, all))
+}
+
+func (suite *RepositoryConfigSuite) TestListUnrestrictedWithoutLightwellPermissions() {
+	validated := suite.seedRepoForLightwellAccess(config.OriginLightwell, "validated")
+	predisclosure := suite.seedRepoForLightwellAccess(config.OriginLightwell, "predisclosure")
+	nonLightwell := suite.seedRepoForLightwellAccess(config.OriginExternal, "")
+	all := []string{validated, predisclosure, nonLightwell}
+
+	suite.ElementsMatch(all, suite.listUUIDsWithLightwellAccess(context.Background(), all), "no access in context")
+
+	legacyCtx := rbac.WithLightwellAccess(context.Background(), rbac.NewLightwellAccess(true, nil))
+	suite.ElementsMatch(all, suite.listUUIDsWithLightwellAccess(legacyCtx, all), "legacy permission")
 }
