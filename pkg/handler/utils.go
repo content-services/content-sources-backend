@@ -44,6 +44,14 @@ func addRepoRoute(e *echo.Group, method string, path string, h echo.HandlerFunc,
 	rbac.ServicePermissions.Add(method, path, rbac.ResourceRepositories, verb)
 }
 
+// addLightwellRepoRoute registers a Lightwell route under the content-sources API. Callers with
+// the legacy repositories permission are always allowed; callers with lightwell:* permissions
+// matching rule are also allowed (Kessel only, behind the lightwell_rbac feature).
+func addLightwellRepoRoute(e *echo.Group, method string, path string, h echo.HandlerFunc, verb rbac.Verb, rule rbac.LightwellRule, m ...echo.MiddlewareFunc) {
+	addRepoRoute(e, method, path, h, verb, m...)
+	rbac.LightwellPermissions.Add(rbac.NamespaceContentSources, method, path, rule)
+}
+
 func addTemplateRoute(e *echo.Group, method string, path string, h echo.HandlerFunc, verb rbac.Verb, m ...echo.MiddlewareFunc) {
 	e.Add(method, path, h, m...)
 	rbac.ServicePermissions.Add(method, path, rbac.ResourceTemplates, verb)

@@ -87,12 +87,22 @@ WITH filtered AS (
             OR la.package_version = $11::text
         )
         AND ((rc.org_id = $12::text) = $13::bool)
+        -- allowed_security_levels is NULL when the caller is not restricted by Lightwell permissions
         AND (
             $14::text[] IS NULL
             OR EXISTS (
                 SELECT 1
+                FROM repositories r
+                WHERE r.uuid = rc.repository_uuid
+                    AND lower(r.security_level) = ANY($14::text[])
+            )
+        )
+        AND (
+            $15::text[] IS NULL
+            OR EXISTS (
+                SELECT 1
                 FROM unnest(string_to_array(rc.feature_name, ',')) AS t(token)
-                WHERE btrim(t.token) = ANY($14::text[])
+                WHERE btrim(t.token) = ANY($15::text[])
             )
         )
 ),
@@ -140,20 +150,21 @@ LIMIT $3 OFFSET $2
 `
 
 type ListAdvisoriesParams struct {
-	LatestRelease        pgtype.Bool   `json:"latest_release"`
-	PageOffset           int32         `json:"page_offset"`
-	PageLimit            int32         `json:"page_limit"`
-	RepositoryConfigUuid pgtype.UUID   `json:"repository_config_uuid"`
-	RepoName             *string       `json:"repo_name"`
-	PackageName          *string       `json:"package_name"`
-	SeverityMin          pgtype.Float4 `json:"severity_min"`
-	CveID                *string       `json:"cve_id"`
-	AdvisoryID           *string       `json:"advisory_id"`
-	Name                 *string       `json:"name"`
-	PackageVersion       *string       `json:"package_version"`
-	DemoOrg              string        `json:"demo_org"`
-	IsDemo               bool          `json:"is_demo"`
-	EntitledFeatures     []string      `json:"entitled_features"`
+	LatestRelease         pgtype.Bool   `json:"latest_release"`
+	PageOffset            int32         `json:"page_offset"`
+	PageLimit             int32         `json:"page_limit"`
+	RepositoryConfigUuid  pgtype.UUID   `json:"repository_config_uuid"`
+	RepoName              *string       `json:"repo_name"`
+	PackageName           *string       `json:"package_name"`
+	SeverityMin           pgtype.Float4 `json:"severity_min"`
+	CveID                 *string       `json:"cve_id"`
+	AdvisoryID            *string       `json:"advisory_id"`
+	Name                  *string       `json:"name"`
+	PackageVersion        *string       `json:"package_version"`
+	DemoOrg               string        `json:"demo_org"`
+	IsDemo                bool          `json:"is_demo"`
+	AllowedSecurityLevels []string      `json:"allowed_security_levels"`
+	EntitledFeatures      []string      `json:"entitled_features"`
 }
 
 type ListAdvisoriesRow struct {
@@ -193,6 +204,7 @@ func (q *Queries) ListAdvisories(ctx context.Context, arg ListAdvisoriesParams) 
 		arg.PackageVersion,
 		arg.DemoOrg,
 		arg.IsDemo,
+		arg.AllowedSecurityLevels,
 		arg.EntitledFeatures,
 	)
 	if err != nil {

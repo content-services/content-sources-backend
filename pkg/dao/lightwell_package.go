@@ -10,6 +10,7 @@ import (
 	"github.com/content-services/content-sources-backend/pkg/lightwell/db/store"
 	"github.com/content-services/content-sources-backend/pkg/lightwell/rhlw"
 	"github.com/content-services/content-sources-backend/pkg/models"
+	"github.com/content-services/content-sources-backend/pkg/rbac"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lib/pq"
@@ -144,11 +145,13 @@ func (d lightwellPackageDaoImpl) ListPackages(ctx context.Context, opts ListLigh
 		Repository:    opts.Repository,
 		SecurityLevel: opts.SecurityLevel,
 		SortColumn:    sortColumn,
-		SortDirection: sortDirection,
-		DemoOrg:       config.LightwellDemoOrg,
-		IsDemo:        opts.Demo,
-		PageLimit:     opts.Limit,
-		PageOffset:    opts.Offset,
+		// nil unless the caller is restricted by Lightwell permissions
+		AllowedSecurityLevels: rbac.LightwellSecurityLevelFilter(ctx),
+		SortDirection:         sortDirection,
+		DemoOrg:               config.LightwellDemoOrg,
+		IsDemo:                opts.Demo,
+		PageLimit:             opts.Limit,
+		PageOffset:            opts.Offset,
 	}
 	if len(opts.EntitledFeatures) > 0 {
 		params.EntitledFeatures = opts.EntitledFeatures
@@ -317,9 +320,11 @@ func (d lightwellPackageDaoImpl) ListPackageVersions(ctx context.Context, opts L
 		ResolvesCveID:     opts.ResolvesCveID,
 		VulnerableToCveID: opts.VulnerableToCveID,
 		DemoOrg:           config.LightwellDemoOrg,
-		IsDemo:            opts.Demo,
-		PageLimit:         opts.Limit,
-		PageOffset:        opts.Offset,
+		// nil unless the caller is restricted by Lightwell permissions
+		AllowedSecurityLevels: rbac.LightwellSecurityLevelFilter(ctx),
+		IsDemo:                opts.Demo,
+		PageLimit:             opts.Limit,
+		PageOffset:            opts.Offset,
 	}
 	if len(opts.EntitledFeatures) > 0 {
 		params.EntitledFeatures = opts.EntitledFeatures

@@ -244,6 +244,14 @@ objects:
                 value: ${FEATURES_LIGHTWELL_TERMS_ORGANIZATIONS}
               - name: FEATURES_LIGHTWELL_TERMS_USERS
                 value: ${FEATURES_LIGHTWELL_TERMS_USERS}
+              - name: FEATURES_LIGHTWELL_RBAC_ENABLED
+                value: ${FEATURES_LIGHTWELL_RBAC_ENABLED}
+              - name: FEATURES_LIGHTWELL_RBAC_ACCOUNTS
+                value: ${FEATURES_LIGHTWELL_RBAC_ACCOUNTS}
+              - name: FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS
+                value: ${FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS}
+              - name: FEATURES_LIGHTWELL_RBAC_USERS
+                value: ${FEATURES_LIGHTWELL_RBAC_USERS}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_ENABLED
                 value: ${FEATURES_ADMIN_JFROG_UPLOAD_ENABLED}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_USERS
@@ -747,6 +755,14 @@ objects:
                 value: ${FEATURES_LIGHTWELL_TERMS_ORGANIZATIONS}
               - name: FEATURES_LIGHTWELL_TERMS_USERS
                 value: ${FEATURES_LIGHTWELL_TERMS_USERS}
+              - name: FEATURES_LIGHTWELL_RBAC_ENABLED
+                value: ${FEATURES_LIGHTWELL_RBAC_ENABLED}
+              - name: FEATURES_LIGHTWELL_RBAC_ACCOUNTS
+                value: ${FEATURES_LIGHTWELL_RBAC_ACCOUNTS}
+              - name: FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS
+                value: ${FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS}
+              - name: FEATURES_LIGHTWELL_RBAC_USERS
+                value: ${FEATURES_LIGHTWELL_RBAC_USERS}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_ENABLED
                 value: ${FEATURES_ADMIN_JFROG_UPLOAD_ENABLED}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_USERS
@@ -1216,6 +1232,14 @@ objects:
                 value: ${FEATURES_LIGHTWELL_TERMS_ORGANIZATIONS}
               - name: FEATURES_LIGHTWELL_TERMS_USERS
                 value: ${FEATURES_LIGHTWELL_TERMS_USERS}
+              - name: FEATURES_LIGHTWELL_RBAC_ENABLED
+                value: ${FEATURES_LIGHTWELL_RBAC_ENABLED}
+              - name: FEATURES_LIGHTWELL_RBAC_ACCOUNTS
+                value: ${FEATURES_LIGHTWELL_RBAC_ACCOUNTS}
+              - name: FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS
+                value: ${FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS}
+              - name: FEATURES_LIGHTWELL_RBAC_USERS
+                value: ${FEATURES_LIGHTWELL_RBAC_USERS}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_ENABLED
                 value: ${FEATURES_ADMIN_JFROG_UPLOAD_ENABLED}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_USERS
@@ -1673,6 +1697,14 @@ objects:
                 value: ${FEATURES_LIGHTWELL_TERMS_ORGANIZATIONS}
               - name: FEATURES_LIGHTWELL_TERMS_USERS
                 value: ${FEATURES_LIGHTWELL_TERMS_USERS}
+              - name: FEATURES_LIGHTWELL_RBAC_ENABLED
+                value: ${FEATURES_LIGHTWELL_RBAC_ENABLED}
+              - name: FEATURES_LIGHTWELL_RBAC_ACCOUNTS
+                value: ${FEATURES_LIGHTWELL_RBAC_ACCOUNTS}
+              - name: FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS
+                value: ${FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS}
+              - name: FEATURES_LIGHTWELL_RBAC_USERS
+                value: ${FEATURES_LIGHTWELL_RBAC_USERS}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_ENABLED
                 value: ${FEATURES_ADMIN_JFROG_UPLOAD_ENABLED}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_USERS
@@ -2133,6 +2165,14 @@ objects:
                 value: ${FEATURES_LIGHTWELL_TERMS_ORGANIZATIONS}
               - name: FEATURES_LIGHTWELL_TERMS_USERS
                 value: ${FEATURES_LIGHTWELL_TERMS_USERS}
+              - name: FEATURES_LIGHTWELL_RBAC_ENABLED
+                value: ${FEATURES_LIGHTWELL_RBAC_ENABLED}
+              - name: FEATURES_LIGHTWELL_RBAC_ACCOUNTS
+                value: ${FEATURES_LIGHTWELL_RBAC_ACCOUNTS}
+              - name: FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS
+                value: ${FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS}
+              - name: FEATURES_LIGHTWELL_RBAC_USERS
+                value: ${FEATURES_LIGHTWELL_RBAC_USERS}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_ENABLED
                 value: ${FEATURES_ADMIN_JFROG_UPLOAD_ENABLED}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_USERS
@@ -2594,6 +2634,14 @@ objects:
                 value: ${FEATURES_LIGHTWELL_TERMS_ORGANIZATIONS}
               - name: FEATURES_LIGHTWELL_TERMS_USERS
                 value: ${FEATURES_LIGHTWELL_TERMS_USERS}
+              - name: FEATURES_LIGHTWELL_RBAC_ENABLED
+                value: ${FEATURES_LIGHTWELL_RBAC_ENABLED}
+              - name: FEATURES_LIGHTWELL_RBAC_ACCOUNTS
+                value: ${FEATURES_LIGHTWELL_RBAC_ACCOUNTS}
+              - name: FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS
+                value: ${FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS}
+              - name: FEATURES_LIGHTWELL_RBAC_USERS
+                value: ${FEATURES_LIGHTWELL_RBAC_USERS}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_ENABLED
                 value: ${FEATURES_ADMIN_JFROG_UPLOAD_ENABLED}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_USERS
@@ -3057,6 +3105,14 @@ objects:
                 value: ${FEATURES_LIGHTWELL_TERMS_ORGANIZATIONS}
               - name: FEATURES_LIGHTWELL_TERMS_USERS
                 value: ${FEATURES_LIGHTWELL_TERMS_USERS}
+              - name: FEATURES_LIGHTWELL_RBAC_ENABLED
+                value: ${FEATURES_LIGHTWELL_RBAC_ENABLED}
+              - name: FEATURES_LIGHTWELL_RBAC_ACCOUNTS
+                value: ${FEATURES_LIGHTWELL_RBAC_ACCOUNTS}
+              - name: FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS
+                value: ${FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS}
+              - name: FEATURES_LIGHTWELL_RBAC_USERS
+                value: ${FEATURES_LIGHTWELL_RBAC_USERS}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_ENABLED
                 value: ${FEATURES_ADMIN_JFROG_UPLOAD_ENABLED}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_USERS
@@ -3518,6 +3574,14 @@ objects:
                 value: ${FEATURES_LIGHTWELL_TERMS_ORGANIZATIONS}
               - name: FEATURES_LIGHTWELL_TERMS_USERS
                 value: ${FEATURES_LIGHTWELL_TERMS_USERS}
+              - name: FEATURES_LIGHTWELL_RBAC_ENABLED
+                value: ${FEATURES_LIGHTWELL_RBAC_ENABLED}
+              - name: FEATURES_LIGHTWELL_RBAC_ACCOUNTS
+                value: ${FEATURES_LIGHTWELL_RBAC_ACCOUNTS}
+              - name: FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS
+                value: ${FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS}
+              - name: FEATURES_LIGHTWELL_RBAC_USERS
+                value: ${FEATURES_LIGHTWELL_RBAC_USERS}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_ENABLED
                 value: ${FEATURES_ADMIN_JFROG_UPLOAD_ENABLED}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_USERS
@@ -3976,6 +4040,14 @@ objects:
                 value: ${FEATURES_LIGHTWELL_TERMS_ORGANIZATIONS}
               - name: FEATURES_LIGHTWELL_TERMS_USERS
                 value: ${FEATURES_LIGHTWELL_TERMS_USERS}
+              - name: FEATURES_LIGHTWELL_RBAC_ENABLED
+                value: ${FEATURES_LIGHTWELL_RBAC_ENABLED}
+              - name: FEATURES_LIGHTWELL_RBAC_ACCOUNTS
+                value: ${FEATURES_LIGHTWELL_RBAC_ACCOUNTS}
+              - name: FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS
+                value: ${FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS}
+              - name: FEATURES_LIGHTWELL_RBAC_USERS
+                value: ${FEATURES_LIGHTWELL_RBAC_USERS}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_ENABLED
                 value: ${FEATURES_ADMIN_JFROG_UPLOAD_ENABLED}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_USERS
@@ -4432,6 +4504,14 @@ objects:
                 value: ${FEATURES_LIGHTWELL_TERMS_ORGANIZATIONS}
               - name: FEATURES_LIGHTWELL_TERMS_USERS
                 value: ${FEATURES_LIGHTWELL_TERMS_USERS}
+              - name: FEATURES_LIGHTWELL_RBAC_ENABLED
+                value: ${FEATURES_LIGHTWELL_RBAC_ENABLED}
+              - name: FEATURES_LIGHTWELL_RBAC_ACCOUNTS
+                value: ${FEATURES_LIGHTWELL_RBAC_ACCOUNTS}
+              - name: FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS
+                value: ${FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS}
+              - name: FEATURES_LIGHTWELL_RBAC_USERS
+                value: ${FEATURES_LIGHTWELL_RBAC_USERS}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_ENABLED
                 value: ${FEATURES_ADMIN_JFROG_UPLOAD_ENABLED}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_USERS
@@ -4890,6 +4970,14 @@ objects:
                 value: ${FEATURES_LIGHTWELL_TERMS_ORGANIZATIONS}
               - name: FEATURES_LIGHTWELL_TERMS_USERS
                 value: ${FEATURES_LIGHTWELL_TERMS_USERS}
+              - name: FEATURES_LIGHTWELL_RBAC_ENABLED
+                value: ${FEATURES_LIGHTWELL_RBAC_ENABLED}
+              - name: FEATURES_LIGHTWELL_RBAC_ACCOUNTS
+                value: ${FEATURES_LIGHTWELL_RBAC_ACCOUNTS}
+              - name: FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS
+                value: ${FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS}
+              - name: FEATURES_LIGHTWELL_RBAC_USERS
+                value: ${FEATURES_LIGHTWELL_RBAC_USERS}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_ENABLED
                 value: ${FEATURES_ADMIN_JFROG_UPLOAD_ENABLED}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_USERS
@@ -5348,6 +5436,14 @@ objects:
                 value: ${FEATURES_LIGHTWELL_TERMS_ORGANIZATIONS}
               - name: FEATURES_LIGHTWELL_TERMS_USERS
                 value: ${FEATURES_LIGHTWELL_TERMS_USERS}
+              - name: FEATURES_LIGHTWELL_RBAC_ENABLED
+                value: ${FEATURES_LIGHTWELL_RBAC_ENABLED}
+              - name: FEATURES_LIGHTWELL_RBAC_ACCOUNTS
+                value: ${FEATURES_LIGHTWELL_RBAC_ACCOUNTS}
+              - name: FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS
+                value: ${FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS}
+              - name: FEATURES_LIGHTWELL_RBAC_USERS
+                value: ${FEATURES_LIGHTWELL_RBAC_USERS}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_ENABLED
                 value: ${FEATURES_ADMIN_JFROG_UPLOAD_ENABLED}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_USERS
@@ -5806,6 +5902,14 @@ objects:
                 value: ${FEATURES_LIGHTWELL_TERMS_ORGANIZATIONS}
               - name: FEATURES_LIGHTWELL_TERMS_USERS
                 value: ${FEATURES_LIGHTWELL_TERMS_USERS}
+              - name: FEATURES_LIGHTWELL_RBAC_ENABLED
+                value: ${FEATURES_LIGHTWELL_RBAC_ENABLED}
+              - name: FEATURES_LIGHTWELL_RBAC_ACCOUNTS
+                value: ${FEATURES_LIGHTWELL_RBAC_ACCOUNTS}
+              - name: FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS
+                value: ${FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS}
+              - name: FEATURES_LIGHTWELL_RBAC_USERS
+                value: ${FEATURES_LIGHTWELL_RBAC_USERS}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_ENABLED
                 value: ${FEATURES_ADMIN_JFROG_UPLOAD_ENABLED}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_USERS
@@ -6264,6 +6368,14 @@ objects:
                 value: ${FEATURES_LIGHTWELL_TERMS_ORGANIZATIONS}
               - name: FEATURES_LIGHTWELL_TERMS_USERS
                 value: ${FEATURES_LIGHTWELL_TERMS_USERS}
+              - name: FEATURES_LIGHTWELL_RBAC_ENABLED
+                value: ${FEATURES_LIGHTWELL_RBAC_ENABLED}
+              - name: FEATURES_LIGHTWELL_RBAC_ACCOUNTS
+                value: ${FEATURES_LIGHTWELL_RBAC_ACCOUNTS}
+              - name: FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS
+                value: ${FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS}
+              - name: FEATURES_LIGHTWELL_RBAC_USERS
+                value: ${FEATURES_LIGHTWELL_RBAC_USERS}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_ENABLED
                 value: ${FEATURES_ADMIN_JFROG_UPLOAD_ENABLED}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_USERS
@@ -6745,6 +6857,14 @@ objects:
                 value: ${FEATURES_LIGHTWELL_TERMS_ORGANIZATIONS}
               - name: FEATURES_LIGHTWELL_TERMS_USERS
                 value: ${FEATURES_LIGHTWELL_TERMS_USERS}
+              - name: FEATURES_LIGHTWELL_RBAC_ENABLED
+                value: ${FEATURES_LIGHTWELL_RBAC_ENABLED}
+              - name: FEATURES_LIGHTWELL_RBAC_ACCOUNTS
+                value: ${FEATURES_LIGHTWELL_RBAC_ACCOUNTS}
+              - name: FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS
+                value: ${FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS}
+              - name: FEATURES_LIGHTWELL_RBAC_USERS
+                value: ${FEATURES_LIGHTWELL_RBAC_USERS}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_ENABLED
                 value: ${FEATURES_ADMIN_JFROG_UPLOAD_ENABLED}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_USERS
@@ -7204,6 +7324,14 @@ objects:
                 value: ${FEATURES_LIGHTWELL_TERMS_ORGANIZATIONS}
               - name: FEATURES_LIGHTWELL_TERMS_USERS
                 value: ${FEATURES_LIGHTWELL_TERMS_USERS}
+              - name: FEATURES_LIGHTWELL_RBAC_ENABLED
+                value: ${FEATURES_LIGHTWELL_RBAC_ENABLED}
+              - name: FEATURES_LIGHTWELL_RBAC_ACCOUNTS
+                value: ${FEATURES_LIGHTWELL_RBAC_ACCOUNTS}
+              - name: FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS
+                value: ${FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS}
+              - name: FEATURES_LIGHTWELL_RBAC_USERS
+                value: ${FEATURES_LIGHTWELL_RBAC_USERS}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_ENABLED
                 value: ${FEATURES_ADMIN_JFROG_UPLOAD_ENABLED}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_USERS
@@ -7680,6 +7808,14 @@ objects:
                 value: ${FEATURES_LIGHTWELL_TERMS_ORGANIZATIONS}
               - name: FEATURES_LIGHTWELL_TERMS_USERS
                 value: ${FEATURES_LIGHTWELL_TERMS_USERS}
+              - name: FEATURES_LIGHTWELL_RBAC_ENABLED
+                value: ${FEATURES_LIGHTWELL_RBAC_ENABLED}
+              - name: FEATURES_LIGHTWELL_RBAC_ACCOUNTS
+                value: ${FEATURES_LIGHTWELL_RBAC_ACCOUNTS}
+              - name: FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS
+                value: ${FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS}
+              - name: FEATURES_LIGHTWELL_RBAC_USERS
+                value: ${FEATURES_LIGHTWELL_RBAC_USERS}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_ENABLED
                 value: ${FEATURES_ADMIN_JFROG_UPLOAD_ENABLED}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_USERS
@@ -8135,6 +8271,14 @@ objects:
                 value: ${FEATURES_LIGHTWELL_TERMS_ORGANIZATIONS}
               - name: FEATURES_LIGHTWELL_TERMS_USERS
                 value: ${FEATURES_LIGHTWELL_TERMS_USERS}
+              - name: FEATURES_LIGHTWELL_RBAC_ENABLED
+                value: ${FEATURES_LIGHTWELL_RBAC_ENABLED}
+              - name: FEATURES_LIGHTWELL_RBAC_ACCOUNTS
+                value: ${FEATURES_LIGHTWELL_RBAC_ACCOUNTS}
+              - name: FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS
+                value: ${FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS}
+              - name: FEATURES_LIGHTWELL_RBAC_USERS
+                value: ${FEATURES_LIGHTWELL_RBAC_USERS}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_ENABLED
                 value: ${FEATURES_ADMIN_JFROG_UPLOAD_ENABLED}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_USERS
@@ -8590,6 +8734,14 @@ objects:
                 value: ${FEATURES_LIGHTWELL_TERMS_ORGANIZATIONS}
               - name: FEATURES_LIGHTWELL_TERMS_USERS
                 value: ${FEATURES_LIGHTWELL_TERMS_USERS}
+              - name: FEATURES_LIGHTWELL_RBAC_ENABLED
+                value: ${FEATURES_LIGHTWELL_RBAC_ENABLED}
+              - name: FEATURES_LIGHTWELL_RBAC_ACCOUNTS
+                value: ${FEATURES_LIGHTWELL_RBAC_ACCOUNTS}
+              - name: FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS
+                value: ${FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS}
+              - name: FEATURES_LIGHTWELL_RBAC_USERS
+                value: ${FEATURES_LIGHTWELL_RBAC_USERS}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_ENABLED
                 value: ${FEATURES_ADMIN_JFROG_UPLOAD_ENABLED}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_USERS
@@ -9045,6 +9197,14 @@ objects:
                 value: ${FEATURES_LIGHTWELL_TERMS_ORGANIZATIONS}
               - name: FEATURES_LIGHTWELL_TERMS_USERS
                 value: ${FEATURES_LIGHTWELL_TERMS_USERS}
+              - name: FEATURES_LIGHTWELL_RBAC_ENABLED
+                value: ${FEATURES_LIGHTWELL_RBAC_ENABLED}
+              - name: FEATURES_LIGHTWELL_RBAC_ACCOUNTS
+                value: ${FEATURES_LIGHTWELL_RBAC_ACCOUNTS}
+              - name: FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS
+                value: ${FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS}
+              - name: FEATURES_LIGHTWELL_RBAC_USERS
+                value: ${FEATURES_LIGHTWELL_RBAC_USERS}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_ENABLED
                 value: ${FEATURES_ADMIN_JFROG_UPLOAD_ENABLED}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_USERS
@@ -9500,6 +9660,14 @@ objects:
                 value: ${FEATURES_LIGHTWELL_TERMS_ORGANIZATIONS}
               - name: FEATURES_LIGHTWELL_TERMS_USERS
                 value: ${FEATURES_LIGHTWELL_TERMS_USERS}
+              - name: FEATURES_LIGHTWELL_RBAC_ENABLED
+                value: ${FEATURES_LIGHTWELL_RBAC_ENABLED}
+              - name: FEATURES_LIGHTWELL_RBAC_ACCOUNTS
+                value: ${FEATURES_LIGHTWELL_RBAC_ACCOUNTS}
+              - name: FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS
+                value: ${FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS}
+              - name: FEATURES_LIGHTWELL_RBAC_USERS
+                value: ${FEATURES_LIGHTWELL_RBAC_USERS}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_ENABLED
                 value: ${FEATURES_ADMIN_JFROG_UPLOAD_ENABLED}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_USERS
@@ -9955,6 +10123,14 @@ objects:
                 value: ${FEATURES_LIGHTWELL_TERMS_ORGANIZATIONS}
               - name: FEATURES_LIGHTWELL_TERMS_USERS
                 value: ${FEATURES_LIGHTWELL_TERMS_USERS}
+              - name: FEATURES_LIGHTWELL_RBAC_ENABLED
+                value: ${FEATURES_LIGHTWELL_RBAC_ENABLED}
+              - name: FEATURES_LIGHTWELL_RBAC_ACCOUNTS
+                value: ${FEATURES_LIGHTWELL_RBAC_ACCOUNTS}
+              - name: FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS
+                value: ${FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS}
+              - name: FEATURES_LIGHTWELL_RBAC_USERS
+                value: ${FEATURES_LIGHTWELL_RBAC_USERS}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_ENABLED
                 value: ${FEATURES_ADMIN_JFROG_UPLOAD_ENABLED}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_USERS
@@ -10410,6 +10586,14 @@ objects:
                 value: ${FEATURES_LIGHTWELL_TERMS_ORGANIZATIONS}
               - name: FEATURES_LIGHTWELL_TERMS_USERS
                 value: ${FEATURES_LIGHTWELL_TERMS_USERS}
+              - name: FEATURES_LIGHTWELL_RBAC_ENABLED
+                value: ${FEATURES_LIGHTWELL_RBAC_ENABLED}
+              - name: FEATURES_LIGHTWELL_RBAC_ACCOUNTS
+                value: ${FEATURES_LIGHTWELL_RBAC_ACCOUNTS}
+              - name: FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS
+                value: ${FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS}
+              - name: FEATURES_LIGHTWELL_RBAC_USERS
+                value: ${FEATURES_LIGHTWELL_RBAC_USERS}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_ENABLED
                 value: ${FEATURES_ADMIN_JFROG_UPLOAD_ENABLED}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_USERS
@@ -10865,6 +11049,14 @@ objects:
                 value: ${FEATURES_LIGHTWELL_TERMS_ORGANIZATIONS}
               - name: FEATURES_LIGHTWELL_TERMS_USERS
                 value: ${FEATURES_LIGHTWELL_TERMS_USERS}
+              - name: FEATURES_LIGHTWELL_RBAC_ENABLED
+                value: ${FEATURES_LIGHTWELL_RBAC_ENABLED}
+              - name: FEATURES_LIGHTWELL_RBAC_ACCOUNTS
+                value: ${FEATURES_LIGHTWELL_RBAC_ACCOUNTS}
+              - name: FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS
+                value: ${FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS}
+              - name: FEATURES_LIGHTWELL_RBAC_USERS
+                value: ${FEATURES_LIGHTWELL_RBAC_USERS}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_ENABLED
                 value: ${FEATURES_ADMIN_JFROG_UPLOAD_ENABLED}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_USERS
@@ -11320,6 +11512,14 @@ objects:
                 value: ${FEATURES_LIGHTWELL_TERMS_ORGANIZATIONS}
               - name: FEATURES_LIGHTWELL_TERMS_USERS
                 value: ${FEATURES_LIGHTWELL_TERMS_USERS}
+              - name: FEATURES_LIGHTWELL_RBAC_ENABLED
+                value: ${FEATURES_LIGHTWELL_RBAC_ENABLED}
+              - name: FEATURES_LIGHTWELL_RBAC_ACCOUNTS
+                value: ${FEATURES_LIGHTWELL_RBAC_ACCOUNTS}
+              - name: FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS
+                value: ${FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS}
+              - name: FEATURES_LIGHTWELL_RBAC_USERS
+                value: ${FEATURES_LIGHTWELL_RBAC_USERS}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_ENABLED
                 value: ${FEATURES_ADMIN_JFROG_UPLOAD_ENABLED}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_USERS
@@ -11775,6 +11975,14 @@ objects:
                 value: ${FEATURES_LIGHTWELL_TERMS_ORGANIZATIONS}
               - name: FEATURES_LIGHTWELL_TERMS_USERS
                 value: ${FEATURES_LIGHTWELL_TERMS_USERS}
+              - name: FEATURES_LIGHTWELL_RBAC_ENABLED
+                value: ${FEATURES_LIGHTWELL_RBAC_ENABLED}
+              - name: FEATURES_LIGHTWELL_RBAC_ACCOUNTS
+                value: ${FEATURES_LIGHTWELL_RBAC_ACCOUNTS}
+              - name: FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS
+                value: ${FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS}
+              - name: FEATURES_LIGHTWELL_RBAC_USERS
+                value: ${FEATURES_LIGHTWELL_RBAC_USERS}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_ENABLED
                 value: ${FEATURES_ADMIN_JFROG_UPLOAD_ENABLED}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_USERS
@@ -12230,6 +12438,14 @@ objects:
                 value: ${FEATURES_LIGHTWELL_TERMS_ORGANIZATIONS}
               - name: FEATURES_LIGHTWELL_TERMS_USERS
                 value: ${FEATURES_LIGHTWELL_TERMS_USERS}
+              - name: FEATURES_LIGHTWELL_RBAC_ENABLED
+                value: ${FEATURES_LIGHTWELL_RBAC_ENABLED}
+              - name: FEATURES_LIGHTWELL_RBAC_ACCOUNTS
+                value: ${FEATURES_LIGHTWELL_RBAC_ACCOUNTS}
+              - name: FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS
+                value: ${FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS}
+              - name: FEATURES_LIGHTWELL_RBAC_USERS
+                value: ${FEATURES_LIGHTWELL_RBAC_USERS}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_ENABLED
                 value: ${FEATURES_ADMIN_JFROG_UPLOAD_ENABLED}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_USERS
@@ -12685,6 +12901,14 @@ objects:
                 value: ${FEATURES_LIGHTWELL_TERMS_ORGANIZATIONS}
               - name: FEATURES_LIGHTWELL_TERMS_USERS
                 value: ${FEATURES_LIGHTWELL_TERMS_USERS}
+              - name: FEATURES_LIGHTWELL_RBAC_ENABLED
+                value: ${FEATURES_LIGHTWELL_RBAC_ENABLED}
+              - name: FEATURES_LIGHTWELL_RBAC_ACCOUNTS
+                value: ${FEATURES_LIGHTWELL_RBAC_ACCOUNTS}
+              - name: FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS
+                value: ${FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS}
+              - name: FEATURES_LIGHTWELL_RBAC_USERS
+                value: ${FEATURES_LIGHTWELL_RBAC_USERS}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_ENABLED
                 value: ${FEATURES_ADMIN_JFROG_UPLOAD_ENABLED}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_USERS
@@ -13140,6 +13364,14 @@ objects:
                 value: ${FEATURES_LIGHTWELL_TERMS_ORGANIZATIONS}
               - name: FEATURES_LIGHTWELL_TERMS_USERS
                 value: ${FEATURES_LIGHTWELL_TERMS_USERS}
+              - name: FEATURES_LIGHTWELL_RBAC_ENABLED
+                value: ${FEATURES_LIGHTWELL_RBAC_ENABLED}
+              - name: FEATURES_LIGHTWELL_RBAC_ACCOUNTS
+                value: ${FEATURES_LIGHTWELL_RBAC_ACCOUNTS}
+              - name: FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS
+                value: ${FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS}
+              - name: FEATURES_LIGHTWELL_RBAC_USERS
+                value: ${FEATURES_LIGHTWELL_RBAC_USERS}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_ENABLED
                 value: ${FEATURES_ADMIN_JFROG_UPLOAD_ENABLED}
               - name: FEATURES_ADMIN_JFROG_UPLOAD_USERS
@@ -13745,6 +13977,15 @@ parameters:
   - name: FEATURES_LIGHTWELL_TERMS_ORGANIZATIONS
     description: Comma separated list of org ids that can access the feature
   - name: FEATURES_LIGHTWELL_TERMS_USERS
+    description: Comma separated list of usernames that can access the feature
+  - name: FEATURES_LIGHTWELL_RBAC_ENABLED
+    description: Whether Lightwell routes accept lightwell:* permissions via Kessel
+    value: 'false'
+  - name: FEATURES_LIGHTWELL_RBAC_ACCOUNTS
+    description: Comma separated list of account numbers that can access the feature
+  - name: FEATURES_LIGHTWELL_RBAC_ORGANIZATIONS
+    description: Comma separated list of org ids that can access the feature
+  - name: FEATURES_LIGHTWELL_RBAC_USERS
     description: Comma separated list of usernames that can access the feature
   - name: FEATURES_ADMIN_JFROG_UPLOAD_ENABLED
     description: Whether the Admin JFrog Upload feature should be turned on

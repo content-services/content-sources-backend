@@ -69,21 +69,27 @@ func ConfigureEchoWithMetrics(ctx context.Context, metrics *instrumentation.Metr
 		log.Info().Msgf("rbacTimeout=%d secs", rbacTimeout/time.Second)
 
 		var kesselClient rbac.ClientWrapper
+		var lightwellResolver rbac.LightwellAccessResolver
 		if config.Get().Features.Kessel.Enabled {
-			kesselClient, err = rbac.NewKesselClientWrapper()
+			kesselWrapper, err := rbac.NewKesselClientWrapper()
 			if err != nil {
 				log.Fatal().Err(err).Msg("could not create kessel client")
 			}
+			kesselClient = kesselWrapper
+			lightwellResolver = kesselWrapper
 		}
 
 		e.Use(
 			middleware.NewRbac(
 				middleware.Rbac{
-					BaseUrl:        config.Get().Clients.RbacBaseUrl,
-					Skipper:        middleware.SkipMiddleware,
-					PermissionsMap: rbac.ServicePermissions,
-					RbacClient:     rbacClient,
-					KesselClient:   kesselClient,
+					BaseUrl:           config.Get().Clients.RbacBaseUrl,
+					Skipper:           middleware.SkipMiddleware,
+					PermissionsMap:    rbac.ServicePermissions,
+					RbacClient:        rbacClient,
+					KesselClient:      kesselClient,
+					LightwellRules:    rbac.LightwellPermissions,
+					LightwellResolver: lightwellResolver,
+					Exemptions:        rbac.ServiceExemptions,
 				},
 			),
 		)

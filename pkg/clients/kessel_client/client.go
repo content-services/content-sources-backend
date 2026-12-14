@@ -22,6 +22,9 @@ type KesselClient interface {
 	GetDefaultWorkspaceID(ctx context.Context, orgID string) (string, int, error)
 	CheckRead(ctx context.Context, workspaceID string, permission string) (bool, error)
 	CheckWrite(ctx context.Context, workspaceID string, permission string) (bool, error)
+	// CheckBulk checks several workspace relations in one call. Relations whose individual
+	// check errors are reported as not allowed.
+	CheckBulk(ctx context.Context, workspaceID string, relations []string) (map[string]bool, error)
 }
 
 type kesselClientImpl struct {
@@ -182,6 +185,59 @@ func (k *kesselClientImpl) CheckWrite(ctx context.Context, workspaceID string, p
 	log.Debug().Msgf("[Kessel] CheckWrite resp: %v", resp.String())
 
 	return resp.GetAllowed() == v1beta2.Allowed_ALLOWED_TRUE, nil
+}
+
+// CheckBulk checks if the user has each of the given workspace relations, in one request
+func (k *kesselClientImpl) CheckBulk(ctx context.Context, workspaceID string, relations []string) (map[string]bool, error) {
+	reqCtx, cancel := context.WithTimeout(ctx, k.timeout)
+	defer cancel()
+
+	object, subject, err := k.buildRequestObjects(ctx, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("error building reference objects: %w", err)
+	}
+
+	inventoryClient, conn, err := k.buildGRPCConnection()
+	if err != nil {
+		return nil, fmt.Errorf("error building inventory client: %w", err)
+	}
+	defer conn.Close()
+
+	req := &v1beta2.CheckBulkRequest{}
+	for _, relation := range relations {
+		req.Items = append(req.Items, &v1beta2.CheckBulkRequestItem{
+			Object:   object,
+			Relation: relation,
+			Subject:  subject,
+		})
+	}
+
+	log.Debug().Msgf("[Kessel] CheckBulk: workspaceID %v relations %v", workspaceID, relations)
+	resp, err := inventoryClient.CheckBulk(reqCtx, req)
+	if err != nil {
+		return nil, fmt.Errorf("kessel bulk permission check failed: %w", err)
+	}
+	return bulkResults(relations, resp), nil
+}
+
+// bulkResults maps each requested relation to whether it was allowed. Relations missing
+// from the response, or whose check returned an error, are not allowed.
+func bulkResults(relations []string, resp *v1beta2.CheckBulkResponse) map[string]bool {
+	allowed := make(map[string]bool, len(relations))
+	for _, relation := range relations {
+		allowed[relation] = false
+	}
+	for _, pair := range resp.GetPairs() {
+		relation := pair.GetRequest().GetRelation()
+		if pairErr := pair.GetError(); pairErr != nil {
+			log.Warn().Msgf("[Kessel] CheckBulk: relation %s failed: %s", relation, pairErr.GetMessage())
+			continue
+		}
+		if _, requested := allowed[relation]; requested {
+			allowed[relation] = pair.GetItem().GetAllowed() == v1beta2.Allowed_ALLOWED_TRUE
+		}
+	}
+	return allowed
 }
 
 // buildCheckRequest returns the objects need to make a CheckRequest or CheckForUpdateRequest call

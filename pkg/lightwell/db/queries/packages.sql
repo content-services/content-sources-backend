@@ -26,6 +26,8 @@ WHERE r.origin = 'lightwell'
     )
     AND (sqlc.narg(repository)::text IS NULL OR lower(rc.name) = lower(sqlc.narg(repository)::text))
     AND (sqlc.narg(security_level)::text IS NULL OR lower(r.security_level) = lower(sqlc.narg(security_level)::text))
+    -- allowed_security_levels is NULL when the caller is not restricted by Lightwell permissions
+    AND (sqlc.narg(allowed_security_levels)::text[] IS NULL OR lower(r.security_level) = ANY(sqlc.narg(allowed_security_levels)::text[]))
     AND ((rc.org_id = sqlc.arg(demo_org)::text) = sqlc.arg(is_demo)::bool)
     AND (
         sqlc.narg(entitled_features)::text[] IS NULL
@@ -71,6 +73,8 @@ WHERE r.origin = 'lightwell'
     AND (sqlc.narg(name)::text IS NULL OR p.name ILIKE '%' || sqlc.narg(name)::text || '%')
     AND (sqlc.narg(repository)::text IS NULL OR lower(rc.name) = lower(sqlc.narg(repository)::text))
     AND (sqlc.narg(security_level)::text IS NULL OR lower(r.security_level) = lower(sqlc.narg(security_level)::text))
+    -- allowed_security_levels is NULL when the caller is not restricted by Lightwell permissions
+    AND (sqlc.narg(allowed_security_levels)::text[] IS NULL OR lower(r.security_level) = ANY(sqlc.narg(allowed_security_levels)::text[]))
     AND ((rc.org_id = sqlc.arg(demo_org)::text) = sqlc.arg(is_demo)::bool)
     AND (
         sqlc.narg(entitled_features)::text[] IS NULL

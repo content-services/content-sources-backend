@@ -59,6 +59,16 @@ WITH filtered AS (
             OR la.package_version = sqlc.narg(package_version)::text
         )
         AND ((rc.org_id = sqlc.arg(demo_org)::text) = sqlc.arg(is_demo)::bool)
+        -- allowed_security_levels is NULL when the caller is not restricted by Lightwell permissions
+        AND (
+            sqlc.narg(allowed_security_levels)::text[] IS NULL
+            OR EXISTS (
+                SELECT 1
+                FROM repositories r
+                WHERE r.uuid = rc.repository_uuid
+                    AND lower(r.security_level) = ANY(sqlc.narg(allowed_security_levels)::text[])
+            )
+        )
         AND (
             sqlc.narg(entitled_features)::text[] IS NULL
             OR EXISTS (
