@@ -215,7 +215,7 @@ func lightwellAPIVersion(stored, upstream string) string {
 // @Produce      json
 // @Param        ecosystem            query  string  false  "Filter by ecosystem (maven, python, npm)"
 // @Param        name                 query  string  false  "Filter by package name (substring match)"
-// @Param        security_level       query  string  false  "Filter by security level (validated, remediated)"
+// @Param        security_level       query  string  false  "Filter by security level (validated, remediated, predisclosure)"
 // @Param        repository           query  string  false  "Filter by repository name"
 // @Param        resolves_cve_id      query  string  false  "Show only packages that resolve this CVE"
 // @Param        vulnerable_to_cve_id query  string  false  "Show only packages vulnerable to this CVE"

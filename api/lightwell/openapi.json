@@ -2721,7 +2721,7 @@
                         }
                     },
                     {
-                        "description": "Filter by security level (validated, remediated)",
+                        "description": "Filter by security level (validated, remediated, predisclosure)",
                         "in": "query",
                         "name": "security_level",
                         "schema": {
@@ -2729,9 +2729,17 @@
                         }
                     },
                     {
+                        "description": "Filter by repository name",
+                        "in": "query",
+                        "name": "repository",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
                         "description": "Filter versions that resolve specific CVE ID",
                         "in": "query",
-                        "name": "resolves_cve",
+                        "name": "resolves_cve_id",
                         "schema": {
                             "type": "string"
                         }
@@ -2739,7 +2747,7 @@
                     {
                         "description": "Filter versions vulnerable to specific CVE ID",
                         "in": "query",
-                        "name": "vulnerable_to_cve",
+                        "name": "vulnerable_to_cve_id",
                         "schema": {
                             "type": "string"
                         }
