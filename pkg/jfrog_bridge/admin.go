@@ -7,6 +7,7 @@ import (
 	"github.com/content-services/content-sources-backend/pkg/config"
 	ce "github.com/content-services/content-sources-backend/pkg/errors"
 	"github.com/content-services/content-sources-backend/pkg/rbac"
+	"github.com/content-services/content-sources-backend/pkg/tasks/client"
 	"github.com/labstack/echo/v4"
 	"github.com/rs/zerolog/log"
 )
@@ -14,7 +15,8 @@ import (
 const bridgeContextKey = "bridgeHandler"
 
 type adminHandler struct {
-	bridges map[string]*BridgeHandler
+	bridges    map[string]*BridgeHandler
+	taskClient client.TaskClient
 }
 
 // checkPartnerAccessible resolves the :partner path parameter. Unknown,
@@ -52,7 +54,7 @@ func bridgeFromContext(c echo.Context) *BridgeHandler {
 
 // RegisterBridgeRoutes adds the admin routes for every enabled bridge
 // partner: /admin/bridge/:partner/{simulate,status,health}.
-func RegisterBridgeRoutes(engine *echo.Group) {
+func RegisterBridgeRoutes(engine *echo.Group, taskClient client.TaskClient) {
 	if engine == nil {
 		panic("engine is nil")
 	}
@@ -74,7 +76,7 @@ func RegisterBridgeRoutes(engine *echo.Group) {
 		return
 	}
 
-	h := &adminHandler{bridges: bridges}
+	h := &adminHandler{bridges: bridges, taskClient: taskClient}
 
 	engine.Add(http.MethodPost, "/admin/bridge/:partner/simulate", h.simulate, h.checkPartnerAccessible)
 	rbac.ServicePermissions.Add(http.MethodPost, "/admin/bridge/:partner/simulate",

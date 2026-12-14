@@ -120,7 +120,7 @@ func RegisterRoutes(ctx context.Context, engine *echo.Echo) {
 		RegisterAdminRepositoriesRoutes(group, daoReg)
 		RegisterAdminNotificationsRoutes(group)
 		RegisterAdminLensRoutes(group, daoReg)
-		jfrog_bridge.RegisterBridgeRoutes(group)
+		jfrog_bridge.RegisterBridgeRoutes(group, taskClient)
 		RegisterFeaturesRoutes(group, &fsClient)
 		RegisterPublicRepositoriesRoutes(group, daoReg)
 		RegisterPackageGroupRoutes(group, daoReg)
