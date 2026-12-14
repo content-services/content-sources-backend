@@ -353,6 +353,25 @@
                 },
                 "type": "object"
             },
+            "api.Feature": {
+                "properties": {
+                    "accessible": {
+                        "description": "Whether the current user can access the feature",
+                        "type": "boolean"
+                    },
+                    "enabled": {
+                        "description": "Whether the feature is enabled on the running server",
+                        "type": "boolean"
+                    }
+                },
+                "type": "object"
+            },
+            "api.FeatureSet": {
+                "additionalProperties": {
+                    "$ref": "#/components/schemas/api.Feature"
+                },
+                "type": "object"
+            },
             "api.IntakeSubmission": {
                 "properties": {
                     "name": {
@@ -2697,6 +2716,28 @@
                 "summary": "Submit a clearinghouse submission",
                 "tags": [
                     "lightwell"
+                ]
+            }
+        },
+        "/features/": {
+            "get": {
+                "description": "Lists Lightwell features and the caller's access to each. `network` is accessible when the caller's org is entitled to Lightwell. `clearinghouse` is accessible when the caller's org is a clearinghouse customer.",
+                "operationId": "listLightwellFeatures",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/api.FeatureSet"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    }
+                },
+                "summary": "List Lightwell features, whether they are enabled, and whether the requesting user can use them",
+                "tags": [
+                    "features"
                 ]
             }
         },

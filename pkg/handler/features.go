@@ -26,7 +26,7 @@ func RegisterFeaturesRoutes(engine *echo.Group, fsClient *feature_service_client
 		panic("fsClient is nil")
 	}
 	fh := FeaturesHandler{FeatureServiceClient: *fsClient}
-	addRepoRoute(engine, http.MethodGet, "/features/", fh.listFeatures, rbac.RbacVerbRead)
+	addRepoRoute(engine, http.MethodGet, "/features/", fh.ListFeatures, rbac.RbacVerbRead)
 }
 
 // ListFeatures godoc
@@ -38,7 +38,7 @@ func RegisterFeaturesRoutes(engine *echo.Group, fsClient *feature_service_client
 // @Produce      json
 // @Success      200 {object} api.FeatureSet
 // @Router       /features/ [get]
-func (fh *FeaturesHandler) listFeatures(c echo.Context) error {
+func (fh *FeaturesHandler) ListFeatures(c echo.Context) error {
 	set := make(api.FeatureSet)
 	elem := reflect.ValueOf(config.Get().Features)
 
@@ -83,6 +83,15 @@ func lightwellCaller(ctx context.Context) (orgID, username string) {
 
 func supportsLightwellEntitlements(featureName string) bool {
 	return featureName == "lightwelllens" || featureName == "lightwellstoreuploads"
+}
+
+// LightwellEntitledFeatureAccessible reports whether the caller can use a Lightwell
+// feature that is granted either by the feature's config allowlists or by the org's
+// Lightwell entitlements from the feature service.
+func LightwellEntitledFeatureAccessible(
+	ctx context.Context, feature config.Feature, fsClient feature_service_client.FeatureServiceClient,
+) bool {
+	return lightwellLensFeatureAccessible(ctx, feature, fsClient)
 }
 
 func lightwellLensFeatureAccessible(

@@ -52,6 +52,7 @@ func RegisterRoutes(_ context.Context, engine *echo.Echo) {
 	}
 
 	RegisterLightwellRepositoryRoutes(group, daoReg)
+	RegisterLightwellFeaturesRoutes(group, &fsClient)
 
 	var termsMiddleware []echo.MiddlewareFunc
 	if config.TermsServiceConfigured() {

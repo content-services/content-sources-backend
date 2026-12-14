@@ -54,6 +54,7 @@ func (s *LightwellSuite) record(req *http.Request) *httptest.ResponseRecorder {
 	RegisterLightwellRepositoryRoutes(pathPrefix, s.reg.ToDaoRegistry())
 	RegisterLightwellPackageRoutes(pathPrefix, s.reg.ToDaoRegistry(), s.tangClient, s.pulpClient, nil, &fsClient)
 	RegisterLightwellAdvisoryRoutes(pathPrefix, s.reg.ToDaoRegistry(), &fsClient)
+	RegisterLightwellFeaturesRoutes(pathPrefix, &fsClient)
 
 	var tsClient terms_service_client.TermsServiceClient = s.tsClient
 	var fsClientForTerms feature_service_client.FeatureServiceClient = s.fsClient
