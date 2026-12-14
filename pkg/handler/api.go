@@ -228,27 +228,32 @@ func SetCollectionResponseMetadataForPage(collection api.CollectionMetadataSetta
 }
 
 func setCollectionMetadata(collection api.CollectionMetadataSettable, c echo.Context, page api.PaginationData, totalCount int64, pageLink func(echo.Context, int, int) string) api.CollectionMetadataSettable {
-	count := int(totalCount)
-	lastPage := count - count%page.Limit
-	if count > 0 && count%page.Limit == 0 {
-		lastPage = count - page.Limit
-		if lastPage < 0 { // The mathematical offset exceeds the platform integer range.
-			lastPage = count
-		}
-	}
 	links := api.Links{
 		First: pageLink(c, page.Limit, 0),
-		Last:  pageLink(c, page.Limit, lastPage),
+		Last:  pageLink(c, page.Limit, 0),
 	}
-	// Preserve shared negative-limit/offset semantics, but omit links whose
-	// mathematical offsets cannot be represented instead of wrapping integers.
-	next := page.Offset + page.Limit
-	if ((page.Limit > 0 && next > page.Offset) || (page.Limit < 0 && next < page.Offset)) && next < count {
-		links.Next = pageLink(c, page.Limit, next)
-	}
-	prev := page.Offset - page.Limit
-	if ((page.Limit > 0 && prev < page.Offset) || (page.Limit < 0 && prev > page.Offset)) && prev >= 0 {
-		links.Prev = pageLink(c, page.Limit, prev)
+	if page.Limit < 0 {
+		// An unlimited page contains every remaining row. Its only preceding
+		// page is the complete collection when the caller skipped initial rows.
+		if page.Offset > 0 {
+			links.Prev = links.First
+		}
+	} else {
+		count := int(totalCount)
+		lastPage := count - count%page.Limit
+		if count > 0 && count%page.Limit == 0 {
+			lastPage = count - page.Limit
+		}
+		links.Last = pageLink(c, page.Limit, lastPage)
+		// Omit links whose mathematical offsets cannot be represented.
+		next := page.Offset + page.Limit
+		if next > page.Offset && next < count {
+			links.Next = pageLink(c, page.Limit, next)
+		}
+		prev := page.Offset - page.Limit
+		if prev < page.Offset && prev >= 0 {
+			links.Prev = pageLink(c, page.Limit, prev)
+		}
 	}
 
 	collection.SetMetadata(api.ResponseMetadata{

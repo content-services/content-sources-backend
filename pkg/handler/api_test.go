@@ -185,12 +185,16 @@ func TestCollectionResponsePageBoundaries(t *testing.T) {
 		{name: "middle page", limit: 3, offset: 3, count: 10, last: "9", next: "6", prev: "0"},
 		{name: "past final page", limit: 5, offset: 10, count: 10, last: "5", prev: "5"},
 		{name: "empty collection", limit: 100, count: 0, last: "0"},
-		{name: "unlimited shared links", limit: -1, count: 3, last: "4", next: "-1", prev: "1"},
-		{name: "negative limit and offset", limit: -2, offset: -3, count: 3, last: "2", next: "-5"},
+		{name: "unlimited collection", limit: -1, count: 3, last: "0"},
+		{name: "unlimited from middle", limit: -1, offset: 1, count: 3, last: "0", prev: "0"},
+		{name: "unlimited past final page", limit: -2, offset: 10, count: 3, last: "0", prev: "0"},
+		{name: "unlimited empty collection", limit: -1, count: 0, last: "0"},
+		{name: "negative limit and offset", limit: -2, offset: -3, count: 3, last: "0"},
 		{name: "next offset overflow", limit: 200, offset: math.MaxInt, count: 3, last: "0", prev: strconv.Itoa(math.MaxInt - 200)},
-		{name: "next offset underflow", limit: -1, offset: math.MinInt, count: 3, last: "4"},
-		{name: "minimum integers", limit: math.MinInt, offset: math.MinInt, count: 3, last: "0", prev: "0"},
-		{name: "last offset overflow", limit: -1, count: math.MaxInt, last: strconv.Itoa(math.MaxInt), next: "-1", prev: "1"},
+		{name: "minimum offset unlimited", limit: -1, offset: math.MinInt, count: 3, last: "0"},
+		{name: "minimum integers", limit: math.MinInt, offset: math.MinInt, count: 3, last: "0"},
+		{name: "maximum count unlimited", limit: -1, count: math.MaxInt, last: "0"},
+		{name: "maximum offset unlimited", limit: math.MinInt, offset: math.MaxInt, count: 3, last: "0", prev: "0"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			collection := api.RepositoryCollectionResponse{}
