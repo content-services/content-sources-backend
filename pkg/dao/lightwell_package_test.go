@@ -848,7 +848,7 @@ func (s *LightwellPackageSuite) TestListPackageVersionsResolvesCveId() {
 	s.createPackageWithVersions(
 		ctx,
 		repoConfigUUID,
-		"com.example:commons-lib",
+		"commons-lib",
 		"com.example",
 		[]string{"1.0", "2.0"},
 		[]string{"", ""},
@@ -878,7 +878,7 @@ func (s *LightwellPackageSuite) TestListPackageVersionsVulnerableToCveId() {
 	s.createPackageWithVersions(
 		ctx,
 		repoConfigUUID,
-		"com.example:commons-lib",
+		"commons-lib",
 		"com.example",
 		[]string{"1.0", "2.0"},
 		[]string{"", ""},
@@ -909,12 +909,17 @@ func TestPackageVersionsCvePackageNameMatching(t *testing.T) {
 				repo = f.repository(ecosystem, "remediated", config.OriginLightwell, config.LightwellOrg, f.feature)
 			}
 			const first, second, third = "1.0+rhlw.1", "1.0+rhlw.2", "1.0+rhlw.3"
-			f.packages(repo, "Foo__Bar", first, second, third)
+			pkg := f.packages(repo, "Foo__Bar", first, second, third)
+			advisoryName := "Foo__Bar"
+			if ecosystem == config.ContentTypeMaven {
+				f.exec(`UPDATE lightwell_packages SET package_group = 'org.example' WHERE uuid = $1`, pkg)
+				advisoryName = "org.example:Foo__Bar"
+			}
 			f.advisory(repo, "foo.bar", "alias", []string{first}, []string{"CVE-alias"})
-			f.advisory(repo, "Foo__Bar", "exact", []string{second}, []string{"CVE-exact"})
+			f.advisory(repo, advisoryName, "exact", []string{second}, []string{"CVE-exact"})
 			f.advisory(repo, "other-package", "wrong-package", []string{third}, []string{"CVE-alias"})
 			otherRepo := f.repository(ecosystem, "remediated", config.OriginLightwell, config.LightwellOrg, f.feature)
-			f.advisory(otherRepo, "Foo__Bar", "wrong-repo", []string{third}, []string{"CVE-alias"})
+			f.advisory(otherRepo, advisoryName, "wrong-repo", []string{third}, []string{"CVE-alias"})
 
 			for _, tc := range []struct {
 				cve        string

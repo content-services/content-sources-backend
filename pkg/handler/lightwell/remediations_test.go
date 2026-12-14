@@ -160,6 +160,61 @@ func (s *LightwellRemediationSuite) TestListRemediationsForwardsFiltersAndPagina
 	assert.Contains(t, response.Links.Prev, "offset=0")
 }
 
+func (s *LightwellRemediationSuite) TestListMavenRemediationsForwardsFiltersAndPagination() {
+	t := s.T()
+	s.stubRemediationAccess()
+	repoUUID := "550e8400-e29b-41d4-a716-446655440001"
+	query := url.Values{
+		"repository_uuid":  {repoUUID},
+		"ecosystem":        {"maven"},
+		"package_name":     {"org.example:Commons-Lib"},
+		"upstream_version": {"1.0.0"},
+		"release_version":  {"1.0.0.rhlw.00002"},
+		"cve_id":           {"CVE-2026-1000"},
+		"demo":             {"true"},
+		"limit":            {"2"},
+		"offset":           {"2"},
+	}
+	s.reg.LightwellPackage.On("ListRemediations", test.MockCtx(), mock.MatchedBy(func(opts dao.ListLightwellRemediationsOptions) bool {
+		return opts.Ecosystem == config.ContentTypeMaven &&
+			opts.RepositoryUUID != nil && *opts.RepositoryUUID == repoUUID &&
+			opts.PackageName != nil && *opts.PackageName == query.Get("package_name") &&
+			opts.UpstreamVersion != nil && *opts.UpstreamVersion == "1.0.0" &&
+			opts.ReleaseVersion != nil && *opts.ReleaseVersion == "1.0.0.rhlw.00002" &&
+			opts.CveID != nil && *opts.CveID == "CVE-2026-1000" &&
+			opts.Demo && opts.Limit == 2 && opts.Offset == 2 &&
+			len(opts.EntitledFeatures) == 1 && opts.EntitledFeatures[0] == "lightwell-network"
+	})).Return([]api.LightwellRemediationResponse{{
+		RepositoryUUID: repoUUID, Ecosystem: config.ContentTypeMaven, PackageName: query.Get("package_name"),
+		ReleaseVersion: "1.0.0.rhlw.00002",
+		Advisories: []api.LightwellRemediationAdvisory{
+			{AdvisoryID: "RHLW-1", Upstream: []string{"CVE-2026-1000"}},
+			{AdvisoryID: "RHLW-2", Upstream: []string{"CVE-2026-2000"}},
+		},
+	}}, int64(6), nil).Once()
+
+	recorder := s.recordRemediations("?"+query.Encode(), true, true)
+	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+	var response api.LightwellRemediationCollectionResponse
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &response))
+	assert.Equal(t, api.ResponseMetadata{Limit: 2, Offset: 2, Count: 6}, response.Meta)
+	require.Len(t, response.Data, 1)
+	assert.Len(t, response.Data[0].Advisories, 2)
+	assert.Equal(t, config.ContentTypeMaven, response.Data[0].Ecosystem)
+	assert.Equal(t, query.Get("package_name"), response.Data[0].PackageName)
+	for _, link := range []string{response.Links.First, response.Links.Next, response.Links.Prev, response.Links.Last} {
+		parsed, err := url.Parse(link)
+		require.NoError(t, err)
+		assert.Equal(t, LightwellAPIPath+"/remediations", parsed.Path)
+		assert.Equal(t, "1.0.0.rhlw.00002", parsed.Query().Get("release_version"))
+		assert.Equal(t, "CVE-2026-1000", parsed.Query().Get("cve_id"))
+		assert.Equal(t, "maven", parsed.Query().Get("ecosystem"))
+		assert.Equal(t, query.Get("package_name"), parsed.Query().Get("package_name"))
+	}
+	assert.Contains(t, response.Links.Next, "offset=4")
+	assert.Contains(t, response.Links.Prev, "offset=0")
+}
+
 func (s *LightwellRemediationSuite) TestListRemediationsEmptyResult() {
 	t := s.T()
 	s.stubRemediationAccess()
@@ -176,7 +231,7 @@ func (s *LightwellRemediationSuite) TestListRemediationsEmptyResult() {
 
 func (s *LightwellRemediationSuite) TestListRemediationsInvalidFilters() {
 	for _, query := range []string{
-		"?ecosystem=maven", "?ecosystem=npm", "?ecosystem=unknown", "?repository_uuid=invalid", "?demo=invalid",
+		"?ecosystem=npm", "?ecosystem=unknown", "?repository_uuid=invalid", "?demo=invalid",
 		"?limit=invalid", "?offset=invalid", "?limit=-1", "?offset=-1", "?offset=2147483648", "?offset=4294967296",
 	} {
 		s.Run(query, func() {

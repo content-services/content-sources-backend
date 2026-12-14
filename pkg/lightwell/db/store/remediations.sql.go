@@ -16,7 +16,9 @@ WITH mirrored AS (
     SELECT
         rc.uuid AS repository_uuid,
         r.content_type AS ecosystem,
-        lightwell_normalize_python_name(p.name) AS package_name,
+        CASE WHEN r.content_type = 'maven' THEN p.package_group || ':' || p.name
+            ELSE lightwell_normalize_python_name(p.name)
+        END AS package_name,
         COALESCE(MAX(NULLIF(pv.upstream_version, '')), pv.version)::text AS upstream_version,
         pv.version AS release_version
     FROM lightwell_package_versions pv
@@ -37,19 +39,27 @@ WITH mirrored AS (
         )
         AND ($6::uuid IS NULL OR rc.uuid = $6::uuid)
         AND ($7::text IS NULL
-            OR lightwell_normalize_python_name(p.name) = lightwell_normalize_python_name($7::text))
+            OR CASE WHEN r.content_type = 'maven'
+                THEN p.package_group || ':' || p.name = $7::text
+                ELSE lightwell_normalize_python_name(p.name) = lightwell_normalize_python_name($7::text)
+            END)
         AND ($8::text IS NULL OR pv.version = $8::text)
         -- Filter stored upstream values before equivalent package names are grouped,
         -- so conflicting metadata cannot hide a release from an exact filter.
         AND ($9::text IS NULL
             OR COALESCE(NULLIF(pv.upstream_version, ''), pv.version) = $9::text)
-    GROUP BY rc.uuid, r.content_type, lightwell_normalize_python_name(p.name), pv.version
+    GROUP BY rc.uuid, r.content_type,
+        CASE WHEN r.content_type = 'maven' THEN p.package_group || ':' || p.name
+            ELSE lightwell_normalize_python_name(p.name)
+        END, pv.version
 ), filtered AS (
     SELECT repository_uuid, ecosystem, package_name, upstream_version, release_version FROM mirrored rel
     WHERE $10::text IS NULL OR EXISTS (
         SELECT 1 FROM lightwell_advisories la
         WHERE la.repository_configuration_uuid = rel.repository_uuid
-            AND lightwell_normalize_python_name(la.package_name) = rel.package_name
+            AND CASE WHEN rel.ecosystem = 'python' THEN lightwell_normalize_python_name(la.package_name)
+                ELSE la.package_name
+            END = rel.package_name
             AND rel.release_version = ANY(la.fixed_versions)
             AND $10::text = ANY(la.upstream)
     )
@@ -73,7 +83,9 @@ SELECT
         ) ORDER BY la.advisory_id, la.uuid)
         FROM lightwell_advisories la
         WHERE la.repository_configuration_uuid = page.repository_uuid
-            AND lightwell_normalize_python_name(la.package_name) = page.package_name
+            AND CASE WHEN page.ecosystem = 'python' THEN lightwell_normalize_python_name(la.package_name)
+                ELSE la.package_name
+            END = page.package_name
             -- fixed_versions records exact associations. The derived release index can
             -- also contain advisory IDs and collapses distinct versions with equal ranks.
             AND page.release_version = ANY(la.fixed_versions)
