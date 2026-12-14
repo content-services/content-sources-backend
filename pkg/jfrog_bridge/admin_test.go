@@ -10,6 +10,7 @@ import (
 	"github.com/content-services/content-sources-backend/pkg/config"
 	ce "github.com/content-services/content-sources-backend/pkg/errors"
 	"github.com/content-services/content-sources-backend/pkg/rbac"
+	"github.com/content-services/content-sources-backend/pkg/tasks/client"
 	test_handler "github.com/content-services/content-sources-backend/pkg/test/handler"
 	"github.com/labstack/echo/v4"
 	"github.com/redhatinsights/platform-go-middlewares/v2/identity"
@@ -171,7 +172,7 @@ func TestRegisterBridgeRoutes(t *testing.T) {
 	setBridgeConfig(true, completeSonatypeBlock(true))
 
 	e := echo.New()
-	RegisterBridgeRoutes(e.Group("/api/content-sources/v1"))
+	RegisterBridgeRoutes(e.Group("/api/content-sources/v1"), client.NewMockTaskClient(t))
 
 	routes := map[string]bool{}
 	for _, r := range e.Routes() {
@@ -202,6 +203,6 @@ func TestRegisterBridgeRoutes_NoPartnerEnabled(t *testing.T) {
 	setBridgeConfig(false, completeSonatypeBlock(false))
 
 	e := echo.New()
-	RegisterBridgeRoutes(e.Group("/api/content-sources/v1"))
+	RegisterBridgeRoutes(e.Group("/api/content-sources/v1"), client.NewMockTaskClient(t))
 	assert.Empty(t, e.Routes())
 }
