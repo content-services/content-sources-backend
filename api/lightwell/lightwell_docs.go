@@ -883,6 +883,30 @@ const docTemplatelightwell = `{
                 }
             }
         },
+        "/features/": {
+            "get": {
+                "description": "Lists Lightwell features and the caller's access to each. ` + "`" + `network` + "`" + ` is accessible when the caller's org is entitled to Lightwell. ` + "`" + `clearinghouse` + "`" + ` is accessible when the caller's org is a clearinghouse customer.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "features"
+                ],
+                "summary": "List Lightwell features, whether they are enabled, and whether the requesting user can use them",
+                "operationId": "listLightwellFeatures",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/api.FeatureSet"
+                        }
+                    }
+                }
+            }
+        },
         "/package_versions": {
             "get": {
                 "description": "List package versions aggregated across all Lightwell repositories.",
@@ -2579,6 +2603,25 @@ const docTemplatelightwell = `{
                 "vulnerability_count": {
                     "type": "integer"
                 }
+            }
+        },
+        "api.Feature": {
+            "type": "object",
+            "properties": {
+                "accessible": {
+                    "description": "Whether the current user can access the feature",
+                    "type": "boolean"
+                },
+                "enabled": {
+                    "description": "Whether the feature is enabled on the running server",
+                    "type": "boolean"
+                }
+            }
+        },
+        "api.FeatureSet": {
+            "type": "object",
+            "additionalProperties": {
+                "$ref": "#/definitions/api.Feature"
             }
         },
         "api.IntakeSubmission": {
