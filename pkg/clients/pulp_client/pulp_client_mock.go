@@ -2352,72 +2352,6 @@ func (_c *MockPulpClient_GetLatestVersionHref_Call) RunAndReturn(run func(ctx co
 	return _c
 }
 
-// GetMavenRepositoryMetrics provides a mock function for the type MockPulpClient
-func (_mock *MockPulpClient) GetMavenRepositoryMetrics(ctx context.Context, repoHref string) (zest.MavenRepositoryMetricsResponse, error) {
-	ret := _mock.Called(ctx, repoHref)
-
-	if len(ret) == 0 {
-		panic("no return value specified for GetMavenRepositoryMetrics")
-	}
-
-	var r0 zest.MavenRepositoryMetricsResponse
-	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (zest.MavenRepositoryMetricsResponse, error)); ok {
-		return returnFunc(ctx, repoHref)
-	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) zest.MavenRepositoryMetricsResponse); ok {
-		r0 = returnFunc(ctx, repoHref)
-	} else {
-		r0 = ret.Get(0).(zest.MavenRepositoryMetricsResponse)
-	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
-		r1 = returnFunc(ctx, repoHref)
-	} else {
-		r1 = ret.Error(1)
-	}
-	return r0, r1
-}
-
-// MockPulpClient_GetMavenRepositoryMetrics_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetMavenRepositoryMetrics'
-type MockPulpClient_GetMavenRepositoryMetrics_Call struct {
-	*mock.Call
-}
-
-// GetMavenRepositoryMetrics is a helper method to define mock.On call
-//   - ctx context.Context
-//   - repoHref string
-func (_e *MockPulpClient_Expecter) GetMavenRepositoryMetrics(ctx any, repoHref any) *MockPulpClient_GetMavenRepositoryMetrics_Call {
-	return &MockPulpClient_GetMavenRepositoryMetrics_Call{Call: _e.mock.On("GetMavenRepositoryMetrics", ctx, repoHref)}
-}
-
-func (_c *MockPulpClient_GetMavenRepositoryMetrics_Call) Run(run func(ctx context.Context, repoHref string)) *MockPulpClient_GetMavenRepositoryMetrics_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 string
-		if args[1] != nil {
-			arg1 = args[1].(string)
-		}
-		run(
-			arg0,
-			arg1,
-		)
-	})
-	return _c
-}
-
-func (_c *MockPulpClient_GetMavenRepositoryMetrics_Call) Return(mavenRepositoryMetricsResponse zest.MavenRepositoryMetricsResponse, err error) *MockPulpClient_GetMavenRepositoryMetrics_Call {
-	_c.Call.Return(mavenRepositoryMetricsResponse, err)
-	return _c
-}
-
-func (_c *MockPulpClient_GetMavenRepositoryMetrics_Call) RunAndReturn(run func(ctx context.Context, repoHref string) (zest.MavenRepositoryMetricsResponse, error)) *MockPulpClient_GetMavenRepositoryMetrics_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // GetMavenNewestPackageLastUpdated provides a mock function for the type MockPulpClient
 func (_mock *MockPulpClient) GetMavenNewestPackageLastUpdated(ctx context.Context, repoHref string) (time.Time, bool, error) {
 	ret := _mock.Called(ctx, repoHref)
@@ -2480,12 +2414,78 @@ func (_c *MockPulpClient_GetMavenNewestPackageLastUpdated_Call) Run(run func(ctx
 	return _c
 }
 
-func (_c *MockPulpClient_GetMavenNewestPackageLastUpdated_Call) Return(v time.Time, b bool, err error) *MockPulpClient_GetMavenNewestPackageLastUpdated_Call {
-	_c.Call.Return(v, b, err)
+func (_c *MockPulpClient_GetMavenNewestPackageLastUpdated_Call) Return(time1 time.Time, b bool, err error) *MockPulpClient_GetMavenNewestPackageLastUpdated_Call {
+	_c.Call.Return(time1, b, err)
 	return _c
 }
 
 func (_c *MockPulpClient_GetMavenNewestPackageLastUpdated_Call) RunAndReturn(run func(ctx context.Context, repoHref string) (time.Time, bool, error)) *MockPulpClient_GetMavenNewestPackageLastUpdated_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetMavenRepositoryMetrics provides a mock function for the type MockPulpClient
+func (_mock *MockPulpClient) GetMavenRepositoryMetrics(ctx context.Context, repoHref string) (zest.MavenRepositoryMetricsResponse, error) {
+	ret := _mock.Called(ctx, repoHref)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetMavenRepositoryMetrics")
+	}
+
+	var r0 zest.MavenRepositoryMetricsResponse
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (zest.MavenRepositoryMetricsResponse, error)); ok {
+		return returnFunc(ctx, repoHref)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) zest.MavenRepositoryMetricsResponse); ok {
+		r0 = returnFunc(ctx, repoHref)
+	} else {
+		r0 = ret.Get(0).(zest.MavenRepositoryMetricsResponse)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, repoHref)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockPulpClient_GetMavenRepositoryMetrics_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetMavenRepositoryMetrics'
+type MockPulpClient_GetMavenRepositoryMetrics_Call struct {
+	*mock.Call
+}
+
+// GetMavenRepositoryMetrics is a helper method to define mock.On call
+//   - ctx context.Context
+//   - repoHref string
+func (_e *MockPulpClient_Expecter) GetMavenRepositoryMetrics(ctx any, repoHref any) *MockPulpClient_GetMavenRepositoryMetrics_Call {
+	return &MockPulpClient_GetMavenRepositoryMetrics_Call{Call: _e.mock.On("GetMavenRepositoryMetrics", ctx, repoHref)}
+}
+
+func (_c *MockPulpClient_GetMavenRepositoryMetrics_Call) Run(run func(ctx context.Context, repoHref string)) *MockPulpClient_GetMavenRepositoryMetrics_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockPulpClient_GetMavenRepositoryMetrics_Call) Return(mavenRepositoryMetricsResponse zest.MavenRepositoryMetricsResponse, err error) *MockPulpClient_GetMavenRepositoryMetrics_Call {
+	_c.Call.Return(mavenRepositoryMetricsResponse, err)
+	return _c
+}
+
+func (_c *MockPulpClient_GetMavenRepositoryMetrics_Call) RunAndReturn(run func(ctx context.Context, repoHref string) (zest.MavenRepositoryMetricsResponse, error)) *MockPulpClient_GetMavenRepositoryMetrics_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -4368,6 +4368,86 @@ func (_c *MockPulpClient_ResolveRepositoryFromBasePath_Call) Return(s *string, e
 }
 
 func (_c *MockPulpClient_ResolveRepositoryFromBasePath_Call) RunAndReturn(run func(ctx context.Context, basePath string) (*string, error)) *MockPulpClient_ResolveRepositoryFromBasePath_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// SearchVersionEnvironments provides a mock function for the type MockPulpClient
+func (_mock *MockPulpClient) SearchVersionEnvironments(ctx context.Context, versionHrefs []string, search string, limit int) ([]zest.ContentViewPackageEnvironmentResponse, error) {
+	ret := _mock.Called(ctx, versionHrefs, search, limit)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SearchVersionEnvironments")
+	}
+
+	var r0 []zest.ContentViewPackageEnvironmentResponse
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []string, string, int) ([]zest.ContentViewPackageEnvironmentResponse, error)); ok {
+		return returnFunc(ctx, versionHrefs, search, limit)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []string, string, int) []zest.ContentViewPackageEnvironmentResponse); ok {
+		r0 = returnFunc(ctx, versionHrefs, search, limit)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]zest.ContentViewPackageEnvironmentResponse)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, []string, string, int) error); ok {
+		r1 = returnFunc(ctx, versionHrefs, search, limit)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockPulpClient_SearchVersionEnvironments_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SearchVersionEnvironments'
+type MockPulpClient_SearchVersionEnvironments_Call struct {
+	*mock.Call
+}
+
+// SearchVersionEnvironments is a helper method to define mock.On call
+//   - ctx context.Context
+//   - versionHrefs []string
+//   - search string
+//   - limit int
+func (_e *MockPulpClient_Expecter) SearchVersionEnvironments(ctx any, versionHrefs any, search any, limit any) *MockPulpClient_SearchVersionEnvironments_Call {
+	return &MockPulpClient_SearchVersionEnvironments_Call{Call: _e.mock.On("SearchVersionEnvironments", ctx, versionHrefs, search, limit)}
+}
+
+func (_c *MockPulpClient_SearchVersionEnvironments_Call) Run(run func(ctx context.Context, versionHrefs []string, search string, limit int)) *MockPulpClient_SearchVersionEnvironments_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []string
+		if args[1] != nil {
+			arg1 = args[1].([]string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 int
+		if args[3] != nil {
+			arg3 = args[3].(int)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockPulpClient_SearchVersionEnvironments_Call) Return(contentViewPackageEnvironmentResponses []zest.ContentViewPackageEnvironmentResponse, err error) *MockPulpClient_SearchVersionEnvironments_Call {
+	_c.Call.Return(contentViewPackageEnvironmentResponses, err)
+	return _c
+}
+
+func (_c *MockPulpClient_SearchVersionEnvironments_Call) RunAndReturn(run func(ctx context.Context, versionHrefs []string, search string, limit int) ([]zest.ContentViewPackageEnvironmentResponse, error)) *MockPulpClient_SearchVersionEnvironments_Call {
 	_c.Call.Return(run)
 	return _c
 }
