@@ -26,9 +26,23 @@ kafka:
     - platform.notifications.ingress
   # sasl:
   #   username: someusername
-  #   passowrd: somepassword
+  #   password: somepassword
   #   mechanism: somemechanism
   #   protocol: someprotocol
+
+# The IT-managed Kafka instance
+it_kafka:
+  bootstrap:
+    servers: # localhost:9094 for the compose broker's SASL_SSL listener
+  sasl:
+    # username: copr
+    # password: copr-password
+    mechanism: SCRAM-SHA-512
+    protocol: SASL_SSL
+  # Leave empty against the real instance
+  # For the compose broker: compose_files/kafka/secrets/ca.crt
+  capath: compose_files/kafka/secrets/ca.crt
+
 database:
   host: localhost
   port: 5433
@@ -299,6 +313,7 @@ copr_ingest:
   enabled: false
   topic: "copr.build.events"
   consumer_group_id: "content-sources-copr"
+  kafka_cluster: "clowder" # clowder or it_managed
 
 features:
   tang_to_zest_rpm_search:

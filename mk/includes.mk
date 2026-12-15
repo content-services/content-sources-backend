@@ -36,6 +36,8 @@ include mk/db.mk
 include mk/sqlc.mk
 include mk/meta-kafka.mk
 include mk/kafka.mk
+include mk/meta-copr.mk
+include mk/copr.mk
 include mk/meta-docker.mk
 include mk/meta-repos.mk
 include mk/repos.mk
