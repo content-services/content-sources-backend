@@ -93,6 +93,7 @@ type ListCoverageReportPackagesRequest struct {
 	Ecosystem     string `query:"ecosystem"`      // Optional filter for ecosystem
 	Search        string `query:"search"`         // Optional filter for package name
 	MatchStatus   string `query:"match_status"`   // Optional filter for match status (exact, partial, none)
+	MatchView     string `query:"match_view"`     // Optional filter for Lens buckets (exact, patch, minor, major, none). none is a different major version, or no catalog version
 	CveSeverities string `query:"cve_severities"` // Optional filter for CVE severity (critical, important, moderate, low)
 }
 

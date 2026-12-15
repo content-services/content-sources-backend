@@ -288,6 +288,47 @@ func (s *CoverageReportDaoSuite) TestListPackagesFilterByMatchStatus() {
 	assert.Equal(s.T(), int64(2), total)
 }
 
+func (s *CoverageReportDaoSuite) TestListPackagesFilterByMatchView() {
+	orgID := seeds.RandomOrgId()
+	report := s.createReport(orgID, config.TaskStatusCompleted)
+
+	exact := s.createPackage(report.UUID, "exact-pkg", "1.0.0", "Java", models.CoverageMatchStatusExact, 0, 0, 0, 0)
+	patch := s.createPackage(report.UUID, "patch-pkg", "1.0.0", "Java", models.CoverageMatchStatusPartial, 0, 0, 0, 0)
+	minor := s.createPackage(report.UUID, "minor-pkg", "1.0.0", "Java", models.CoverageMatchStatusPartial, 0, 0, 0, 0)
+	major := s.createPackage(report.UUID, "major-pkg", "1.0.0", "Java", models.CoverageMatchStatusPartial, 0, 0, 0, 0)
+	nameOnly := s.createPackage(report.UUID, "name-pkg", "1.0.0", "Java", models.CoverageMatchStatusPartial, 0, 0, 0, 0)
+	missing := s.createPackage(report.UUID, "missing-pkg", "1.0.0", "Java", models.CoverageMatchStatusNone, 0, 0, 0, 0)
+
+	setSegment := func(pkg models.CoverageReportPackage, segment string) {
+		require.NoError(s.T(), s.tx.Model(&pkg).Update("match_segment", segment).Error)
+	}
+	setSegment(patch, models.CoverageMatchSegmentPatch)
+	setSegment(minor, models.CoverageMatchSegmentMinor)
+	setSegment(major, models.CoverageMatchSegmentMajor)
+	setSegment(nameOnly, models.CoverageMatchSegmentNone)
+	setSegment(exact, models.CoverageMatchSegmentNone)
+	setSegment(missing, models.CoverageMatchSegmentNone)
+
+	names := func(view string) []string {
+		resp, _, err := s.dao().ListPackages(context.Background(), orgID, report.UUID, "test-user-1", false,
+			api.PaginationData{Limit: 100, Offset: 0},
+			api.ListCoverageReportPackagesRequest{MatchView: view})
+		require.NoError(s.T(), err)
+		out := make([]string, len(resp.Data))
+		for i, pkg := range resp.Data {
+			out[i] = pkg.Name
+		}
+		return out
+	}
+
+	assert.Equal(s.T(), []string{"exact-pkg"}, names("exact"))
+	assert.Equal(s.T(), []string{"patch-pkg"}, names("patch"))
+	assert.Equal(s.T(), []string{"minor-pkg"}, names("minor"))
+	assert.Equal(s.T(), []string{"major-pkg"}, names("major"))
+	assert.ElementsMatch(s.T(), []string{"name-pkg", "missing-pkg"}, names("none"))
+	assert.ElementsMatch(s.T(), []string{"exact-pkg", "patch-pkg"}, names("exact,patch"))
+}
+
 func (s *CoverageReportDaoSuite) TestListPackagesFilterByCveSeverities() {
 	orgID := seeds.RandomOrgId()
 	report := s.createReport(orgID, config.TaskStatusCompleted)

@@ -17,6 +17,44 @@ import (
 	"gorm.io/gorm"
 )
 
+// applyCoverageMatchViewFilter limits packages to the Lens display buckets.
+// none is every relationship other than exact, patch, minor, and major.
+func applyCoverageMatchViewFilter(query *gorm.DB, matchView string) *gorm.DB {
+	if matchView == "" {
+		return query
+	}
+
+	var clauses []string
+	var args []any
+	for _, view := range strings.Split(matchView, ",") {
+		switch strings.TrimSpace(view) {
+		case "exact":
+			clauses = append(clauses, "match_status = ?")
+			args = append(args, models.CoverageMatchStatusExact)
+		case "patch":
+			clauses = append(clauses, "(match_status = ? AND match_segment = ?)")
+			args = append(args, models.CoverageMatchStatusPartial, models.CoverageMatchSegmentPatch)
+		case "minor":
+			clauses = append(clauses, "(match_status = ? AND match_segment = ?)")
+			args = append(args, models.CoverageMatchStatusPartial, models.CoverageMatchSegmentMinor)
+		case "major":
+			clauses = append(clauses, "(match_status = ? AND match_segment = ?)")
+			args = append(args, models.CoverageMatchStatusPartial, models.CoverageMatchSegmentMajor)
+		case "none":
+			clauses = append(clauses, "(match_status = ? OR (match_status = ? AND match_segment NOT IN ?))")
+			args = append(args, models.CoverageMatchStatusNone, models.CoverageMatchStatusPartial, []string{
+				models.CoverageMatchSegmentPatch,
+				models.CoverageMatchSegmentMinor,
+				models.CoverageMatchSegmentMajor,
+			})
+		}
+	}
+	if len(clauses) == 0 {
+		return query
+	}
+	return query.Where("("+strings.Join(clauses, " OR ")+")", args...)
+}
+
 // Keep search and ordering consistent with matcher.Package.FullName.
 const coverageReportPackageFullNameSQL = `(CASE WHEN COALESCE(namespace, '') = '' THEN name
 	WHEN ecosystem = 'Java' THEN namespace || ':' || name
@@ -166,6 +204,7 @@ func (d coverageReportDaoImpl) ListPackages(ctx context.Context, orgID string, r
 		matchStatuses := strings.Split(filterData.MatchStatus, ",")
 		query = query.Where("match_status IN ?", matchStatuses)
 	}
+	query = applyCoverageMatchViewFilter(query, filterData.MatchView)
 	if filterData.CveSeverities != "" {
 		severityClauses := map[string]string{
 			"critical":  "cve_critical > 0",
