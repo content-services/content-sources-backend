@@ -10,7 +10,7 @@ type LightwellRemediationAdvisory struct {
 // LightwellRemediationResponse identifies an exact, currently mirrored release.
 type LightwellRemediationResponse struct {
 	RepositoryUUID string `json:"repository_uuid" format:"uuid"`
-	Ecosystem      string `json:"ecosystem" enums:"python,maven"`
+	Ecosystem      string `json:"ecosystem" enums:"python,maven,npm"`
 	PackageName    string `json:"package_name"`
 	// UpstreamVersion falls back to the stored version for legacy rows without an upstream split.
 	UpstreamVersion string                         `json:"upstream_version"`

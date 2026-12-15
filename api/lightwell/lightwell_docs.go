@@ -1081,7 +1081,7 @@ const docTemplatelightwell = `{
         },
         "/remediations": {
             "get": {
-                "description": "List exact, currently mirrored Python or Maven releases in remediated or predisclosure repositories and their explicitly associated advisories. Empty advisories means no associations are recorded; it does not establish that a release is vulnerability-free or has no patches. Associations do not carry into later builds. Results are ordered by repository UUID, package name (normalized for Python, groupId:artifactId for Maven), and full release version. Count and pagination apply to releases. A CVE filter selects releases and preserves all their associated advisories.",
+                "description": "List exact, currently mirrored Python, Maven or npm releases in remediated or predisclosure repositories and their explicitly associated advisories. Empty advisories means no associations are recorded; it does not establish that a release is vulnerability-free or has no patches. Associations do not carry into later builds. Results are ordered by repository UUID, package name (normalized for Python, groupId:artifactId for Maven, @scope/name or unscoped name for npm), and full release version. Count and pagination apply to releases. A CVE filter selects releases and preserves all their associated advisories.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1104,7 +1104,8 @@ const docTemplatelightwell = `{
                     {
                         "enum": [
                             "python",
-                            "maven"
+                            "maven",
+                            "npm"
                         ],
                         "type": "string",
                         "default": "python",
@@ -1114,7 +1115,7 @@ const docTemplatelightwell = `{
                     },
                     {
                         "type": "string",
-                        "description": "Filter by exact package name: PEP 503 normalization for Python; case-sensitive groupId:artifactId for Maven",
+                        "description": "Filter by exact package name: PEP 503 normalization for Python; case-sensitive groupId:artifactId for Maven; case-sensitive @scope/name or unscoped name for npm (URL-encode query values)",
                         "name": "package_name",
                         "in": "query"
                     },
@@ -2840,7 +2841,8 @@ const docTemplatelightwell = `{
                     "type": "string",
                     "enum": [
                         "python",
-                        "maven"
+                        "maven",
+                        "npm"
                     ]
                 },
                 "package_name": {
