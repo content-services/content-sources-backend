@@ -150,6 +150,7 @@ else
 	echo "Verifying the brokers against the default trust store, since no CA path is set"
 fi
 
+# Expanded below as ${arr[@]+"${arr[@]}"}: bash < 4.4 (macOS ships 3.2) treats an empty "${arr[@]}" as unbound under set -u
 from_beginning=()
 [[ "${offset}" != "earliest" ]] || from_beginning=(--from-beginning)
 
@@ -168,7 +169,7 @@ status=0
 	--topic "${topic}" \
 	--group "${group}" \
 	--command-config /etc/kafka-it/client.properties \
-	"${from_beginning[@]}" \
+	${from_beginning[@]+"${from_beginning[@]}"} \
 	--command-property enable.auto.commit=false \
 	--formatter-property print.offset=true \
 	--formatter-property print.headers=true \

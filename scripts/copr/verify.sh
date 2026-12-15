@@ -213,18 +213,20 @@ if [[ "${failed}" != 0 ]]; then
 fi
 
 # What the fixtures should have added up to, counted off the table above
-declare -A expected=([enqueued]=0 [invalid]=0 [failed]=0 [ignored]=0)
+# (plain expected_<outcome> variables, not an associative array: macOS ships bash 3.2)
+expected_enqueued=0 expected_invalid=0 expected_failed=0 expected_ignored=0
 for entry in "${FIXTURES[@]}"; do
 	read -r _ outcome <<<"${entry}"
 	[[ "${outcome}" != "snapshot" ]] || outcome=enqueued
-	expected[${outcome}]=$((expected[${outcome}] + 1))
+	eval "expected_${outcome}=\$((expected_${outcome} + 1))"
 done
 
 metrics="$(curl -sf "${COPR_METRICS_URL}" 2>/dev/null | grep '^content_sources_copr_build_end_events_total' || true)"
 for outcome in enqueued invalid failed; do
 	got="$(sed -n "s/.*outcome=\"${outcome}\"} \([0-9]*\).*/\1/p" <<<"${metrics}")"
-	if [[ "${got}" != "${expected[${outcome}]}" ]]; then
-		echo "unexpected ${outcome} count: wanted ${expected[${outcome}]}, got ${got:-none}"
+	want_var="expected_${outcome}"
+	if [[ "${got}" != "${!want_var}" ]]; then
+		echo "unexpected ${outcome} count: wanted ${!want_var}, got ${got:-none}"
 		status=1
 	fi
 done
@@ -237,7 +239,7 @@ fi
 plural() { # plural COUNT NOUN -> "1 noun" or "2 nouns"
 	if [[ "$1" -eq 1 ]]; then printf '%s %s' "$1" "$2"; else printf '%s %ss' "$1" "$2"; fi
 }
-echo "ok: $(plural "${expected[enqueued]}" build) enqueued and snapshotted," \
-	"$(plural "${expected[invalid]}" "invalid message") skipped," \
-	"$(plural "${expected[ignored]}" "event type") ignored"
+echo "ok: $(plural "${expected_enqueued}" build) enqueued and snapshotted," \
+	"$(plural "${expected_invalid}" "invalid message") skipped," \
+	"$(plural "${expected_ignored}" "event type") ignored"
 rm -f "${LOG}"
