@@ -8,7 +8,6 @@ import (
 	"github.com/IBM/sarama"
 	"github.com/content-services/content-sources-backend/pkg/config"
 	"github.com/content-services/content-sources-backend/pkg/kafka"
-	"github.com/rs/zerolog/log"
 )
 
 // partnerConsumer is an enabled partner ready to consume the bridge topic.
@@ -24,7 +23,7 @@ type partnerConsumer struct {
 func Start(ctx context.Context, wg *sync.WaitGroup) {
 	consumers := enabledPartnerConsumers(getSharedMetrics())
 	if len(consumers) == 0 {
-		log.Info().Msg("content-bridge: no partner is enabled")
+		bridgeLog().Info().Msg("content-bridge: no partner is enabled")
 		return
 	}
 
@@ -39,7 +38,7 @@ func Start(ctx context.Context, wg *sync.WaitGroup) {
 			defer wg.Done()
 			runConsumerLoop(ctx, c, topic)
 		}(c)
-		log.Info().Str("partner", c.name).Str("topic", topic).Str("group", c.consumerGroupID).Msg("content-bridge partner started")
+		bridgeLog().Info().Str("partner", c.name).Str("topic", topic).Str("group", c.consumerGroupID).Msg("content-bridge partner started")
 	}
 }
 
@@ -49,12 +48,12 @@ func enabledPartnerConsumers(metrics *bridgeMetrics) []partnerConsumer {
 	var consumers []partnerConsumer
 	for _, p := range partners {
 		if !p.enabled() {
-			log.Info().Str("partner", p.name).Msg("content-bridge partner is disabled")
+			bridgeLog().Info().Str("partner", p.name).Msg("content-bridge partner is disabled")
 			continue
 		}
 		handler, err := p.newHandler()
 		if err != nil {
-			log.Error().Err(err).Str("partner", p.name).Msg("content-bridge partner not started")
+			bridgeLog().Error().Err(err).Str("partner", p.name).Msg("content-bridge partner not started")
 			continue
 		}
 		consumers = append(consumers, partnerConsumer{
@@ -67,7 +66,7 @@ func enabledPartnerConsumers(metrics *bridgeMetrics) []partnerConsumer {
 }
 
 func runConsumerLoop(ctx context.Context, c partnerConsumer, topic string) {
-	logger := log.With().Str("partner", c.name).Logger()
+	logger := partnerLog(c.name)
 
 	saramaConfig, err := config.GetSaramaConfig()
 	if err != nil {
