@@ -9,7 +9,6 @@ import (
 	"github.com/content-services/content-sources-backend/pkg/rbac"
 	"github.com/content-services/content-sources-backend/pkg/tasks/client"
 	"github.com/labstack/echo/v4"
-	"github.com/rs/zerolog/log"
 )
 
 const bridgeContextKey = "bridgeHandler"
@@ -67,7 +66,7 @@ func RegisterBridgeRoutes(engine *echo.Group, taskClient client.TaskClient) {
 		}
 		handler, err := p.newHandler()
 		if err != nil {
-			log.Error().Err(err).Str("partner", p.name).Msg("content-bridge: admin routes not available for partner")
+			logger.Error().Err(err).Str("partner", p.name).Msg("content-bridge: admin routes not available for partner")
 			continue
 		}
 		bridges[p.name] = NewBridgeHandler(handler, metrics)

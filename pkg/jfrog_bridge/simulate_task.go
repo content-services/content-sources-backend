@@ -9,7 +9,6 @@ import (
 
 	"github.com/content-services/content-sources-backend/pkg/config"
 	"github.com/content-services/content-sources-backend/pkg/models"
-	"github.com/content-services/content-sources-backend/pkg/tasks"
 	"github.com/content-services/content-sources-backend/pkg/tasks/queue"
 )
 
@@ -79,7 +78,11 @@ func parseSimulatePayload(task *models.TaskInfo) (SimulatePayload, error) {
 func runSimulateTask(ctx context.Context, bh *BridgeHandler, task *models.TaskInfo, payload SimulatePayload) error {
 	rem := payload.Remediation
 	gav := gavKey(rem)
-	logger := tasks.LogForTask(task.Id.String(), task.Typename, task.RequestID)
+	taskLog := logger.With().
+		Str("task_type", task.Typename).
+		Str("task_id", task.Id.String()).
+		Str(config.RequestIdLoggingKey, task.RequestID).
+		Logger()
 
 	// The endpoint already checked this; re-check so nothing embargoed can
 	// reach a partner whatever ends up in the payload.
@@ -92,9 +95,9 @@ func runSimulateTask(ctx context.Context, bh *BridgeHandler, task *models.TaskIn
 
 	start := time.Now()
 	if err := bh.process(ctx, rem); err != nil {
-		logger.Error().Err(err).Str("partner", payload.Partner).Str("gav", gav).Dur("duration", time.Since(start)).Msg("simulate pipeline failed")
+		taskLog.Error().Err(err).Str("partner", payload.Partner).Str("gav", gav).Dur("duration", time.Since(start)).Msg("simulate pipeline failed")
 		return fmt.Errorf("%s: %w", gav, err)
 	}
-	logger.Info().Str("partner", payload.Partner).Str("gav", gav).Dur("duration", time.Since(start)).Msg("simulate pipeline completed")
+	taskLog.Info().Str("partner", payload.Partner).Str("gav", gav).Dur("duration", time.Since(start)).Msg("simulate pipeline completed")
 	return nil
 }
