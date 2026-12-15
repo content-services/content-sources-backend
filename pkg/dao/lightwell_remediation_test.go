@@ -58,8 +58,13 @@ func (f *remediationFixture) repository(ecosystem, security, origin, org, featur
 
 func (f *remediationFixture) packages(repo, name string, versions ...string) string {
 	f.t.Helper()
+	return f.packagesWithGroup(repo, "", name, versions...)
+}
+
+func (f *remediationFixture) packagesWithGroup(repo, group, name string, versions ...string) string {
+	f.t.Helper()
 	pkg := uuid.NewString()
-	f.exec(`INSERT INTO lightwell_packages (uuid, repository_configuration_uuid, name) VALUES ($1, $2, $3)`, pkg, repo, name)
+	f.exec(`INSERT INTO lightwell_packages (uuid, repository_configuration_uuid, package_group, name) VALUES ($1, $2, $3, $4)`, pkg, repo, group, name)
 	for _, version := range versions {
 		upstream, _ := rhlw.SplitVersion(version)
 		f.exec(`INSERT INTO lightwell_package_versions
@@ -90,6 +95,178 @@ func (f *remediationFixture) list(opts ListLightwellRemediationsOptions, count i
 	require.Equal(f.t, count, total)
 	require.NotNil(f.t, rows)
 	return rows
+}
+
+func TestMavenRemediationsExactAssociations(t *testing.T) {
+	f := newRemediationFixture(t)
+	f.repo = f.repository(config.ContentTypeMaven, "remediated", config.OriginLightwell, config.LightwellOrg, f.feature)
+	const first, second, third, other = "1.0.0-rhlw-1", "1.0.0-rhlw-2", "1.0.0-rhlw-3", "2.0.0-rhlw-1"
+	const coordinate = "org.example:commons-lib"
+	f.packagesWithGroup(f.repo, "org.example", "commons-lib", first, second, third, other)
+	f.packagesWithGroup(f.repo, "org.other", "commons-lib", first)
+	f.packagesWithGroup(f.repo, "org.Example", "commons-lib", first)
+	f.packagesWithGroup(f.repo, "org.example", "Commons-Lib", first)
+	f.packagesWithGroup(f.repo, "org.example", "empty")
+	f.advisory(f.repo, coordinate, "A", []string{first, other, "9.0.0-rhlw-9"}, []string{"CVE-2026-1234", "CVE-2026-5678"})
+	f.advisory(f.repo, coordinate, "B", []string{first}, []string{})
+	f.advisory(f.repo, "org.other:commons-lib", "other-group", []string{second}, []string{"CVE-other-group"})
+	f.advisory(f.repo, "commons-lib", "artifact-only", []string{third}, []string{"CVE-artifact-only"})
+	f.advisory(f.repo, coordinate, "upstream-only", []string{"1.0.0"}, []string{})
+	derived := f.advisory(f.repo, coordinate, "derived-rhlw-3", []string{}, []string{})
+	f.exec(`INSERT INTO lightwell_advisory_releases (advisory_uuid, release_version, rhlw_baseline) VALUES ($1, $2, 3)`, derived, third)
+	otherRepo := f.repository(config.ContentTypeMaven, "remediated", config.OriginLightwell, config.LightwellOrg, f.feature)
+	f.advisory(otherRepo, coordinate, "wrong-repo", []string{second}, []string{"CVE-2026-1234"})
+
+	opts := f.options()
+	opts.Ecosystem = config.ContentTypeMaven
+	all := f.list(opts, 7)
+	require.Len(t, all, 7)
+	for _, row := range all {
+		assert.Equal(t, config.ContentTypeMaven, row.Ecosystem)
+		assert.Equal(t, f.repo, row.RepositoryUUID)
+		if row.PackageName == coordinate && (row.ReleaseVersion == first || row.ReleaseVersion == other) {
+			require.NotEmpty(t, row.Advisories)
+			assert.Equal(t, "A", row.Advisories[0].AdvisoryID)
+			assert.Equal(t, "Summary for A", row.Advisories[0].Summary)
+			assert.Equal(t, []string{"CVE-2026-1234", "CVE-2026-5678"}, row.Advisories[0].Upstream)
+			if row.ReleaseVersion == first {
+				require.Len(t, row.Advisories, 2)
+				assert.Equal(t, "B", row.Advisories[1].AdvisoryID)
+				assert.Equal(t, []string{}, row.Advisories[1].Upstream)
+			} else {
+				assert.Len(t, row.Advisories, 1)
+			}
+		} else {
+			assert.Equal(t, []api.LightwellRemediationAdvisory{}, row.Advisories)
+		}
+	}
+	for _, tc := range []struct {
+		name   string
+		update func(*ListLightwellRemediationsOptions)
+		count  int64
+	}{
+		{"coordinate", func(o *ListLightwellRemediationsOptions) { o.PackageName = ptr(coordinate) }, 4},
+		{"other group", func(o *ListLightwellRemediationsOptions) { o.PackageName = ptr("org.other:commons-lib") }, 1},
+		{"group case", func(o *ListLightwellRemediationsOptions) { o.PackageName = ptr("org.Example:commons-lib") }, 1},
+		{"artifact case", func(o *ListLightwellRemediationsOptions) { o.PackageName = ptr("org.example:Commons-Lib") }, 1},
+		{"artifact only", func(o *ListLightwellRemediationsOptions) { o.PackageName = ptr("commons-lib") }, 0},
+		{"no normalization", func(o *ListLightwellRemediationsOptions) { o.PackageName = ptr("ORG.EXAMPLE:commons_lib") }, 0},
+		{"upstream", func(o *ListLightwellRemediationsOptions) { o.UpstreamVersion = ptr("1.0.0") }, 6},
+		{"exact rebuild", func(o *ListLightwellRemediationsOptions) { o.ReleaseVersion = ptr(second) }, 1},
+		{"unmirrored", func(o *ListLightwellRemediationsOptions) { o.ReleaseVersion = ptr("9.0.0-rhlw-9") }, 0},
+		{"first CVE", func(o *ListLightwellRemediationsOptions) { o.CveID = ptr("CVE-2026-1234") }, 2},
+		{"second CVE", func(o *ListLightwellRemediationsOptions) { o.CveID = ptr("CVE-2026-5678") }, 2},
+		{"no carry forward", func(o *ListLightwellRemediationsOptions) {
+			o.CveID, o.ReleaseVersion = ptr("CVE-2026-1234"), ptr(second)
+		}, 0},
+		{"combined", func(o *ListLightwellRemediationsOptions) {
+			o.RepositoryUUID, o.PackageName, o.ReleaseVersion, o.CveID = &f.repo, ptr(coordinate), ptr(first), ptr("CVE-2026-1234")
+		}, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			filtered := opts
+			tc.update(&filtered)
+			rows := f.list(filtered, tc.count)
+			assert.Len(t, rows, int(tc.count))
+			if tc.name == "combined" {
+				require.Len(t, rows, 1)
+				assert.Len(t, rows[0].Advisories, 2)
+			}
+		})
+	}
+	for offset := range 9 {
+		page := opts
+		page.Limit, page.Offset = 1, int32(offset)
+		rows := f.list(page, 7)
+		if offset < len(all) {
+			require.Len(t, rows, 1)
+			assert.Equal(t, all[offset], rows[0])
+		} else {
+			assert.Empty(t, rows)
+		}
+	}
+
+	// The package CVE filters must use the same coordinate and exact-release associations.
+	for _, resolved := range []bool{true, false} {
+		versions := ListLightwellPackageVersionsOptions{
+			Repository: &f.repo, EntitledFeatures: []string{f.feature}, Limit: 100,
+		}
+		want := []string{first, other}
+		if resolved {
+			versions.ResolvesCveID = ptr("CVE-2026-1234")
+		} else {
+			versions.VulnerableToCveID = ptr("CVE-2026-1234")
+			want = []string{second, third}
+		}
+		rows, total, err := f.dao.ListPackageVersions(f.ctx, versions)
+		require.NoError(t, err)
+		assert.Equal(t, int64(2), total)
+		got := make([]string, 0, len(rows))
+		for _, row := range rows {
+			assert.Equal(t, "org.example", row.Group)
+			assert.Equal(t, "commons-lib", row.Name)
+			got = append(got, row.Version)
+		}
+		assert.Equal(t, want, got)
+	}
+
+	// Removing mirror history does not reconstruct a release from its advisory.
+	f.exec(`DELETE FROM lightwell_package_versions WHERE repository_configuration_uuid = $1 AND version = $2`, f.repo, first)
+	assert.Len(t, f.list(opts, 3), 3)
+	// Legacy rows retain the existing fallback when upstream metadata is missing.
+	f.exec(`UPDATE lightwell_package_versions SET upstream_version = '' WHERE repository_configuration_uuid = $1`, f.repo)
+	opts.ReleaseVersion, opts.UpstreamVersion = ptr(second), ptr(second)
+	rows := f.list(opts, 1)
+	require.Len(t, rows, 1)
+	assert.Equal(t, second, rows[0].UpstreamVersion)
+}
+
+func TestMavenRemediationsConsecutiveRebuilds(t *testing.T) {
+	// Producer records can abbreviate the advisory's upstream version while
+	// preserving the full fixed release. Associations must use the latter.
+	for _, advisoryVersion := range []string{"0.25.0", "0.25"} {
+		t.Run(advisoryVersion, func(t *testing.T) {
+			f := newRemediationFixture(t)
+			f.repo = f.repository(config.ContentTypeMaven, "remediated", config.OriginLightwell, config.LightwellOrg, f.feature)
+			const coordinate = "org.example:compression"
+			const first, second, third = "0.25.0.rhlw-00003", "0.25.0.rhlw-00004", "0.25.0.rhlw-00005"
+			f.packagesWithGroup(f.repo, "org.example", "compression", first, second, third)
+			upstream := map[string][]string{
+				first:  {"CVE-2026-1234", "GHSA-aaaa-bbbb-cccc"},
+				second: {"CVE-2026-5678", "GHSA-dddd-eeee-ffff"},
+				third:  {"CVE-2026-1234", "CVE-2026-5678", "GHSA-aaaa-bbbb-cccc", "GHSA-dddd-eeee-ffff"},
+			}
+			for _, release := range []string{first, second, third} {
+				id := f.advisory(f.repo, coordinate, "advisory-"+release, []string{release}, upstream[release])
+				f.exec(`UPDATE lightwell_advisories SET package_version = $1 WHERE uuid = $2`, advisoryVersion, id)
+			}
+			opts := f.options()
+			opts.Ecosystem, opts.RepositoryUUID, opts.PackageName = config.ContentTypeMaven, &f.repo, ptr(coordinate)
+			opts.UpstreamVersion = ptr("0.25.0")
+			for _, tc := range []struct {
+				cve      string
+				releases []string
+			}{
+				{"", []string{first, second, third}},
+				{"CVE-2026-1234", []string{first, third}},
+				{"CVE-2026-5678", []string{second, third}},
+			} {
+				filtered := opts
+				if tc.cve != "" {
+					filtered.CveID = &tc.cve
+				}
+				rows := f.list(filtered, int64(len(tc.releases)))
+				require.Len(t, rows, len(tc.releases))
+				for i, row := range rows {
+					assert.Equal(t, tc.releases[i], row.ReleaseVersion)
+					assert.Equal(t, "0.25.0", row.UpstreamVersion)
+					require.Len(t, row.Advisories, 1)
+					assert.Equal(t, "advisory-"+row.ReleaseVersion, row.Advisories[0].AdvisoryID)
+					assert.Equal(t, upstream[row.ReleaseVersion], row.Advisories[0].Upstream)
+				}
+			}
+		})
+	}
 }
 
 func TestRemediationsExactAssociations(t *testing.T) {
@@ -238,88 +415,126 @@ func TestRemediationsConflictingUpstreamVersions(t *testing.T) {
 }
 
 func TestRemediationsRepositoryVisibility(t *testing.T) {
-	f := newRemediationFixture(t)
-	f.packages(f.repo, "demo", "1.0+rhlw.1")
-	predisclosure := f.repository(config.ContentTypePython, "predisclosure", config.OriginLightwell, config.LightwellOrg, f.feature)
-	f.packages(predisclosure, "demo", "1.0+rhlw.2")
-	f.advisory(predisclosure, "demo", "predisclosure-fix", []string{"1.0+rhlw.2"}, []string{"CVE-2026-1234"})
-	for _, tc := range []struct{ ecosystem, security, origin, org, feature string }{
-		{config.ContentTypePython, "validated", config.OriginLightwell, config.LightwellOrg, f.feature},
-		{config.ContentTypePython, "predisclosure", config.OriginLightwell, config.LightwellOrg, f.feature + "-other"},
-		{config.ContentTypeMaven, "remediated", config.OriginLightwell, config.LightwellOrg, f.feature},
-		{config.ContentTypeNpm, "remediated", config.OriginLightwell, config.LightwellOrg, f.feature},
-		{config.ContentTypePython, "remediated", config.OriginExternal, config.LightwellOrg, f.feature},
-		{config.ContentTypePython, "remediated", config.OriginLightwell, config.LightwellOrg, f.feature + "-other"},
-	} {
-		repo := f.repository(tc.ecosystem, tc.security, tc.origin, tc.org, tc.feature)
-		f.packages(repo, "demo", "1.0+rhlw.1")
+	for _, ecosystem := range []string{config.ContentTypePython, config.ContentTypeMaven} {
+		t.Run(ecosystem, func(t *testing.T) {
+			excludedEcosystem := config.ContentTypeMaven
+			if ecosystem == config.ContentTypeMaven {
+				excludedEcosystem = config.ContentTypePython
+			}
+			packageName := "demo"
+			if ecosystem == config.ContentTypeMaven {
+				packageName = "org.example:demo"
+			}
+			f := newRemediationFixture(t)
+			if ecosystem == config.ContentTypeMaven {
+				f.repo = f.repository(ecosystem, "remediated", config.OriginLightwell, config.LightwellOrg, f.feature)
+			}
+			options := func() ListLightwellRemediationsOptions {
+				o := f.options()
+				o.Ecosystem = ecosystem
+				return o
+			}
+
+			f.packagesWithGroup(f.repo, "org.example", "demo", "1.0+rhlw.1")
+			predisclosure := f.repository(ecosystem, "predisclosure", config.OriginLightwell, config.LightwellOrg, f.feature)
+			f.packagesWithGroup(predisclosure, "org.example", "demo", "1.0+rhlw.2")
+			f.advisory(predisclosure, packageName, "predisclosure-fix", []string{"1.0+rhlw.2"}, []string{"CVE-2026-1234"})
+			for _, tc := range []struct{ ecosystem, security, origin, org, feature string }{
+				{ecosystem, "validated", config.OriginLightwell, config.LightwellOrg, f.feature},
+				{ecosystem, "predisclosure", config.OriginLightwell, config.LightwellOrg, f.feature + "-other"},
+				{excludedEcosystem, "remediated", config.OriginLightwell, config.LightwellOrg, f.feature},
+				{config.ContentTypeNpm, "remediated", config.OriginLightwell, config.LightwellOrg, f.feature},
+				{ecosystem, "remediated", config.OriginExternal, config.LightwellOrg, f.feature},
+				{ecosystem, "remediated", config.OriginLightwell, config.LightwellOrg, f.feature + "-other"},
+			} {
+				repo := f.repository(tc.ecosystem, tc.security, tc.origin, tc.org, tc.feature)
+				f.packagesWithGroup(repo, "org.example", "demo", "1.0+rhlw.1")
+			}
+			deleted := f.repository(ecosystem, "remediated", config.OriginLightwell, config.LightwellOrg, f.feature)
+			f.packagesWithGroup(deleted, "org.example", "demo", "1.0+rhlw.1")
+			f.exec(`UPDATE repository_configurations SET deleted_at = NOW() WHERE uuid = $1`, deleted)
+			demo := f.repository(ecosystem, "remediated", config.OriginLightwell, config.LightwellDemoOrg, f.feature)
+			f.packagesWithGroup(demo, "org.example", "demo", "1.0+rhlw.1")
+			rows := f.list(options(), 2)
+			require.Len(t, rows, 2)
+			assert.ElementsMatch(t, []string{f.repo, predisclosure}, []string{rows[0].RepositoryUUID, rows[1].RepositoryUUID})
+			opts := options()
+			opts.RepositoryUUID = &predisclosure
+			rows = f.list(opts, 1)
+			require.Len(t, rows, 1)
+			assert.Equal(t, ecosystem, rows[0].Ecosystem)
+			assert.Equal(t, "1.0+rhlw.2", rows[0].ReleaseVersion)
+			require.Len(t, rows[0].Advisories, 1)
+			assert.Equal(t, "predisclosure-fix", rows[0].Advisories[0].AdvisoryID)
+			opts = options()
+			opts.Demo = true
+			rows = f.list(opts, 1)
+			require.Len(t, rows, 1)
+			assert.Equal(t, demo, rows[0].RepositoryUUID)
+			opts = options()
+			opts.EntitledFeatures = nil
+			assert.Empty(t, f.list(opts, 0))
+			opts.EntitledFeatures = []string{"unentitled"}
+			assert.Empty(t, f.list(opts, 0))
+			opts = options()
+			opts.RepositoryUUID = &deleted
+			assert.Empty(t, f.list(opts, 0))
+		})
 	}
-	deleted := f.repository(config.ContentTypePython, "remediated", config.OriginLightwell, config.LightwellOrg, f.feature)
-	f.packages(deleted, "demo", "1.0+rhlw.1")
-	f.exec(`UPDATE repository_configurations SET deleted_at = NOW() WHERE uuid = $1`, deleted)
-	demo := f.repository(config.ContentTypePython, "remediated", config.OriginLightwell, config.LightwellDemoOrg, f.feature)
-	f.packages(demo, "demo", "1.0+rhlw.1")
-	rows := f.list(f.options(), 2)
-	require.Len(t, rows, 2)
-	assert.ElementsMatch(t, []string{f.repo, predisclosure}, []string{rows[0].RepositoryUUID, rows[1].RepositoryUUID})
-	opts := f.options()
-	opts.RepositoryUUID = &predisclosure
-	rows = f.list(opts, 1)
-	require.Len(t, rows, 1)
-	assert.Equal(t, config.ContentTypePython, rows[0].Ecosystem)
-	assert.Equal(t, "1.0+rhlw.2", rows[0].ReleaseVersion)
-	require.Len(t, rows[0].Advisories, 1)
-	assert.Equal(t, "predisclosure-fix", rows[0].Advisories[0].AdvisoryID)
-	opts = f.options()
-	opts.Demo = true
-	rows = f.list(opts, 1)
-	require.Len(t, rows, 1)
-	assert.Equal(t, demo, rows[0].RepositoryUUID)
-	opts = f.options()
-	opts.EntitledFeatures = nil
-	assert.Empty(t, f.list(opts, 0))
-	opts.EntitledFeatures = []string{"unentitled"}
-	assert.Empty(t, f.list(opts, 0))
-	opts = f.options()
-	opts.RepositoryUUID = &deleted
-	assert.Empty(t, f.list(opts, 0))
 }
 
 func TestRemediationsIgnoredRepositories(t *testing.T) {
-	f := newRemediationFixture(t)
-	visible := f.repository(config.ContentTypePython, "remediated", config.OriginLightwell, config.LightwellOrg, f.feature)
-	for _, repo := range []string{f.repo, visible} {
-		f.packages(repo, "demo", "1.0+rhlw.1")
-		f.advisory(repo, "demo", "A", []string{"1.0+rhlw.1"}, []string{"CVE-2026-1234"})
+	for _, ecosystem := range []string{config.ContentTypePython, config.ContentTypeMaven} {
+		t.Run(ecosystem, func(t *testing.T) {
+			packageName := "demo"
+			if ecosystem == config.ContentTypeMaven {
+				packageName = "org.example:demo"
+			}
+			f := newRemediationFixture(t)
+			if ecosystem == config.ContentTypeMaven {
+				f.repo = f.repository(ecosystem, "remediated", config.OriginLightwell, config.LightwellOrg, f.feature)
+			}
+			visible := f.repository(ecosystem, "remediated", config.OriginLightwell, config.LightwellOrg, f.feature)
+			for _, repo := range []string{f.repo, visible} {
+				f.packagesWithGroup(repo, "org.example", "demo", "1.0+rhlw.1")
+				f.advisory(repo, packageName, "A", []string{"1.0+rhlw.1"}, []string{"CVE-2026-1234"})
+			}
+			demo := f.repository(ecosystem, "remediated", config.OriginLightwell, config.LightwellDemoOrg, f.feature)
+			options := func() ListLightwellRemediationsOptions {
+				o := f.options()
+				o.Ecosystem = ecosystem
+				return o
+			}
+
+			f.packagesWithGroup(demo, "org.example", "demo", "1.0+rhlw.1")
+
+			oldIgnored := config.Get().Options.LightwellIgnoreRepos
+			t.Cleanup(func() { config.Get().Options.LightwellIgnoreRepos = oldIgnored })
+			// Repository names in this fixture equal their configuration UUIDs. Match exact
+			// names just as the repository list and importer do.
+			config.Get().Options.LightwellIgnoreRepos = []string{f.repo + "-other"}
+			assert.Len(t, f.list(options(), 2), 2)
+			config.Get().Options.LightwellIgnoreRepos = []string{f.repo, demo}
+			rows := f.list(options(), 1)
+			require.Len(t, rows, 1)
+			assert.Equal(t, visible, rows[0].RepositoryUUID)
+
+			opts := options()
+			opts.RepositoryUUID = &f.repo
+			assert.Empty(t, f.list(opts, 0))
+			opts = options()
+			opts.CveID = ptr("CVE-2026-1234")
+			rows = f.list(opts, 1)
+			require.Len(t, rows, 1)
+			assert.Equal(t, visible, rows[0].RepositoryUUID)
+			opts.RepositoryUUID = &f.repo
+			assert.Empty(t, f.list(opts, 0))
+			opts = options()
+			opts.Limit, opts.Offset = 1, 1
+			assert.Empty(t, f.list(opts, 1))
+			opts = options()
+			opts.Demo = true
+			assert.Empty(t, f.list(opts, 0))
+		})
 	}
-	demo := f.repository(config.ContentTypePython, "remediated", config.OriginLightwell, config.LightwellDemoOrg, f.feature)
-	f.packages(demo, "demo", "1.0+rhlw.1")
-
-	oldIgnored := config.Get().Options.LightwellIgnoreRepos
-	t.Cleanup(func() { config.Get().Options.LightwellIgnoreRepos = oldIgnored })
-	// Repository names in this fixture equal their configuration UUIDs. Match exact
-	// names just as the repository list and importer do.
-	config.Get().Options.LightwellIgnoreRepos = []string{f.repo + "-other"}
-	assert.Len(t, f.list(f.options(), 2), 2)
-	config.Get().Options.LightwellIgnoreRepos = []string{f.repo, demo}
-	rows := f.list(f.options(), 1)
-	require.Len(t, rows, 1)
-	assert.Equal(t, visible, rows[0].RepositoryUUID)
-
-	opts := f.options()
-	opts.RepositoryUUID = &f.repo
-	assert.Empty(t, f.list(opts, 0))
-	opts = f.options()
-	opts.CveID = ptr("CVE-2026-1234")
-	rows = f.list(opts, 1)
-	require.Len(t, rows, 1)
-	assert.Equal(t, visible, rows[0].RepositoryUUID)
-	opts.RepositoryUUID = &f.repo
-	assert.Empty(t, f.list(opts, 0))
-	opts = f.options()
-	opts.Limit, opts.Offset = 1, 1
-	assert.Empty(t, f.list(opts, 1))
-	opts = f.options()
-	opts.Demo = true
-	assert.Empty(t, f.list(opts, 0))
 }

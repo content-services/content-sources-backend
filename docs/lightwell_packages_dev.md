@@ -283,11 +283,17 @@ Stage and prod can import Maven through Pulp. Python and npm go through Tang, an
 
 ## CVE filters
 
-`resolves_cve_id` matches an advisory when `la.package_name = p.name` and `pv.version` is one of `fixed_versions`. Maven advisories store `package_name` as `group:artifact`. The package row stores the artifact in `name` and the group in `package_group`, so that name comparison does not match Maven until the predicate changes. npm advisories store `package_name` as the purl name. The package row stores the scope in `package_group` (`-` when the package is unscoped) and the package name in `name`. Do not store the Maven coordinate or `scope/name` in `name`.
+`resolves_cve_id` matches an advisory in the same repository when its package name matches and `pv.version` is one of `fixed_versions`. Python names use PEP 503 normalization. Maven compares the advisory's full `groupId:artifactId` against `package_group || ':' || name`, preserving case. The package row stores only the artifact in `name` and the group in `package_group`; identical artifact names in different groups remain separate. npm retains its existing artifact-name comparison. Do not store the Maven coordinate or `scope/name` in `name`.
 
 `pv.version` is the full stored string, including a rebuild suffix, so it can match `fixed_versions` that contain `rhlw`. The public list returns `version` as the upstream part and `release` as the suffix.
 
 `cve_id`, `resolves_cve_id`, and `vulnerable_to_cve_id` match an element of `lightwell_advisories.upstream`. The advisory list is a few hundred rows, so this lookup has no GIN index. If it gets slow, add a GIN index on `lightwell_advisories.upstream`.
+
+For structured advisory associations for an exact release, use
+`GET /api/lightwell/v0.1/remediations?ecosystem=maven` with `repository_uuid`,
+`package_name=groupId:artifactId`, and the full `release_version`.
+See the [LWLP-7283 Maven remediation contract](decisions/2026-12-14-maven-remediations.md)
+for filtering, missing data, and producer validation requirements.
 
 ## Reads that still reach Pulp
 

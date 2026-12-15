@@ -89,6 +89,7 @@ WHERE r.origin = 'lightwell'
                 AND CASE WHEN r.content_type = 'python'
                     THEN lightwell_normalize_python_name(la.package_name)
                         = lightwell_normalize_python_name(p.name)
+                    WHEN r.content_type = 'maven' THEN la.package_name = p.package_group || ':' || p.name
                     ELSE la.package_name = p.name
                 END
                 AND sqlc.narg(resolves_cve_id)::text = ANY(la.upstream)
@@ -105,6 +106,7 @@ WHERE r.origin = 'lightwell'
                     AND CASE WHEN r.content_type = 'python'
                         THEN lightwell_normalize_python_name(la.package_name)
                             = lightwell_normalize_python_name(p.name)
+                        WHEN r.content_type = 'maven' THEN la.package_name = p.package_group || ':' || p.name
                         ELSE la.package_name = p.name
                     END
                     AND sqlc.narg(vulnerable_to_cve_id)::text = ANY(la.upstream)
@@ -115,6 +117,7 @@ WHERE r.origin = 'lightwell'
                     AND CASE WHEN r.content_type = 'python'
                         THEN lightwell_normalize_python_name(la.package_name)
                             = lightwell_normalize_python_name(p.name)
+                        WHEN r.content_type = 'maven' THEN la.package_name = p.package_group || ':' || p.name
                         ELSE la.package_name = p.name
                     END
                     AND sqlc.narg(vulnerable_to_cve_id)::text = ANY(la.upstream)

@@ -602,7 +602,8 @@
                     },
                     "ecosystem": {
                         "enum": [
-                            "python"
+                            "python",
+                            "maven"
                         ],
                         "type": "string"
                     },
@@ -2945,7 +2946,7 @@
         },
         "/remediations": {
             "get": {
-                "description": "List exact, currently mirrored Python releases in remediated or predisclosure repositories and their explicitly associated advisories. Empty advisories means no associations are recorded; it does not establish that a release is vulnerability-free or has no patches. Associations do not carry into later builds. Results are ordered by repository UUID, normalized package name, and full release version. Count and pagination apply to releases. A CVE filter selects releases and preserves all their associated advisories.",
+                "description": "List exact, currently mirrored Python or Maven releases in remediated or predisclosure repositories and their explicitly associated advisories. Empty advisories means no associations are recorded; it does not establish that a release is vulnerability-free or has no patches. Associations do not carry into later builds. Results are ordered by repository UUID, package name (normalized for Python, groupId:artifactId for Maven), and full release version. Count and pagination apply to releases. A CVE filter selects releases and preserves all their associated advisories.",
                 "operationId": "listLightwellNetworkRemediations",
                 "parameters": [
                     {
@@ -2958,19 +2959,20 @@
                         }
                     },
                     {
-                        "description": "Filter by ecosystem (only python is supported)",
+                        "description": "Filter by ecosystem",
                         "in": "query",
                         "name": "ecosystem",
                         "schema": {
                             "default": "python",
                             "enum": [
-                                "python"
+                                "python",
+                                "maven"
                             ],
                             "type": "string"
                         }
                     },
                     {
-                        "description": "Filter by exact package name using Python PEP 503 normalization",
+                        "description": "Filter by exact package name: PEP 503 normalization for Python; case-sensitive groupId:artifactId for Maven",
                         "in": "query",
                         "name": "package_name",
                         "schema": {
