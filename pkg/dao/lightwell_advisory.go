@@ -10,6 +10,7 @@ import (
 	"github.com/content-services/content-sources-backend/pkg/api"
 	"github.com/content-services/content-sources-backend/pkg/config"
 	csdb "github.com/content-services/content-sources-backend/pkg/db"
+	"github.com/content-services/content-sources-backend/pkg/event"
 	"github.com/content-services/content-sources-backend/pkg/lightwell/db/store"
 	"github.com/content-services/content-sources-backend/pkg/lightwell/rhlw"
 	"github.com/content-services/content-sources-backend/pkg/models"
@@ -389,7 +390,7 @@ func (d lightwellAdvisoryDaoImpl) ListAdvisories(ctx context.Context, opts ListL
 		upstream := emptyStrings(row.Upstream)
 		data = append(data, api.LightwellAdvisoryResponse{
 			AdvisoryID:     row.AdvisoryID,
-			Severity:       row.Severity,
+			Severity:       event.CVSSScoreToLabel(row.Severity),
 			SeverityScore:  row.SeverityScore,
 			Summary:        row.Summary,
 			Details:        row.Details,

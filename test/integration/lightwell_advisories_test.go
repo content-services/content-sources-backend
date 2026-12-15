@@ -179,7 +179,7 @@ func (s *LightwellAdvisoriesSuite) TestListAdvisories() {
 	}
 
 	jsoup := byID["x_RHLW-CVE-2015-6748-1.7.2"]
-	s.Equal("6.1", jsoup.Severity)
+	s.Equal("moderate", jsoup.Severity)
 	s.Equal(float32(6.1), jsoup.SeverityScore)
 	s.Equal("Improper Neutralization of Input During Web Page Generation in Jsoup", jsoup.Summary)
 	s.Equal("Cross-site scripting (XSS) vulnerability in jsoup before 1.8.3.", jsoup.Details)
@@ -395,7 +395,7 @@ func (s *LightwellAdvisoriesSuite) TestListAdvisoriesUpdatesAfterResync() {
 	s.Require().NotNil(jsoup)
 	s.Equal("Updated jsoup summary", jsoup.Summary)
 	s.Equal("Updated jsoup details", jsoup.Details)
-	s.Equal("9.8", jsoup.Severity)
+	s.Equal("critical", jsoup.Severity)
 	s.Equal(float32(9.8), jsoup.SeverityScore)
 	s.Equal("1.8.3", jsoup.PackageVersion)
 	s.Equal([]string{"1.8.3.rhlw-00002"}, jsoup.FixedVersions)
