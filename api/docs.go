@@ -263,6 +263,12 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
+                        "description": "A comma separated list of Lens match buckets to filter on (exact, patch, minor, none)",
+                        "name": "match_view",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "description": "A comma separated list of CVE severities to filter on (critical, important, moderate, low)",
                         "name": "cve_severities",
                         "in": "query"

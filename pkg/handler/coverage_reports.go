@@ -213,6 +213,7 @@ func (ch *CoverageReportHandler) getCoverageReport(c echo.Context) error {
 // @Param        search query string false "Filter by package name"
 // @Param        ecosystem query string false "A comma separated list of ecosystems to filter on"
 // @Param        match_status query string false "A comma separated list of match statuses to filter on (exact, partial, none)"
+// @Param        match_view query string false "A comma separated list of Lens match buckets to filter on (exact, patch, minor, major, none)"
 // @Param        cve_severities query string false "A comma separated list of CVE severities to filter on (critical, important, moderate, low)"
 // @Param        offset query int false "Starting point for pagination. Default: 0"
 // @Param        limit query int false "Number of items per page. Default: 100, maximum: 1000"
