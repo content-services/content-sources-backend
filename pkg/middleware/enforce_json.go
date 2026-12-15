@@ -13,6 +13,7 @@ const (
 	FormDataMimeType               = "multipart/form-data"
 	URLEncodedMimeType             = "application/x-www-form-urlencoded"
 	pythonPackageFileDownloadRoute = "/repositories/:uuid/python_packages/:name/:version/files/:filename"
+	npmPackageFileDownloadRoute    = "/repositories/:uuid/javascript_packages/:scope/:name/:version/files/:filename"
 	mavenPackageFileDownloadRoute  = "/repositories/:uuid/java_packages/:group/:name/:version/files/:filename"
 )
 
@@ -20,7 +21,7 @@ func enforceJSONContentTypeSkipper(c echo.Context) bool {
 	// Downloads consume no request representation. In HTTP/2 even an empty
 	// GET has a non-NoBody reader, which the JSON body check would reject.
 	path := getPath(c)
-	if c.Request().Method == http.MethodGet && (path == pythonPackageFileDownloadRoute || path == mavenPackageFileDownloadRoute) {
+	if c.Request().Method == http.MethodGet && (path == pythonPackageFileDownloadRoute || path == mavenPackageFileDownloadRoute || path == npmPackageFileDownloadRoute) {
 		return true
 	}
 	contentType := c.Request().Header.Get("Content-Type")

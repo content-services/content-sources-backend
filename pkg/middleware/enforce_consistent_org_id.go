@@ -141,6 +141,7 @@ func SkipEnforceConsistentOrgId(c echo.Context) bool {
 		// bypass response buffering/JSON inspection to preserve streaming bytes.
 		pythonPackageFileDownloadRoute,
 		mavenPackageFileDownloadRoute,
+		npmPackageFileDownloadRoute,
 	}
 	return utils.Contains(skipped, path) || skipClearinghouseOrgCheck(c, path)
 }

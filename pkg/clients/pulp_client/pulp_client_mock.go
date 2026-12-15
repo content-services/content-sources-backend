@@ -3404,6 +3404,92 @@ func (_c *MockPulpClient_ListMavenPackages_Call) RunAndReturn(run func(ctx conte
 	return _c
 }
 
+// ListNpmPackageFiles provides a mock function for the type MockPulpClient
+func (_mock *MockPulpClient) ListNpmPackageFiles(ctx context.Context, basePath string, scope string, name string, version string) ([]NpmPackageFile, error) {
+	ret := _mock.Called(ctx, basePath, scope, name, version)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListNpmPackageFiles")
+	}
+
+	var r0 []NpmPackageFile
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, string) ([]NpmPackageFile, error)); ok {
+		return returnFunc(ctx, basePath, scope, name, version)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, string) []NpmPackageFile); ok {
+		r0 = returnFunc(ctx, basePath, scope, name, version)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]NpmPackageFile)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string, string) error); ok {
+		r1 = returnFunc(ctx, basePath, scope, name, version)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockPulpClient_ListNpmPackageFiles_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListNpmPackageFiles'
+type MockPulpClient_ListNpmPackageFiles_Call struct {
+	*mock.Call
+}
+
+// ListNpmPackageFiles is a helper method to define mock.On call
+//   - ctx context.Context
+//   - basePath string
+//   - scope string
+//   - name string
+//   - version string
+func (_e *MockPulpClient_Expecter) ListNpmPackageFiles(ctx any, basePath any, scope any, name any, version any) *MockPulpClient_ListNpmPackageFiles_Call {
+	return &MockPulpClient_ListNpmPackageFiles_Call{Call: _e.mock.On("ListNpmPackageFiles", ctx, basePath, scope, name, version)}
+}
+
+func (_c *MockPulpClient_ListNpmPackageFiles_Call) Run(run func(ctx context.Context, basePath string, scope string, name string, version string)) *MockPulpClient_ListNpmPackageFiles_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		var arg4 string
+		if args[4] != nil {
+			arg4 = args[4].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *MockPulpClient_ListNpmPackageFiles_Call) Return(npmPackageFiles []NpmPackageFile, err error) *MockPulpClient_ListNpmPackageFiles_Call {
+	_c.Call.Return(npmPackageFiles, err)
+	return _c
+}
+
+func (_c *MockPulpClient_ListNpmPackageFiles_Call) RunAndReturn(run func(ctx context.Context, basePath string, scope string, name string, version string) ([]NpmPackageFile, error)) *MockPulpClient_ListNpmPackageFiles_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListPythonPackageContent provides a mock function for the type MockPulpClient
 func (_mock *MockPulpClient) ListPythonPackageContent(ctx context.Context, filters PythonPackageContentFilters, each func([]zest.PythonPythonPackageContentResponse) error) error {
 	ret := _mock.Called(ctx, filters, each)

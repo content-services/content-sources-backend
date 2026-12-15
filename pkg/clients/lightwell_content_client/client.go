@@ -28,6 +28,8 @@ type Client interface {
 	// complete exact-release inventory in an authorized repository.
 	// On success the caller owns Body and must close it, including on disconnect.
 	OpenMavenPackageFile(ctx context.Context, domain, basePath, relativePath string, size *int64) (*FileResponse, error)
+	// OpenNpmPackageFile uses the relative_path selected from authorized npm inventory.
+	OpenNpmPackageFile(ctx context.Context, domain, basePath, relativePath string, size *int64) (*FileResponse, error)
 }
 
 type FileResponse struct {
@@ -154,8 +156,16 @@ func (c *client) OpenPythonPackageFile(ctx context.Context, domain, basePath str
 }
 
 func (c *client) OpenMavenPackageFile(ctx context.Context, domain, basePath, relativePath string, size *int64) (*FileResponse, error) {
+	return c.openRelativePackageFile(ctx, domain, basePath, relativePath, size)
+}
+
+func (c *client) OpenNpmPackageFile(ctx context.Context, domain, basePath, relativePath string, size *int64) (*FileResponse, error) {
+	return c.openRelativePackageFile(ctx, domain, basePath, relativePath, size)
+}
+
+func (c *client) openRelativePackageFile(ctx context.Context, domain, basePath, relativePath string, size *int64) (*FileResponse, error) {
 	fileParts, ok := pathSegments(relativePath)
-	// Unlike a configured base path, a discovered Maven content path must be
+	// Unlike a configured base path, a discovered package content path must be
 	// relative and include a filename, with no leading or trailing separator.
 	if !ok || strings.Trim(relativePath, "/") != relativePath {
 		fileParts = nil

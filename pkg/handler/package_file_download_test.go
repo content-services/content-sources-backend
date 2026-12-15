@@ -367,3 +367,7 @@ func TestPythonFileDownloadAbortDiagnostics(t *testing.T) {
 		})
 	}
 }
+
+func (f pythonDownloadClientFunc) OpenNpmPackageFile(context.Context, string, string, string, *int64) (*lightwell_content_client.FileResponse, error) {
+	return nil, errors.New("unexpected npm content request")
+}
