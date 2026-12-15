@@ -150,20 +150,25 @@ func (r *pulpDaoImpl) enrichPackageFiles(ctx context.Context, client *zest.APICl
 // the ArtifactsList request used by enrichment. Reserve the largest offset so
 // later metadata pages cannot push a valid batch over the request-line limit.
 func packageMetadataHrefBudget(ctx context.Context, client *zest.APIClient, domain, versionHref string) (int, error) {
-	baseURL, err := client.GetConfig().ServerURLWithContext(ctx, "ArtifactsAPIService.ArtifactsList")
+	return packageInventoryHrefBudget(ctx, client, domain, versionHref, "ArtifactsAPIService.ArtifactsList", "artifacts", []string{"pulp_href", "file", "size", "sha256"})
+}
+
+func packageInventoryHrefBudget(ctx context.Context, client *zest.APIClient, domain, versionHref, operation, endpoint string, fields []string) (int, error) {
+	baseURL, err := client.GetConfig().ServerURLWithContext(ctx, operation)
 	if err != nil {
 		return 0, err
 	}
-	requestURL, err := url.Parse(baseURL + "/api/pulp/" + domain + "/api/v3/artifacts/")
+	requestURL, err := url.Parse(baseURL + "/api/pulp/" + domain + "/api/v3/" + endpoint + "/")
 	if err != nil {
 		return 0, err
 	}
 	query := requestURL.Query()
 	query.Add("repository_version", versionHref)
 	query.Add("pulp_href__in", "")
-	for _, field := range []string{"pulp_href", "file", "size", "sha256"} {
+	for _, field := range fields {
 		query.Add("fields", field)
 	}
+	// Reserve the longer artifact ordering, including for core content's pk ordering.
 	query.Add("ordering", "pulp_created,pk")
 	query.Add("limit", strconv.FormatInt(int64(packageFilePageSize), 10))
 	query.Add("offset", strconv.FormatInt(math.MaxInt32, 10))

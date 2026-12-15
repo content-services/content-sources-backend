@@ -167,8 +167,11 @@ After repository visibility, origin, ecosystem and owner-domain checks, the
 adapter resolves one distribution snapshot and queries Pulp npm content by full
 package name. The current npm API has no version filter, so it reads every page
 for that name and selects the exact release locally. It rejects incomplete,
-conflicting or malformed inventories. Tarball filenames and content paths come
-from returned `relative_path` values, rather than coordinate templates.
+conflicting or malformed inventories. The selected content unit is then queried
+through core's `content/` endpoint with the same repository snapshot filter.
+Tarball filenames and content paths come from that response's stored `artifacts`
+mapping. npm's `relative_path` is computed and can differ from the stored path
+for custom uploads or synced tarball names.
 
 Listing returns `data/meta/links` with the existing limit/offset and filename
 sorting conventions. Each file has `filename`, `category`, `packagetype`, `size`
@@ -182,7 +185,9 @@ reuse the bounded content transport and streaming behavior described above.
 They use the configured service credentials and origin, never a tarball URL or
 Pulp management credentials. Listing pagination does not limit file selection.
 The npm binary route receives the same narrow middleware exemptions as Python
-and Maven; identity, repository entitlement, read RBAC and terms still apply.
+and Maven. npm file-listing GETs also skip request content-type validation so
+bodyless HTTP/2 requests need no `Content-Type` header. Identity, repository
+entitlement, read RBAC and terms still apply.
 
 Local Pulp core `3.123.1` / npm `0.11.0` validation on 15 December 2026 verified
 seven synthetic inventories and downloaded tarballs: two scopes plus an

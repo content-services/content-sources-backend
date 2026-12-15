@@ -110,6 +110,33 @@ func TestNpmPackageFilesHTTPRouteParity(t *testing.T) {
 	}
 }
 
+func TestNpmPackageFilesHTTP2WithoutContentType(t *testing.T) {
+	for _, prefix := range downloadPrefixes() {
+		t.Run(prefix, func(t *testing.T) {
+			e := npmFilesHTTPRouter(t, nil, []pulp_client.NpmPackageFile{{Filename: "custom-payload.tgz"}}, "1.0.0", true)
+			server := httptest.NewUnstartedServer(e)
+			server.EnableHTTP2 = true
+			server.StartTLS()
+			t.Cleanup(server.Close)
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+npmFilesPath(prefix, "%40fixture", "test-library", "1.0.0"), nil)
+			require.NoError(t, err)
+			req.Header.Set(api.IdentityHeader, test_handler.EncodedIdentity(t))
+			req.Header.Set("Accept", "application/json")
+			resp, err := server.Client().Do(req)
+			require.NoError(t, err)
+			defer resp.Body.Close()
+			body, err := io.ReadAll(resp.Body)
+			require.NoError(t, err)
+			require.Equal(t, 2, resp.ProtoMajor)
+			require.Equal(t, http.StatusOK, resp.StatusCode, string(body))
+			var response api.NpmPackageFileCollectionResponse
+			require.NoError(t, json.Unmarshal(body, &response))
+			require.Len(t, response.Data, 1)
+			assert.Equal(t, "custom-payload.tgz", response.Data[0].Filename)
+		})
+	}
+}
+
 func TestNpmFileDownloadHTTPRouteParity(t *testing.T) {
 	for _, prefix := range downloadPrefixes() {
 		for _, http2 := range []bool{false, true} {

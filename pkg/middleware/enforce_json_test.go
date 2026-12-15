@@ -149,14 +149,15 @@ func TestSkippedRoutes(t *testing.T) {
 	assert.Equal(t, http.StatusOK, status)
 }
 
-func TestNpmDownloadJSONSkipperIsNarrow(t *testing.T) {
+func TestNpmFileGETJSONSkipperIsNarrow(t *testing.T) {
 	for _, prefix := range []string{"/api/lightwell/v0.1", api.FullRootPath(), api.MajorRootPath()} {
 		for _, tc := range []struct {
 			method, suffix string
 			expected       int
 		}{
 			{http.MethodGet, "/:filename", http.StatusOK},
-			{http.MethodGet, "", http.StatusUnsupportedMediaType},
+			{http.MethodGet, "", http.StatusOK},
+			{http.MethodPost, "", http.StatusUnsupportedMediaType},
 			{http.MethodPost, "/:filename", http.StatusUnsupportedMediaType},
 		} {
 			t.Run(prefix+tc.method+tc.suffix, func(t *testing.T) {

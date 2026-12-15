@@ -2,11 +2,17 @@ package pulp_client
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/content-services/content-sources-backend/pkg/clients/lightwell_content_client"
+	"github.com/content-services/content-sources-backend/pkg/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -15,6 +21,7 @@ const (
 	npmTestBase     = "javascript/remediated"
 	npmTestSnapshot = "/api/pulp/lightwell/api/v3/repositories/npm/npm/repository/versions/4/"
 	npmTestContent  = "/api/pulp/lightwell/api/v3/content/npm/packages/"
+	npmTestStored   = "/api/pulp/lightwell/api/v3/content/"
 	npmTestCore     = "/api/pulp/lightwell/api/v3/artifacts/"
 )
 
@@ -32,6 +39,21 @@ func serveNpmFileMapping(t *testing.T, w http.ResponseWriter, r *http.Request) b
 	return true
 }
 
+func serveNpmStoredFile(t *testing.T, w http.ResponseWriter, r *http.Request, row map[string]any, path string) bool {
+	t.Helper()
+	if r.URL.Path != npmTestStored {
+		return false
+	}
+	assert.Equal(t, npmTestSnapshot, r.URL.Query().Get("repository_version"))
+	assert.Equal(t, row["pulp_href"], r.URL.Query().Get("pulp_href__in"))
+	assert.Equal(t, "pk", r.URL.Query().Get("ordering"), "core content supports only pk ordering")
+	assert.ElementsMatch(t, []string{"pulp_href", "artifacts"}, r.URL.Query()["fields"])
+	writePythonInventoryJSON(t, w, map[string]any{"count": 1, "results": []map[string]any{{
+		"pulp_href": row["pulp_href"], "artifacts": map[string]any{path: row["artifact"]},
+	}}})
+	return true
+}
+
 func TestListNpmPackageFilesExactScopeReleasePaginationAndMetadata(t *testing.T) {
 	for _, scope := range []string{"-", "@one", "@two"} {
 		t.Run(scope, func(t *testing.T) {
@@ -41,15 +63,21 @@ func TestListNpmPackageFilesExactScopeReleasePaginationAndMetadata(t *testing.T)
 			}
 			rows := []map[string]any{
 				npmInventoryRow(name, "1.0.0-rhlw.1", "old", name+"/-/fixture-1.0.0-rhlw.1.tgz"),
-				npmInventoryRow(name, "1.0.0-rhlw.2+build", "wanted", name+"/-/custom-discovered-name.tgz"),
+				// The npm serializer computes this canonical path even when the
+				// ContentArtifact is stored under a different filename.
+				npmInventoryRow(name, "1.0.0-rhlw.2+build", "wanted", name+"/-/fixture-1.0.0-rhlw.2+build.tgz"),
 				npmInventoryRow(name, "1.0.0-rhlw.3", "new", name+"/-/fixture-1.0.0-rhlw.3.tgz"),
 			}
 			rows[1]["artifact"] = npmTestCore + "wanted/"
 			var offsets []string
-			mappings, metadata := 0, 0
+			mappings, metadata, stored := 0, 0, 0
 			client := pythonInventoryTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 				if serveNpmFileMapping(t, w, r) {
 					mappings++
+					return
+				}
+				if serveNpmStoredFile(t, w, r, rows[1], name+"/-/custom-discovered-name.tgz") {
+					stored++
 					return
 				}
 				switch r.URL.Path {
@@ -60,7 +88,7 @@ func TestListNpmPackageFilesExactScopeReleasePaginationAndMetadata(t *testing.T)
 					assert.Equal(t, "pulp_created,pk", q.Get("ordering"))
 					assert.Equal(t, "100", q.Get("limit"))
 					assert.NotContains(t, q, "version", "Pulp npm has no version filter")
-					assert.ElementsMatch(t, []string{"pulp_href", "artifact", "name", "version", "relative_path"}, q["fields"])
+					assert.ElementsMatch(t, []string{"pulp_href", "artifact", "name", "version"}, q["fields"])
 					offset, err := strconv.Atoi(q.Get("offset"))
 					require.NoError(t, err)
 					require.Less(t, offset, len(rows))
@@ -82,6 +110,7 @@ func TestListNpmPackageFilesExactScopeReleasePaginationAndMetadata(t *testing.T)
 			assert.Equal(t, []string{"0", "1", "2"}, offsets)
 			assert.Equal(t, 1, mappings)
 			assert.Equal(t, 1, metadata)
+			assert.Equal(t, 1, stored, "resolve only the exact release's stored path")
 			assert.Equal(t, "custom-discovered-name.tgz", files[0].Filename)
 			assert.Equal(t, name+"/-/custom-discovered-name.tgz", files[0].RelativePath)
 			require.NotNil(t, files[0].Size)
@@ -107,6 +136,9 @@ func TestListNpmPackageFilesRejectsInvalidRecordsAndPaths(t *testing.T) {
 			row := npmInventoryRow("@one/fixture", "1.0.0-rhlw.2", "one", "@one/fixture/-/fixture.tgz")
 			row[tc.field] = tc.value
 			client := pythonInventoryTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+				if serveNpmStoredFile(t, w, r, row, fmt.Sprint(row["relative_path"])) {
+					return
+				}
 				if !serveNpmFileMapping(t, w, r) {
 					writePythonInventoryJSON(t, w, map[string]any{"count": 1, "results": []map[string]any{row}})
 				}
@@ -126,6 +158,14 @@ func TestListNpmPackageFilesFailsClosedOnIncompleteInventory(t *testing.T) {
 			calls := 0
 			client := pythonInventoryTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 				if serveNpmFileMapping(t, w, r) {
+					return
+				}
+				if r.URL.Path == npmTestStored {
+					row := one
+					if r.URL.Query().Get("pulp_href__in") == two["pulp_href"] {
+						row = two
+					}
+					serveNpmStoredFile(t, w, r, row, fmt.Sprint(row["relative_path"]))
 					return
 				}
 				require.Equal(t, npmTestContent, r.URL.Path)
@@ -148,6 +188,7 @@ func TestListNpmPackageFilesFailsClosedOnIncompleteInventory(t *testing.T) {
 				case "conflicting content":
 					if calls > 1 {
 						two["pulp_href"] = one["pulp_href"]
+						two["artifact"] = npmTestCore + "conflicting/"
 						rows = []map[string]any{two}
 					}
 				case "filename collision":
@@ -192,6 +233,9 @@ func TestListNpmPackageFilesUnknownMetadataAndMissingRelease(t *testing.T) {
 				row["version"] = "1.0.0-rhlw.2"
 			}
 			client := pythonInventoryTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+				if serveNpmStoredFile(t, w, r, row, fmt.Sprint(row["relative_path"])) {
+					return
+				}
 				if !serveNpmFileMapping(t, w, r) {
 					writePythonInventoryJSON(t, w, map[string]any{"count": 1, "results": []map[string]any{row}})
 				}
@@ -208,4 +252,105 @@ func TestListNpmPackageFilesUnknownMetadataAndMissingRelease(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestListNpmPackageFilesRejectsIncompleteStoredArtifacts(t *testing.T) {
+	for _, scenario := range []string{"missing content", "missing results", "extra content", "wrong content", "missing artifacts", "multiple artifacts", "wrong artifact", "malformed artifact", "upstream failure", "oversized href"} {
+		t.Run(scenario, func(t *testing.T) {
+			row := npmInventoryRow("fixture", "1.0.0", "one", "fixture/-/fixture-1.0.0.tgz")
+			row["artifact"] = npmTestCore + "one/"
+			if scenario == "oversized href" {
+				row["pulp_href"] = npmTestContent + strings.Repeat("a", packageMetadataRequestLineLimit) + "/"
+			}
+			client := pythonInventoryTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+				if serveNpmFileMapping(t, w, r) {
+					return
+				}
+				if r.URL.Path == npmTestContent {
+					writePythonInventoryJSON(t, w, map[string]any{"count": 1, "results": []map[string]any{row}})
+					return
+				}
+				require.Equal(t, npmTestStored, r.URL.Path)
+				stored := map[string]any{"pulp_href": row["pulp_href"], "artifacts": map[string]any{"fixture/-/custom.tgz": row["artifact"]}}
+				page := map[string]any{"count": 1, "results": []map[string]any{stored}}
+				switch scenario {
+				case "missing content":
+					page["count"], page["results"] = 0, []map[string]any{}
+				case "missing results":
+					delete(page, "results")
+				case "extra content":
+					page["count"] = 2
+				case "wrong content":
+					stored["pulp_href"] = npmTestContent + "other/"
+				case "missing artifacts":
+					delete(stored, "artifacts")
+				case "multiple artifacts":
+					stored["artifacts"] = map[string]any{"fixture/-/one.tgz": row["artifact"], "fixture/-/two.tgz": row["artifact"]}
+				case "wrong artifact":
+					stored["artifacts"] = map[string]any{"fixture/-/custom.tgz": npmTestCore + "other/"}
+				case "malformed artifact":
+					stored["artifacts"] = map[string]any{"fixture/-/custom.tgz": 123}
+				case "upstream failure":
+					w.WriteHeader(http.StatusBadGateway)
+					return
+				case "oversized href":
+					t.Error("oversized filter must not be requested")
+				}
+				writePythonInventoryJSON(t, w, page)
+			})
+			files, err := client.ListNpmPackageFiles(t.Context(), npmTestBase, "-", "fixture", "1.0.0")
+			require.Error(t, err)
+			assert.Nil(t, files)
+		})
+	}
+}
+
+func TestNpmStoredTarballPathDownloadsDiscoveredBytes(t *testing.T) {
+	const storedPath = "@one/fixture/-/custom-payload.tgz"
+	payload := []byte{31, 139, 0, 255, 128, 10}
+	digest := sha256.Sum256(payload)
+	checksum := hex.EncodeToString(digest[:])
+	row := npmInventoryRow("@one/fixture", "1.0.0", "one", "@one/fixture/-/fixture-1.0.0.tgz")
+	row["artifact"] = npmTestCore + "one/"
+	downloads := 0
+	client := pythonInventoryTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if serveNpmFileMapping(t, w, r) || serveNpmStoredFile(t, w, r, row, storedPath) {
+			return
+		}
+		switch r.URL.Path {
+		case npmTestContent:
+			writePythonInventoryJSON(t, w, map[string]any{"count": 1, "results": []map[string]any{row}})
+		case npmTestCore:
+			writePythonInventoryJSON(t, w, map[string]any{"count": 1, "results": []map[string]any{{"pulp_href": row["artifact"], "file": "private/blob", "size": len(payload), "sha256": checksum}}})
+		case "/api/pulp-content/lightwell/" + npmTestBase + "/" + storedPath:
+			downloads++
+			_, _ = w.Write(payload)
+		default:
+			t.Errorf("unexpected path: %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+	files, err := client.ListNpmPackageFiles(t.Context(), npmTestBase, "@one", "fixture", "1.0.0")
+	require.NoError(t, err)
+	require.Len(t, files, 1)
+	file := files[0]
+	assert.Equal(t, "custom-payload.tgz", file.Filename)
+	assert.Equal(t, storedPath, file.RelativePath)
+	require.NotNil(t, file.Sha256)
+	assert.Equal(t, checksum, *file.Sha256)
+
+	original := config.Get().Clients.Lightwell
+	t.Cleanup(func() { config.Get().Clients.Lightwell = original })
+	cfg := &config.Get().Clients
+	cfg.Pulp.ContentOrigin, cfg.Pulp.LightwellContentOrigin = cfg.Pulp.Server, ""
+	cfg.Pulp.ContentPathPrefix = "/api/pulp-content/"
+	cfg.Lightwell.Username, cfg.Lightwell.Password = "download-service", "service-password"
+	opened, err := lightwell_content_client.NewClient().OpenNpmPackageFile(t.Context(), "lightwell", npmTestBase, file.RelativePath, file.Size)
+	require.NoError(t, err)
+	defer opened.Body.Close()
+	actual, err := io.ReadAll(opened.Body)
+	require.NoError(t, err)
+	assert.Equal(t, payload, actual)
+	assert.EqualValues(t, len(payload), opened.ContentLength)
+	assert.Equal(t, 1, downloads)
 }

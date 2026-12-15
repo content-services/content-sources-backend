@@ -3,6 +3,7 @@ package pulp_client
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"sort"
 	"strings"
 
@@ -33,12 +34,11 @@ func (r *pulpDaoImpl) ListNpmPackageFiles(ctx context.Context, basePath, scope, 
 	}
 	files := []NpmPackageFile{}
 	byContent := map[string]zest.NpmPackageResponse{}
-	byFilename := map[string]bool{}
 	var offset, total int32
 	for {
 		page, resp, err := client.ContentPackagesAPI.ContentNpmPackagesList(ctx, r.domainName).
 			RepositoryVersion(versionHref).Name(fullName).Ordering([]string{"pulp_created", "pk"}).
-			Fields([]string{"pulp_href", "artifact", "name", "version", "relative_path"}).
+			Fields([]string{"pulp_href", "artifact", "name", "version"}).
 			Limit(packageFilePageSize).Offset(offset).Execute()
 		if err != nil {
 			if resp != nil {
@@ -66,7 +66,7 @@ func (r *pulpDaoImpl) ListNpmPackageFiles(ctx context.Context, basePath, scope, 
 			}
 			if previous, exists := byContent[row.GetPulpHref()]; exists {
 				if previous.GetName() != row.GetName() || previous.GetVersion() != row.GetVersion() ||
-					previous.GetArtifact() != row.GetArtifact() || previous.GetRelativePath() != row.GetRelativePath() {
+					previous.GetArtifact() != row.GetArtifact() {
 					return nil, fmt.Errorf("conflicting npm inventory content records")
 				}
 				continue
@@ -75,24 +75,7 @@ func (r *pulpDaoImpl) ListNpmPackageFiles(ctx context.Context, basePath, scope, 
 			if row.GetVersion() != version {
 				continue
 			}
-			// relative_path is returned by Pulp's single-artifact serializer. Preserve
-			// it verbatim, validating each segment before the content transport uses it.
-			relativePath := row.GetRelativePath()
-			parts := strings.Split(relativePath, "/")
-			for _, part := range parts {
-				if !validPackageInventorySegment(part) {
-					return nil, fmt.Errorf("invalid npm inventory relative path")
-				}
-			}
-			if strings.Contains(parts[0], ":") {
-				return nil, fmt.Errorf("invalid npm inventory relative path")
-			}
-			filename := parts[len(parts)-1]
-			if byFilename[filename] {
-				return nil, fmt.Errorf("conflicting npm inventory filenames")
-			}
-			byFilename[filename] = true
-			files = append(files, NpmPackageFile{Filename: filename, RelativePath: relativePath, PulpHref: row.GetPulpHref(), Artifact: row.GetArtifact()})
+			files = append(files, NpmPackageFile{PulpHref: row.GetPulpHref(), Artifact: row.GetArtifact()})
 		}
 		if len(page.Results) > 0 && len(byContent) == previousCount {
 			return nil, fmt.Errorf("npm inventory pagination made no progress")
@@ -105,9 +88,70 @@ func (r *pulpDaoImpl) ListNpmPackageFiles(ctx context.Context, basePath, scope, 
 	if int64(len(byContent)) != int64(total) {
 		return nil, fmt.Errorf("incomplete npm inventory after deduplication")
 	}
+	byFilename := map[string]bool{}
+	for i := range files {
+		if err := r.resolveNpmPackageFilePath(ctx, client, versionHref, &files[i]); err != nil {
+			return nil, err
+		}
+		if byFilename[files[i].Filename] {
+			return nil, fmt.Errorf("conflicting npm inventory filenames")
+		}
+		byFilename[files[i].Filename] = true
+	}
 	if err := r.enrichPackageFiles(ctx, client, versionHref, files); err != nil {
 		return nil, err
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].Filename < files[j].Filename })
 	return files, nil
+}
+
+// The npm serializer's relative_path is computed from name/version, so it can
+// differ from the stored ContentArtifact path used by the content app. The core
+// content endpoint exposes the actual mapping, including deferred (null) artifacts.
+// Pulp npm stores one artifact per content unit and one unit per name/version.
+func (r *pulpDaoImpl) resolveNpmPackageFilePath(ctx context.Context, client *zest.APIClient, versionHref string, file *NpmPackageFile) error {
+	fields := []string{"pulp_href", "artifacts"}
+	budget, err := packageInventoryHrefBudget(ctx, client, r.domainName, versionHref, "ContentAPIService.ContentList", "content", fields)
+	if err != nil {
+		return err
+	}
+	if len(url.QueryEscape(file.PulpHref)) > budget {
+		return fmt.Errorf("npm content filter exceeds request-line limit")
+	}
+	page, resp, err := client.ContentAPI.ContentList(ctx, r.domainName).
+		RepositoryVersion(versionHref).PulpHrefIn([]string{file.PulpHref}).Fields(fields).
+		Ordering([]string{"pk"}).Limit(packageFilePageSize).Offset(0).Execute()
+	if resp != nil {
+		defer resp.Body.Close()
+	}
+	if err != nil {
+		return errorWithResponseBody("error listing npm stored artifacts", resp, err)
+	}
+	if page == nil || page.Count != 1 || len(page.Results) != 1 || page.Results[0].GetPulpHref() != file.PulpHref || len(page.Results[0].Artifacts) != 1 {
+		return fmt.Errorf("missing or inconsistent npm stored artifact mapping")
+	}
+	for relativePath, artifact := range page.Results[0].Artifacts {
+		artifactHref := ""
+		if artifact != nil {
+			var ok bool
+			artifactHref, ok = artifact.(string)
+			if !ok || artifactHref == "" {
+				return fmt.Errorf("invalid npm stored artifact identity")
+			}
+		}
+		if artifactHref != file.Artifact {
+			return fmt.Errorf("conflicting npm stored artifact identity")
+		}
+		parts := strings.Split(relativePath, "/")
+		for _, part := range parts {
+			if !validPackageInventorySegment(part) {
+				return fmt.Errorf("invalid npm inventory relative path")
+			}
+		}
+		if strings.Contains(parts[0], ":") {
+			return fmt.Errorf("invalid npm inventory relative path")
+		}
+		file.Filename, file.RelativePath = parts[len(parts)-1], relativePath
+	}
+	return nil
 }
