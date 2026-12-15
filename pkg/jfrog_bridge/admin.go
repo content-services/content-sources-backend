@@ -66,7 +66,7 @@ func RegisterBridgeRoutes(engine *echo.Group, taskClient client.TaskClient) {
 		}
 		handler, err := p.newHandler()
 		if err != nil {
-			logger.Error().Err(err).Str("partner", p.name).Msg("content-bridge: admin routes not available for partner")
+			bridgeLog().Error().Err(err).Str("partner", p.name).Msg("content-bridge: admin routes not available for partner")
 			continue
 		}
 		bridges[p.name] = NewBridgeHandler(handler, metrics)

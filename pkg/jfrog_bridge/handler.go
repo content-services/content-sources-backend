@@ -50,7 +50,7 @@ func (h *BridgeHandler) ConsumeClaim(session sarama.ConsumerGroupSession, claim 
 
 		remediations, shouldCommit, err := h.filterAndParse(msg.Value)
 		if err != nil {
-			logger.Warn().Err(err).Str("partner", partnerName).Msg("message rejected")
+			bridgeLog().Warn().Err(err).Str("partner", partnerName).Msg("message rejected")
 			if shouldCommit {
 				session.MarkMessage(msg, "")
 			}
@@ -61,12 +61,12 @@ func (h *BridgeHandler) ConsumeClaim(session sarama.ConsumerGroupSession, claim 
 		for _, rem := range remediations {
 			gav := gavKey(rem)
 			if h.processed.Contains(gav) {
-				logger.Debug().Str("partner", partnerName).Str("gav", gav).Msg("skipping already-processed GAV")
+				bridgeLog().Debug().Str("partner", partnerName).Str("gav", gav).Msg("skipping already-processed GAV")
 				continue
 			}
 
 			if err := ValidateNotificationCVEs(rem); err != nil {
-				logger.Error().Err(err).Str("partner", partnerName).Str("gav", gav).Msg("embargo check failed")
+				bridgeLog().Error().Err(err).Str("partner", partnerName).Str("gav", gav).Msg("embargo check failed")
 				h.metrics.embargoRejections.Inc()
 				h.metrics.messagesFailed.Inc()
 				continue
@@ -75,26 +75,26 @@ func (h *BridgeHandler) ConsumeClaim(session sarama.ConsumerGroupSession, claim 
 			if err := h.process(session.Context(), rem); err != nil {
 				var embargoErr *EmbargoError
 				if errors.As(err, &embargoErr) {
-					logger.Error().Err(err).Str("partner", partnerName).Str("gav", gav).Msg("embargo check failed (content)")
+					bridgeLog().Error().Err(err).Str("partner", partnerName).Str("gav", gav).Msg("embargo check failed (content)")
 					h.metrics.embargoRejections.Inc()
 					h.metrics.messagesFailed.Inc()
 					continue
 				}
 				var checksumErr *ChecksumMismatchError
 				if errors.As(err, &checksumErr) {
-					logger.Error().Err(err).Str("partner", partnerName).Str("gav", gav).Msg("JAR checksum mismatch")
+					bridgeLog().Error().Err(err).Str("partner", partnerName).Str("gav", gav).Msg("JAR checksum mismatch")
 					h.metrics.checksumRejections.Inc()
 					h.metrics.messagesFailed.Inc()
 					continue
 				}
 				var conflictErr *ObjectConflictError
 				if errors.As(err, &conflictErr) {
-					logger.Error().Err(err).Str("partner", partnerName).Str("gav", gav).Msg("partner object conflict")
+					bridgeLog().Error().Err(err).Str("partner", partnerName).Str("gav", gav).Msg("partner object conflict")
 					h.metrics.conflictRejections.Inc()
 					h.metrics.messagesFailed.Inc()
 					continue
 				}
-				logger.Error().Err(err).Str("partner", partnerName).Str("gav", gav).Msg("pipeline failed")
+				bridgeLog().Error().Err(err).Str("partner", partnerName).Str("gav", gav).Msg("pipeline failed")
 				h.metrics.messagesFailed.Inc()
 				allSucceeded = false
 				continue
@@ -102,7 +102,7 @@ func (h *BridgeHandler) ConsumeClaim(session sarama.ConsumerGroupSession, claim 
 
 			h.processed.Add(gav)
 			h.metrics.messagesProcessed.Inc()
-			logger.Info().Str("partner", partnerName).Str("gav", gav).Msg("pipeline completed")
+			bridgeLog().Info().Str("partner", partnerName).Str("gav", gav).Msg("pipeline completed")
 		}
 
 		if allSucceeded {
@@ -140,7 +140,7 @@ func (h *BridgeHandler) process(ctx context.Context, rem Remediation) error {
 		h.metrics.pipelineDuration.Observe(time.Since(start).Seconds())
 	}()
 
-	logger.Info().Str("partner", h.partner.Name()).Str("gav", gavKey(rem)).Msg("processing remediation")
+	bridgeLog().Info().Str("partner", h.partner.Name()).Str("gav", gavKey(rem)).Msg("processing remediation")
 	return h.partner.Process(ctx, rem)
 }
 
@@ -184,7 +184,7 @@ func sbomTimestamp(data []byte) time.Time {
 // (older producers), verification is skipped for backward compatibility.
 func verifyJARChecksum(filename, actualSHA256 string, checksums map[string]string) error {
 	if len(checksums) == 0 {
-		logger.Warn().Str("file", filename).Msg("no checksums in notification, skipping verification")
+		bridgeLog().Warn().Str("file", filename).Msg("no checksums in notification, skipping verification")
 		return nil
 	}
 	expected, ok := checksums[filename]

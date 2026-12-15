@@ -136,7 +136,7 @@ func (u *awsS3Uploader) putObject(ctx context.Context, objKey string, data []byt
 	if !same {
 		return &ObjectConflictError{Key: objKey}
 	}
-	logger.Info().Str("key", objKey).Msg("object already delivered with identical content, skipping")
+	bridgeLog().Info().Str("key", objKey).Msg("object already delivered with identical content, skipping")
 	return nil
 }
 

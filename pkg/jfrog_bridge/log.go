@@ -8,12 +8,16 @@ import (
 const logComponentKey = "component"
 const logComponentValue = "content-bridge"
 
-// logger is the package root logger. All jfrog_bridge log lines should use
-// logger or a child derived from it so log queries can filter on
-// component=content-bridge.
-var logger = log.With().Str(logComponentKey, logComponentValue).Logger()
+// bridgeLog returns a logger tagged with component=content-bridge so
+// log queries can filter on it. It is derived from log.Logger at call time
+// rather than cached, because config.ConfigureLogging replaces log.Logger
+// (writers, hooks) after package initialization.
+func bridgeLog() *zerolog.Logger {
+	logger := log.Logger.With().Str(logComponentKey, logComponentValue).Logger()
+	return &logger
+}
 
-// partnerLogger returns a child logger with the partner field set.
-func partnerLogger(partner string) zerolog.Logger {
-	return logger.With().Str("partner", partner).Logger()
+// partnerLog returns a bridgeLog logger with the partner field set.
+func partnerLog(partner string) zerolog.Logger {
+	return bridgeLog().With().Str("partner", partner).Logger()
 }

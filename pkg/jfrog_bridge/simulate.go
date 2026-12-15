@@ -68,7 +68,7 @@ func (h *adminHandler) simulate(c echo.Context) error {
 	for _, rem := range remediations {
 		gav := gavKey(rem)
 		if err := ValidateNotificationCVEs(rem); err != nil {
-			logger.Warn().Err(err).Str("partner", partnerName).Str("gav", gav).Msg("embargo check rejected")
+			bridgeLog().Warn().Err(err).Str("partner", partnerName).Str("gav", gav).Msg("embargo check rejected")
 			results = append(results, map[string]string{
 				"gav":    gav,
 				"status": "rejected",
@@ -85,7 +85,7 @@ func (h *adminHandler) simulate(c echo.Context) error {
 		})
 		if err != nil {
 			enqueueFailures++
-			logger.Error().Err(err).Str("partner", partnerName).Str("gav", gav).Msg("simulate enqueue failed")
+			bridgeLog().Error().Err(err).Str("partner", partnerName).Str("gav", gav).Msg("simulate enqueue failed")
 			results = append(results, map[string]string{
 				"gav":    gav,
 				"status": "failed",

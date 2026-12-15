@@ -9,6 +9,7 @@ import (
 
 	"github.com/content-services/content-sources-backend/pkg/config"
 	"github.com/content-services/content-sources-backend/pkg/models"
+	"github.com/content-services/content-sources-backend/pkg/tasks"
 	"github.com/content-services/content-sources-backend/pkg/tasks/queue"
 )
 
@@ -78,11 +79,8 @@ func parseSimulatePayload(task *models.TaskInfo) (SimulatePayload, error) {
 func runSimulateTask(ctx context.Context, bh *BridgeHandler, task *models.TaskInfo, payload SimulatePayload) error {
 	rem := payload.Remediation
 	gav := gavKey(rem)
-	taskLog := logger.With().
-		Str("task_type", task.Typename).
-		Str("task_id", task.Id.String()).
-		Str(config.RequestIdLoggingKey, task.RequestID).
-		Logger()
+	taskLog := tasks.LogForTask(task.Id.String(), task.Typename, task.RequestID).
+		With().Str(logComponentKey, logComponentValue).Logger()
 
 	// The endpoint already checked this; re-check so nothing embargoed can
 	// reach a partner whatever ends up in the payload.

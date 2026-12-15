@@ -16,7 +16,7 @@ func pipelineLogStr(key, val string) pipelineLogOption {
 // logPartnerPipeline emits a Debug log for a pipeline step. The message
 // should describe the upcoming action (fetch, upload, verify, etc.).
 func logPartnerPipeline(partner string, rem Remediation, msg string, opts ...pipelineLogOption) {
-	e := logger.Debug().Str("partner", partner).Str("gav", gavKey(rem))
+	e := bridgeLog().Debug().Str("partner", partner).Str("gav", gavKey(rem))
 	for _, opt := range opts {
 		opt(e)
 	}
