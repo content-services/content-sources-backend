@@ -62,7 +62,10 @@
             "mode": "debug",
             "program": "${workspaceFolder}/cmd/content-sources",
             "args": [
-                "content-bridge"
+                "api",
+                "task-worker",
+                "content-bridge",
+                "mock_rbac"
             ],
             "cwd": "${workspaceFolder}",
             "env": {
