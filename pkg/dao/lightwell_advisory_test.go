@@ -572,6 +572,7 @@ func (s *LightwellAdvisorySuite) TestListAdvisoriesMapsOSVMetadata() {
 	s.Equal([]string{"GHSA-48rh-qgjr-xfj6", "CVE-2015-6748"}, got.Aliases)
 	s.Equal([]string{"GHSA-48rh-qgjr-xfj6", "CVE-2015-6748"}, got.Upstream)
 	s.Equal(float32(6.1), got.SeverityScore)
+	s.Equal("moderate", got.Severity, "severity should be returned as a label derived from the CVSS score")
 	s.Equal("1.7.2", got.PackageVersion)
 	s.Equal("1.6.8", got.SchemaVersion)
 	s.Equal("Improper Neutralization of Input During Web Page Generation in Jsoup", got.Summary)
@@ -784,6 +785,7 @@ func (s *LightwellAdvisorySuite) TestListAdvisoriesLatestRelease() {
 	s.Equal(int64(1), total)
 	s.Require().Len(data, 1)
 	s.Equal("x_RHLW-CVE-2015-0003-1.2.3", data[0].AdvisoryID)
+	s.Equal("moderate", data[0].Severity)
 
 	withNextBaseline := append(base, []LightwellAdvisoryInput{
 		{
