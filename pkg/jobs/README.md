@@ -20,7 +20,7 @@ Used after changing values in `./deployments/deployment.yaml` (or related config
 **Ordering:**
 1. Merge/deploy the job definition (ClowdApp `update-all-template-content`).
 2. Deploy the config change and wait for pods to roll.
-3. Add a `ClowdJobInvocation` in `deployments/jobs-stage.yaml` (bump the date suffix to re-run):
+3. Add a `ClowdJobInvocation` in `deployments/jobs-stage.yaml` or `deployments/jobs-prod.yaml` (bump the date suffix to re-run):
 
 ```yaml
   - apiVersion: cloud.redhat.com/v1alpha1
