@@ -365,16 +365,16 @@ func (p clearinghouseCaller) retention(upload dao.ClearinghouseUpload, now time.
 	}
 	switch {
 	case upload.Status == api.ClearinghouseSubmissionStatusDeleted && upload.DeletedAt != nil:
-		out.FilesDeletedAt = *upload.DeletedAt
+		out.FilesDeletionAt = *upload.DeletedAt
 	case upload.Status == api.ClearinghouseSubmissionStatusProcessed && upload.ProcessedAt != nil:
-		out.FilesDeletedAt = upload.ProcessedAt.Add(api.ClearinghousePurgeGrace)
+		out.FilesDeletionAt = upload.ProcessedAt.Add(api.ClearinghousePurgeGrace)
 	case upload.Status == api.ClearinghouseSubmissionStatusPending, upload.Status == api.ClearinghouseSubmissionStatusStale:
-		out.FilesDeletedAt = staleAt.Add(api.ClearinghousePurgeGrace)
+		out.FilesDeletionAt = staleAt.Add(api.ClearinghousePurgeGrace)
 	default:
-		out.FilesDeletedAt = out.ExpiresAt
+		out.FilesDeletionAt = out.ExpiresAt
 	}
-	if out.FilesDeletedAt.After(out.ExpiresAt) {
-		out.FilesDeletedAt = out.ExpiresAt
+	if out.FilesDeletionAt.After(out.ExpiresAt) {
+		out.FilesDeletionAt = out.ExpiresAt
 	}
 	if upload.Status == api.ClearinghouseSubmissionStatusPending {
 		out.StaleAt = &staleAt
@@ -395,7 +395,7 @@ func (p clearinghouseCaller) retentionWarning(upload dao.ClearinghouseUpload, re
 			return clearinghouseWarning(api.ClearinghouseRetentionWarningReasonSubmitDeadline, *retention.StaleAt, now,
 				api.ClearinghouseCustomerWarningDays, api.ClearinghouseCustomerCriticalDays)
 		case api.ClearinghouseSubmissionStatusStale:
-			return clearinghouseWarning(api.ClearinghouseRetentionWarningReasonFilesDeletion, retention.FilesDeletedAt, now,
+			return clearinghouseWarning(api.ClearinghouseRetentionWarningReasonFilesDeletion, retention.FilesDeletionAt, now,
 				api.ClearinghouseCustomerWarningDays, api.ClearinghouseCustomerCriticalDays)
 		}
 		return nil

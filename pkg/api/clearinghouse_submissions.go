@@ -121,8 +121,8 @@ type ClearinghouseSubmission struct {
 type ClearinghouseRetention struct {
 	// StaleAt is when a pending submission becomes stale if it is not submitted. Present only while the submission is pending.
 	StaleAt *time.Time `json:"stale_at,omitempty"`
-	// FilesDeletedAt is when the submission's files and parsed packages will be deleted if the status does not change, or when they were deleted. Deletion runs periodically, so it can happen a few hours later.
-	FilesDeletedAt time.Time `json:"files_deleted_at"`
+	// FilesDeletionAt is when the submission's files and parsed packages will be deleted if the status does not change, or when they were deleted. Deletion runs periodically, so it can happen a few hours later.
+	FilesDeletionAt time.Time `json:"files_deletion_at"`
 	// ExpiresAt is when the storage retention deletes the submission's files whatever the status.
 	ExpiresAt time.Time `json:"expires_at"`
 	// DeletedAt is when the submission's files and parsed packages were deleted. Present only when the status is deleted.
@@ -135,7 +135,7 @@ type ClearinghouseRetention struct {
 type ClearinghouseRetentionWarning struct {
 	// Level is warning or critical.
 	Level string `json:"level" enums:"warning,critical"`
-	// Reason is what the warning counts down to: submit_deadline (retention.stale_at) or files_deletion (retention.files_deleted_at or retention.expires_at).
+	// Reason is what the warning counts down to: submit_deadline (retention.stale_at) or files_deletion (retention.files_deletion_at or retention.expires_at).
 	Reason string `json:"reason" enums:"submit_deadline,files_deletion"`
 	// At is the time the warning counts down to.
 	At time.Time `json:"at"`

@@ -202,7 +202,7 @@ func TestClearinghouseRetentionDates(t *testing.T) {
 			got := reader.retention(tc.upload, created)
 			assert.Equal(t, at(90), got.ExpiresAt)
 			assert.Equal(t, tc.staleAt, got.StaleAt)
-			assert.Equal(t, tc.filesDeleted, got.FilesDeletedAt)
+			assert.Equal(t, tc.filesDeleted, got.FilesDeletionAt)
 			assert.Equal(t, tc.upload.DeletedAt, got.DeletedAt)
 		})
 	}

@@ -2297,8 +2297,8 @@ const docTemplatelightwell = `{
                     "description": "ExpiresAt is when the storage retention deletes the submission's files whatever the status.",
                     "type": "string"
                 },
-                "files_deleted_at": {
-                    "description": "FilesDeletedAt is when the submission's files and parsed packages will be deleted if the status does not change, or when they were deleted. Deletion runs periodically, so it can happen a few hours later.",
+                "files_deletion_at": {
+                    "description": "FilesDeletionAt is when the submission's files and parsed packages will be deleted if the status does not change, or when they were deleted. Deletion runs periodically, so it can happen a few hours later.",
                     "type": "string"
                 },
                 "stale_at": {
@@ -2335,7 +2335,7 @@ const docTemplatelightwell = `{
                     ]
                 },
                 "reason": {
-                    "description": "Reason is what the warning counts down to: submit_deadline (retention.stale_at) or files_deletion (retention.files_deleted_at or retention.expires_at).",
+                    "description": "Reason is what the warning counts down to: submit_deadline (retention.stale_at) or files_deletion (retention.files_deletion_at or retention.expires_at).",
                     "type": "string",
                     "enum": [
                         "submit_deadline",
