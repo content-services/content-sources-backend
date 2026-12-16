@@ -16,6 +16,10 @@ import (
 
 var ErrClearinghouseSubmissionClosed = errors.New("clearinghouse submission can no longer be changed")
 
+// ErrClearinghouseSubmissionExpired is returned when a pending submission is
+// older than the submit window and can no longer be changed or submitted.
+var ErrClearinghouseSubmissionExpired = errors.New("clearinghouse submission submit window has passed")
+
 type ClearinghouseUpload struct {
 	UUID               uuid.UUID
 	CreatedAt          time.Time
@@ -32,6 +36,9 @@ type ClearinghouseUpload struct {
 	ProcessedBy        *string
 	PackageSummary     *api.ClearinghousePackageSummary
 	FindingsSummary    *api.ClearinghouseFindingsSummary
+	// DeletedAt is when the cleanup job deleted the submission's files and packages
+	// and changed its status to deleted.
+	DeletedAt *time.Time
 }
 
 type ClearinghouseUploadFile struct {
@@ -125,8 +132,21 @@ type ListClearinghouseUploadsParams struct {
 	OrgID          *string
 	OrgIDs         []string
 	RestrictOrgIDs bool
-	Limit          int32
-	Offset         int32
+	// HideCustomerOnly excludes submissions only the customer's org may see
+	// (stale ones, and deleted ones that were never submitted), except those in CustomerOrgID.
+	HideCustomerOnly bool
+	CustomerOrgID    *string
+	Limit            int32
+	Offset           int32
+}
+
+// ClearinghousePurgeCutoffs selects the submissions whose files and packages
+// are deleted: processed before ProcessedBefore, stale and created before
+// StaleCreatedBefore, and submitted or processed and created before ExpiredCreatedBefore.
+type ClearinghousePurgeCutoffs struct {
+	ProcessedBefore      time.Time
+	StaleCreatedBefore   time.Time
+	ExpiredCreatedBefore time.Time
 }
 
 type clearinghouseTxBeginner interface {
@@ -271,11 +291,13 @@ func (d clearinghouseUploadDaoImpl) List(ctx context.Context, params ListClearin
 		return nil, err
 	}
 	rows, err := d.querier.ListClearinghouseUploads(ctx, store.ListClearinghouseUploadsParams{
-		OrgID:          params.OrgID,
-		RestrictOrgIds: params.RestrictOrgIDs,
-		OrgIds:         clearinghouseOrgIDs(params.OrgIDs),
-		PageLimit:      params.Limit,
-		PageOffset:     params.Offset,
+		OrgID:            params.OrgID,
+		RestrictOrgIds:   params.RestrictOrgIDs,
+		OrgIds:           clearinghouseOrgIDs(params.OrgIDs),
+		HideCustomerOnly: params.HideCustomerOnly,
+		CustomerOrgID:    params.CustomerOrgID,
+		PageLimit:        params.Limit,
+		PageOffset:       params.Offset,
 	})
 	if err != nil {
 		return nil, err
@@ -296,9 +318,11 @@ func (d clearinghouseUploadDaoImpl) Count(ctx context.Context, params ListCleari
 		return 0, err
 	}
 	return d.querier.CountClearinghouseUploads(ctx, store.CountClearinghouseUploadsParams{
-		OrgID:          params.OrgID,
-		RestrictOrgIds: params.RestrictOrgIDs,
-		OrgIds:         clearinghouseOrgIDs(params.OrgIDs),
+		OrgID:            params.OrgID,
+		RestrictOrgIds:   params.RestrictOrgIDs,
+		OrgIds:           clearinghouseOrgIDs(params.OrgIDs),
+		HideCustomerOnly: params.HideCustomerOnly,
+		CustomerOrgID:    params.CustomerOrgID,
 	})
 }
 
@@ -349,6 +373,9 @@ func (d clearinghouseUploadDaoImpl) CreateFiles(ctx context.Context, params []Cr
 		}
 		if upload.Status != api.ClearinghouseSubmissionStatusPending {
 			return nil, ErrClearinghouseSubmissionClosed
+		}
+		if upload.CreatedAt.Before(clearinghouseStaleCutoff()) {
+			return nil, ErrClearinghouseSubmissionExpired
 		}
 		locked[file.UploadUUID] = struct{}{}
 	}
@@ -583,6 +610,7 @@ func (d clearinghouseUploadDaoImpl) Submit(ctx context.Context, uploadID uuid.UU
 	row, err := d.querier.SubmitClearinghouseUpload(ctx, store.SubmitClearinghouseUploadParams{
 		SubmittedBy: &username,
 		Uuid:        uploadID,
+		StaleCutoff: clearinghouseStaleCutoff(),
 	})
 	if err != nil {
 		return ClearinghouseUpload{}, err
@@ -602,6 +630,96 @@ func (d clearinghouseUploadDaoImpl) Process(ctx context.Context, uploadID uuid.U
 		return ClearinghouseUpload{}, err
 	}
 	return clearinghouseUploadFromStore(row)
+}
+
+// clearinghouseStaleCutoff is the creation time before which a pending
+// submission is past its submit window.
+func clearinghouseStaleCutoff() time.Time {
+	return time.Now().Add(-api.ClearinghouseSubmitWindow)
+}
+
+// MarkStale changes pending submissions created before cutoff to stale and
+// returns how many were changed.
+func (d clearinghouseUploadDaoImpl) MarkStale(ctx context.Context, cutoff time.Time) (int64, error) {
+	if err := d.requireQuerier(); err != nil {
+		return 0, err
+	}
+	return d.querier.MarkStaleClearinghouseUploads(ctx, cutoff)
+}
+
+// ListForPurge lists the submissions that are past their retention and not deleted yet.
+func (d clearinghouseUploadDaoImpl) ListForPurge(ctx context.Context, cutoffs ClearinghousePurgeCutoffs) ([]ClearinghouseUpload, error) {
+	if err := d.requireQuerier(); err != nil {
+		return nil, err
+	}
+	rows, err := d.querier.ListClearinghouseUploadsForPurge(ctx, store.ListClearinghouseUploadsForPurgeParams{
+		ProcessedCutoff:  cutoffs.ProcessedBefore,
+		StalePurgeCutoff: cutoffs.StaleCreatedBefore,
+		ExpiredCutoff:    cutoffs.ExpiredCreatedBefore,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ClearinghouseUpload, 0, len(rows))
+	for _, row := range rows {
+		upload, err := clearinghouseUploadFromStore(row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, upload)
+	}
+	return out, nil
+}
+
+// Purge deletes a submission's files and parsed packages, clears its error
+// message, and changes its status to deleted. The submission row is kept.
+// deleteObjects is called with the submission's files before the rows are
+// deleted; if it fails nothing is changed, so the purge can be retried.
+// Purging an already deleted submission does nothing.
+func (d clearinghouseUploadDaoImpl) Purge(ctx context.Context, uploadID uuid.UUID, deleteObjects func([]ClearinghouseUploadFile) error) error {
+	if err := d.requireQuerier(); err != nil {
+		return err
+	}
+	if d.pool == nil {
+		return fmt.Errorf("lightwell pool is not initialized")
+	}
+	tx, err := d.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	q := store.New(tx)
+	upload, err := q.GetClearinghouseUploadForUpdate(ctx, uploadID)
+	if err != nil {
+		return err
+	}
+	if upload.Status == api.ClearinghouseSubmissionStatusDeleted {
+		return nil
+	}
+	rows, err := q.ListClearinghouseUploadFiles(ctx, uploadID)
+	if err != nil {
+		return err
+	}
+	files, err := clearinghouseUploadFilesFromStore(rows)
+	if err != nil {
+		return err
+	}
+	if deleteObjects != nil {
+		if err := deleteObjects(files); err != nil {
+			return err
+		}
+	}
+	if err := q.DeleteClearinghouseUploadFiles(ctx, uploadID); err != nil {
+		return err
+	}
+	if err := q.DeleteClearinghouseUploadPackages(ctx, uploadID); err != nil {
+		return err
+	}
+	if err := q.MarkClearinghouseUploadDeleted(ctx, uploadID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func clearinghouseUploadFromStore(row store.ClearinghouseUpload) (ClearinghouseUpload, error) {
@@ -635,6 +753,7 @@ func clearinghouseUploadFromStore(row store.ClearinghouseUpload) (ClearinghouseU
 		ProcessedBy:        row.ProcessedBy,
 		PackageSummary:     packageSummary,
 		FindingsSummary:    findingsSummary,
+		DeletedAt:          row.DeletedAt,
 	}, nil
 }
 

@@ -85,6 +85,11 @@ WHERE (sqlc.narg(org_id)::text IS NULL OR org_id = sqlc.narg(org_id)::text)
     NOT sqlc.arg(restrict_org_ids)::bool
     OR org_id = ANY(sqlc.arg(org_ids)::text[])
   )
+  AND (
+    NOT sqlc.arg(hide_customer_only)::bool
+    OR NOT (status = 'stale' OR (status = 'deleted' AND submitted_at IS NULL))
+    OR org_id = sqlc.narg(customer_org_id)::text
+  )
 ORDER BY created_at DESC, uuid DESC
 LIMIT sqlc.arg(page_limit) OFFSET sqlc.arg(page_offset);
 
@@ -103,6 +108,11 @@ WHERE (sqlc.narg(org_id)::text IS NULL OR org_id = sqlc.narg(org_id)::text)
   AND (
     NOT sqlc.arg(restrict_org_ids)::bool
     OR org_id = ANY(sqlc.arg(org_ids)::text[])
+  )
+  AND (
+    NOT sqlc.arg(hide_customer_only)::bool
+    OR NOT (status = 'stale' OR (status = 'deleted' AND submitted_at IS NULL))
+    OR org_id = sqlc.narg(customer_org_id)::text
   );
 
 -- name: SubmitClearinghouseUpload :one
@@ -112,6 +122,7 @@ SET status = 'submitted',
     submitted_by = sqlc.arg(submitted_by)
 WHERE uuid = sqlc.arg(uuid)
     AND status = 'pending'
+    AND created_at >= sqlc.arg(stale_cutoff)
 RETURNING *;
 
 -- name: ProcessClearinghouseUpload :one
@@ -155,3 +166,32 @@ FROM clearinghouse_upload_packages
 WHERE clearinghouse_upload_uuid = sqlc.arg(clearinghouse_upload_uuid)
     AND (sqlc.narg(ecosystems)::text[] IS NULL OR ecosystem = ANY(sqlc.narg(ecosystems)::text[]))
     AND (sqlc.narg(valid_purl)::boolean IS NULL OR valid_purl = sqlc.narg(valid_purl)::boolean);
+
+-- name: MarkStaleClearinghouseUploads :execrows
+UPDATE clearinghouse_uploads
+SET status = 'stale'
+WHERE status = 'pending'
+    AND created_at < sqlc.arg(stale_cutoff);
+
+-- name: ListClearinghouseUploadsForPurge :many
+SELECT *
+FROM clearinghouse_uploads
+WHERE (status = 'processed' AND (processed_at < sqlc.arg(processed_cutoff)::timestamptz OR created_at < sqlc.arg(expired_cutoff)))
+    OR (status = 'stale' AND created_at < sqlc.arg(stale_purge_cutoff))
+    OR (status = 'submitted' AND created_at < sqlc.arg(expired_cutoff))
+ORDER BY created_at, uuid;
+
+-- name: DeleteClearinghouseUploadFiles :exec
+DELETE FROM clearinghouse_upload_files
+WHERE clearinghouse_upload_uuid = sqlc.arg(clearinghouse_upload_uuid);
+
+-- name: DeleteClearinghouseUploadPackages :exec
+DELETE FROM clearinghouse_upload_packages
+WHERE clearinghouse_upload_uuid = sqlc.arg(clearinghouse_upload_uuid);
+
+-- name: MarkClearinghouseUploadDeleted :exec
+UPDATE clearinghouse_uploads
+SET status = 'deleted',
+    deleted_at = NOW(),
+    error_message = NULL
+WHERE uuid = sqlc.arg(uuid);
