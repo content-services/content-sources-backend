@@ -28,9 +28,6 @@ func CleanupClearinghouseSubmissions(_ []string) {
 	}
 
 	result, err := clearinghouse.Cleanup(context.Background(), dao.GetDaoRegistry(db.DB).ClearinghouseUpload, s3Client, time.Now())
-	if err != nil {
-		log.Fatal().Err(err).Msg("Clearinghouse submissions cleanup failed")
-	}
 
 	logEvent := log.Info()
 	if result.Purged < result.ToPurge {
@@ -42,4 +39,9 @@ func CleanupClearinghouseSubmissions(_ []string) {
 		Int("purged", result.Purged).
 		Bool("purge_skipped", result.PurgeSkipped).
 		Msg("Finished clearinghouse submissions cleanup")
+
+	// Exit non-zero so a failed purge marks the job as failed, not just logs it.
+	if err != nil {
+		log.Fatal().Err(err).Msg("Clearinghouse submissions cleanup failed")
+	}
 }

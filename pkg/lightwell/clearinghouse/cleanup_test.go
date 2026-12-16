@@ -52,8 +52,52 @@ func TestCleanup(t *testing.T) {
 	s3Client.On("Delete", ctx, "uploads/b/submission.json").Return(errors.New("s3 down")).Once()
 
 	result, err := Cleanup(ctx, uploads, s3Client, now)
-	require.NoError(t, err)
+	// The failed purge is reported once the remaining submissions are processed.
+	require.Error(t, err)
+	assert.ErrorContains(t, err, failing.UUID.String())
+	assert.ErrorContains(t, err, "s3 down")
+	assert.NotContains(t, err.Error(), first.UUID.String())
+	assert.NotContains(t, err.Error(), last.UUID.String())
 	assert.Equal(t, CleanupResult{MarkedStale: 2, ToPurge: 3, Purged: 2}, result)
+}
+
+func TestCleanupAllPurged(t *testing.T) {
+	ctx := context.Background()
+	now := time.Now()
+	uploads := dao.NewMockClearinghouseUploadDao(t)
+	s3Client := s3_client.NewMockS3Client(t)
+	upload := dao.ClearinghouseUpload{UUID: uuid.New(), OrgID: "org"}
+
+	uploads.On("MarkStale", ctx, mock.Anything).Return(int64(0), nil).Once()
+	uploads.On("ListForPurge", ctx, mock.Anything).Return([]dao.ClearinghouseUpload{upload}, nil).Once()
+	uploads.On("Purge", ctx, upload.UUID, mock.Anything).Return(runPurge([]dao.ClearinghouseUploadFile{
+		{Filepath: "uploads/a/submission.json"},
+	})).Once()
+	s3Client.On("Delete", ctx, "uploads/a/submission.json").Return(nil).Once()
+
+	result, err := Cleanup(ctx, uploads, s3Client, now)
+	require.NoError(t, err)
+	assert.Equal(t, CleanupResult{ToPurge: 1, Purged: 1}, result)
+}
+
+func TestCleanupStopsOnCancelledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	uploads := dao.NewMockClearinghouseUploadDao(t)
+	s3Client := s3_client.NewMockS3Client(t)
+	first := dao.ClearinghouseUpload{UUID: uuid.New(), OrgID: "org"}
+	second := dao.ClearinghouseUpload{UUID: uuid.New(), OrgID: "org"}
+
+	uploads.On("MarkStale", ctx, mock.Anything).Return(int64(0), nil).Once()
+	uploads.On("ListForPurge", ctx, mock.Anything).Return([]dao.ClearinghouseUpload{first, second}, nil).Once()
+	// The context is cancelled during the first purge, so the second is never attempted.
+	uploads.On("Purge", ctx, first.UUID, mock.Anything).Return(func(context.Context, uuid.UUID, func([]dao.ClearinghouseUploadFile) error) error {
+		cancel()
+		return nil
+	}).Once()
+
+	result, err := Cleanup(ctx, uploads, s3Client, time.Now())
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Equal(t, CleanupResult{ToPurge: 2, Purged: 1}, result)
 }
 
 func TestCleanupWithoutS3(t *testing.T) {

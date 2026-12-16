@@ -4,6 +4,7 @@ package clearinghouse
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -25,7 +26,9 @@ type CleanupResult struct {
 // Cleanup marks pending submissions past their submit window as stale, then
 // purges the files and parsed packages of submissions past their retention.
 // The submission rows are kept. Purging is skipped when s3Client is nil.
-// A submission that fails to purge is logged and retried on the next run.
+// A submission that fails to purge is logged and retried on the next run; the
+// run continues with the remaining submissions and returns the joined purge
+// errors alongside the result. A cancelled context stops the run.
 func Cleanup(ctx context.Context, uploads dao.ClearinghouseUploadDao, s3Client s3_client.S3Client, now time.Time) (CleanupResult, error) {
 	var result CleanupResult
 	staleCutoff := now.Add(-api.ClearinghouseSubmitWindow)
@@ -50,7 +53,12 @@ func Cleanup(ctx context.Context, uploads dao.ClearinghouseUploadDao, s3Client s
 	}
 	result.ToPurge = len(toPurge)
 
+	var purgeErrs []error
 	for _, upload := range toPurge {
+		if err := ctx.Err(); err != nil {
+			purgeErrs = append(purgeErrs, fmt.Errorf("clearinghouse purge stopped: %w", err))
+			break
+		}
 		logger := log.Logger.With().Str("org_id", upload.OrgID).Str("clearinghouse_submission_uuid", upload.UUID.String()).Logger()
 		err := uploads.Purge(ctx, upload.UUID, func(files []dao.ClearinghouseUploadFile) error {
 			for _, file := range files {
@@ -63,9 +71,10 @@ func Cleanup(ctx context.Context, uploads dao.ClearinghouseUploadDao, s3Client s
 		})
 		if err != nil {
 			logger.Error().Err(err).Msg("error purging clearinghouse submission")
+			purgeErrs = append(purgeErrs, fmt.Errorf("error purging clearinghouse submission %s: %w", upload.UUID, err))
 			continue
 		}
 		result.Purged++
 	}
-	return result, nil
+	return result, errors.Join(purgeErrs...)
 }
