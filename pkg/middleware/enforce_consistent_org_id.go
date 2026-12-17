@@ -13,6 +13,13 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+const (
+	pythonPackageFileDownloadRoute = "/repositories/:uuid/python_packages/:name/:version/files/:filename"
+	npmPackageFileListRoute        = "/repositories/:uuid/javascript_packages/:scope/:name/:version/files"
+	npmPackageFileDownloadRoute    = npmPackageFileListRoute + "/:filename"
+	mavenPackageFileDownloadRoute  = "/repositories/:uuid/java_packages/:group/:name/:version/files/:filename"
+)
+
 // extractOrgIds extracts org_id values from a generic response structure
 // Handles both direct org_id fields and nested data arrays/objects
 func extractOrgIds(response map[string]any) []string {
@@ -141,6 +148,7 @@ func SkipEnforceConsistentOrgId(c echo.Context) bool {
 		// bypass response buffering/JSON inspection to preserve streaming bytes.
 		pythonPackageFileDownloadRoute,
 		mavenPackageFileDownloadRoute,
+		npmPackageFileDownloadRoute,
 	}
 	return utils.Contains(skipped, path) || skipClearinghouseOrgCheck(c, path)
 }

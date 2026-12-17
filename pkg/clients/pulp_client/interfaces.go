@@ -123,6 +123,9 @@ type PulpClient interface {
 	ListMavenPackageContent(ctx context.Context, repoHref, groupId, artifactId, baseVersion string) ([]zest.MavenMavenPackageResponse, error)
 	ListMavenPackageFiles(ctx context.Context, basePath, group, name, version string) ([]MavenPackageFile, error)
 
+	// npm inventory (caller supplies an authorized distribution base path)
+	ListNpmPackageFiles(ctx context.Context, basePath, scope, name, version string) ([]NpmPackageFile, error)
+
 	// Python content (one unit per distribution file)
 	ListPythonPackageContent(ctx context.Context, filters PythonPackageContentFilters, each func([]zest.PythonPythonPackageContentResponse) error) error
 

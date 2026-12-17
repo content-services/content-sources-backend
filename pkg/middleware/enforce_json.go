@@ -9,29 +9,30 @@ import (
 )
 
 const (
-	JSONMimeType                   = "application/json"
-	FormDataMimeType               = "multipart/form-data"
-	URLEncodedMimeType             = "application/x-www-form-urlencoded"
-	pythonPackageFileDownloadRoute = "/repositories/:uuid/python_packages/:name/:version/files/:filename"
-	mavenPackageFileDownloadRoute  = "/repositories/:uuid/java_packages/:group/:name/:version/files/:filename"
+	JSONMimeType       = "application/json"
+	FormDataMimeType   = "multipart/form-data"
+	URLEncodedMimeType = "application/x-www-form-urlencoded"
 )
 
+// hasNoBody reports whether an incoming server request carries no body.
+// HTTP/1.1 uses http.NoBody; HTTP/2 supplies a reader even when HEADERS ends
+// the stream, identified by ContentLength == 0. Unknown lengths (-1) are
+// treated as having a body.
+func hasNoBody(r *http.Request) bool {
+	return r.Body == nil || r.Body == http.NoBody || r.ContentLength == 0
+}
+
 func enforceJSONContentTypeSkipper(c echo.Context) bool {
-	// Downloads consume no request representation. In HTTP/2 even an empty
-	// GET has a non-NoBody reader, which the JSON body check would reject.
-	path := getPath(c)
-	if c.Request().Method == http.MethodGet && (path == pythonPackageFileDownloadRoute || path == mavenPackageFileDownloadRoute) {
-		return true
-	}
+	noBody := hasNoBody(c.Request())
 	contentType := c.Request().Header.Get("Content-Type")
 	if contentType != "" {
 		mediatype, _, err := mime.ParseMediaType(contentType)
 		if err != nil {
 			return false
 		}
-		return c.Request().Body == http.NoBody || mediatype == FormDataMimeType || mediatype == URLEncodedMimeType
+		return noBody || mediatype == FormDataMimeType || mediatype == URLEncodedMimeType
 	}
-	return c.Request().Body == http.NoBody
+	return noBody
 }
 
 func EnforceJSONContentType(next echo.HandlerFunc) echo.HandlerFunc {

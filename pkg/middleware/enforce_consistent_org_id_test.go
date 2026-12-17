@@ -123,3 +123,36 @@ func TestExtractOrgIdsVariousFormats(t *testing.T) {
 	orgIds5 := extractOrgIds(response5)
 	assert.Empty(t, orgIds5)
 }
+
+func TestOrgConsistencyNpmDownloadExemption(t *testing.T) {
+	for _, prefix := range []string{"/api/lightwell/v0.1", api.FullRootPath(), api.MajorRootPath()} {
+		for _, download := range []bool{false, true} {
+			path := "/repositories/:uuid/javascript_packages/:scope/:name/:version/files"
+			target := "/repositories/repo/javascript_packages/@fixture/package/version/files"
+			if download {
+				path += "/:filename"
+				target += "/package.tgz"
+			}
+			t.Run(prefix+path, func(t *testing.T) {
+				e := echo.New()
+				e.HTTPErrorHandler = config.CustomHTTPErrorHandler
+				e.Use(EnforceConsistentOrgId)
+				payload := `{"org_id":"another-private-org"}`
+				e.GET(prefix+path, func(c echo.Context) error {
+					return c.Blob(http.StatusOK, "application/octet-stream", []byte(payload))
+				})
+				req := httptest.NewRequest(http.MethodGet, prefix+target, nil)
+				req = req.WithContext(identity.WithIdentity(req.Context(), test_handler.MockIdentity))
+				rr := httptest.NewRecorder()
+				e.ServeHTTP(rr, req)
+				if download {
+					assert.Equal(t, http.StatusOK, rr.Code)
+					assert.Equal(t, payload, rr.Body.String())
+				} else {
+					assert.Equal(t, http.StatusInternalServerError, rr.Code, "list responses retain org inspection")
+					assert.NotContains(t, rr.Body.String(), "another-private-org")
+				}
+			})
+		}
+	}
+}

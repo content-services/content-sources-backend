@@ -145,6 +145,67 @@ transfer; it cannot change the committed status or append a JSON error.
 Range/resume and conditional downloads are unsupported: Range and conditional
 headers still receive a full `200`, without `206`, `304`, or `Accept-Ranges`.
 
+## npm file listing and downloads (LWLP-7284)
+
+The existing package file contract also supports npm under all three prefixes:
+`/api/lightwell/v0.1`, `/api/content-sources/v1.0`, and
+`/api/content-sources/v1`.
+
+```text
+GET /repositories/{uuid}/javascript_packages/{scope}/{name}/{version}/files
+GET /repositories/{uuid}/javascript_packages/{scope}/{name}/{version}/files/{filename}
+```
+
+Use `@scope` for scoped packages and `-` for unscoped packages. Scope and name
+remain separate path segments; percent-encode each segment once (`@` as `%40`,
+`+` as `%2B`). Send the exact full stored release, including its Lightwell suffix.
+Names are preserved exactly, without Python normalization or latest-build
+fallback. The package-detail tarball field and asynchronous mirror do not
+establish inventory or authorize a download.
+
+After repository visibility, origin, ecosystem and owner-domain checks, the
+adapter resolves one distribution snapshot and queries Pulp npm content by full
+package name. The current npm API has no version filter, so it reads every page
+for that name and selects the exact release locally. It rejects incomplete,
+conflicting or malformed inventories. The selected content unit is then queried
+through core's `content/` endpoint with the same repository snapshot filter.
+Tarball filenames and content paths come from that response's stored `artifacts`
+mapping. npm's `relative_path` is computed and can differ from the stored path
+for custom uploads or synced tarball names.
+
+Listing returns `data/meta/links` with the existing limit/offset and filename
+sorting conventions. Each file has `filename`, `category`, `packagetype`, `size`
+and `sha256`; unknown metadata is null. `.tgz` and `.tar.gz` are classified as
+packages; unfamiliar files remain `unknown` and downloadable when present in
+that exact npm inventory. Core artifact records supply size and SHA-256. npm
+SHA-1 `shasum` and SHA-512 `integrity` values are never presented as SHA-256.
+
+Downloads select one exact filename from the complete authorized inventory and
+reuse the bounded content transport and streaming behavior described above.
+They use the configured service credentials and origin, never a tarball URL or
+Pulp management credentials. Listing pagination does not limit file selection.
+The npm binary route receives the same narrow middleware exemptions as Python
+and Maven. npm file-listing GETs also skip request content-type validation so
+bodyless HTTP/2 requests need no `Content-Type` header. Identity, repository
+entitlement, read RBAC and terms still apply.
+
+Local Pulp core `3.123.1` / npm `0.11.0` validation on 15 December 2026 verified
+seven synthetic inventories and downloaded tarballs: two scopes plus an
+unscoped package sharing a basename, consecutive releases, and a literal `+`
+version suffix. Every size and SHA-256 matched the seeded bytes; a missing
+release returned no inventory. The existing local content guard required a
+synthetic identity header for these direct Pulp downloads. This is separate
+from the HTTP tests proving service Basic Auth, header isolation and complete
+streaming; it does not validate deployed gateway authentication or real producer
+release formats.
+
+Separately stored SBOM, OSV, VEX, provenance, signatures and checksum sidecars
+are not discovered or assigned to releases by this adapter. Their producer
+associations remain unverified. Record these gaps when assessing the parent
+scope; stage validation still needs real scoped/unscoped releases, service-auth
+content access and any security-artifact associations. npm remediation listing
+remains LWLP-7285.
+
 ## List, download, and verify SHA-256
 
 Use an authorized API session with repositories-read access and any required

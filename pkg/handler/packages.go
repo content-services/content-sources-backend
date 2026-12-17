@@ -41,6 +41,8 @@ func RegisterPackageRoutes(engine *echo.Group, daoReg *dao.DaoRegistry, tangClie
 	addRepoRoute(engine, http.MethodGet, "/repositories/:uuid/python_packages/:name/:version/files/:filename", ph.DownloadPythonPackageFile, rbac.RbacVerbRead, middleware...)
 	addRepoRoute(engine, http.MethodGet, "/repositories/:uuid/python_packages/:name", ph.GetPythonPackageVersions, rbac.RbacVerbRead, middleware...)
 	addRepoRoute(engine, http.MethodGet, "/repositories/:uuid/javascript_packages/:scope/:name/:version", ph.GetNpmPackageDetail, rbac.RbacVerbRead, middleware...)
+	addRepoRoute(engine, http.MethodGet, "/repositories/:uuid/javascript_packages/:scope/:name/:version/files", ph.ListNpmPackageFiles, rbac.RbacVerbRead, middleware...)
+	addRepoRoute(engine, http.MethodGet, "/repositories/:uuid/javascript_packages/:scope/:name/:version/files/:filename", ph.DownloadNpmPackageFile, rbac.RbacVerbRead, middleware...)
 	addRepoRoute(engine, http.MethodGet, "/repositories/:uuid/javascript_packages/:scope/:name", ph.GetNpmPackageVersions, rbac.RbacVerbRead, middleware...)
 }
 

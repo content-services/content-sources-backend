@@ -393,3 +393,7 @@ func TestMavenPackageFileDownloadOpenErrors(t *testing.T) {
 		})
 	}
 }
+
+func (f mavenDownloadClientFunc) OpenNpmPackageFile(context.Context, string, string, string, *int64) (*lightwell_content_client.FileResponse, error) {
+	return nil, errors.New("unexpected npm content request")
+}

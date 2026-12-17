@@ -423,7 +423,7 @@ func TestListMavenPackageFilesConflictingArtifactMetadata(t *testing.T) {
 		}})
 	})
 	files, err := client.ListMavenPackageFiles(context.Background(), mavenFileTestBase, mavenFileTestGroup, mavenFileTestName, mavenFileTestRelease)
-	require.ErrorContains(t, err, "conflicting Maven artifact metadata")
+	require.ErrorContains(t, err, "conflicting package artifact metadata")
 	assert.Nil(t, files)
 }
 
