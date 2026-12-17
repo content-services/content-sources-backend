@@ -9,13 +9,9 @@ import (
 )
 
 const (
-	JSONMimeType                   = "application/json"
-	FormDataMimeType               = "multipart/form-data"
-	URLEncodedMimeType             = "application/x-www-form-urlencoded"
-	pythonPackageFileDownloadRoute = "/repositories/:uuid/python_packages/:name/:version/files/:filename"
-	npmPackageFileListRoute        = "/repositories/:uuid/javascript_packages/:scope/:name/:version/files"
-	npmPackageFileDownloadRoute    = npmPackageFileListRoute + "/:filename"
-	mavenPackageFileDownloadRoute  = "/repositories/:uuid/java_packages/:group/:name/:version/files/:filename"
+	JSONMimeType       = "application/json"
+	FormDataMimeType   = "multipart/form-data"
+	URLEncodedMimeType = "application/x-www-form-urlencoded"
 )
 
 // hasNoBody reports whether an incoming server request carries no body.
