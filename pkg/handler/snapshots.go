@@ -18,6 +18,7 @@ import (
 	"github.com/content-services/content-sources-backend/pkg/tasks/queue"
 	"github.com/content-services/content-sources-backend/pkg/utils"
 	"github.com/labstack/echo/v4"
+	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 )
 
@@ -432,6 +433,12 @@ func (sh *SnapshotHandler) enqueueDeleteSnapshotsTask(c echo.Context, orgID, rep
 		logger.Error().Msg("error enqueuing task")
 		return err
 	}
+
+	log.Info().
+		Str("task_id", taskID.String()).
+		Str("repo_uuid", repoUUID).
+		Strs("snapshot_uuids", snapshotUUIDs).
+		Msg("enqueued delete-snapshots task")
 
 	return nil
 }
