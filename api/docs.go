@@ -263,7 +263,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "A comma separated list of Lens match buckets to filter on (exact, patch, minor, none)",
+                        "description": "A comma separated list of Lens match buckets to filter on (exact, patch, minor, major, none)",
                         "name": "match_view",
                         "in": "query"
                     },
@@ -6493,6 +6493,13 @@ const docTemplate = `{
                         }
                     ]
                 },
+                "ecosystem_coverage_counts": {
+                    "description": "Per-ecosystem package counts, in the same order as ecosystem_coverage_summary",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/api.EcosystemCoverageCounts"
+                    }
+                },
                 "ecosystem_coverage_percentages": {
                     "description": "Per-ecosystem percentages, in the same order as ecosystem_coverage_summary",
                     "type": "array",
@@ -6597,6 +6604,46 @@ const docTemplate = `{
                 "low": {
                     "description": "Lowest CVSS severity score among the package's CVEs",
                     "type": "number"
+                }
+            }
+        },
+        "api.EcosystemCoverageCounts": {
+            "type": "object",
+            "properties": {
+                "ecosystem": {
+                    "type": "string"
+                },
+                "exact": {
+                    "description": "Exact version match",
+                    "type": "integer"
+                },
+                "major": {
+                    "description": "Partial match through the major component",
+                    "type": "integer"
+                },
+                "major_higher": {
+                    "description": "User major is higher than every catalog major",
+                    "type": "integer"
+                },
+                "major_lower": {
+                    "description": "User major is lower than every catalog major",
+                    "type": "integer"
+                },
+                "minor": {
+                    "description": "Partial match through the minor component",
+                    "type": "integer"
+                },
+                "no_coverage": {
+                    "description": "Name is not in the catalog",
+                    "type": "integer"
+                },
+                "none": {
+                    "description": "Name is in the catalog and no closer segment applies",
+                    "type": "integer"
+                },
+                "patch": {
+                    "description": "Partial match through the patch component",
+                    "type": "integer"
                 }
             }
         },

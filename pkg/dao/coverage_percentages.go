@@ -64,6 +64,19 @@ func coveragePercentValues(counts coveragePercentCounts, total int) api.Ecosyste
 	}
 }
 
+func coverageCountValues(counts coveragePercentCounts) api.EcosystemCoverageCounts {
+	return api.EcosystemCoverageCounts{
+		Exact:       counts.exact,
+		Major:       counts.major,
+		Minor:       counts.minor,
+		Patch:       counts.patch,
+		MajorHigher: counts.majorHigher,
+		MajorLower:  counts.majorLower,
+		None:        counts.none,
+		NoCoverage:  counts.noCoverage,
+	}
+}
+
 // coveragePercentTenths returns each bucket in tenths of a percent.
 // When distribute is set, leftover tenths go to the largest remainder so the result sums to 100.0.
 // Equal remainders break toward the earlier bucket.
@@ -109,7 +122,12 @@ type coveragePackageCount struct {
 	Count        int
 }
 
-func (d coverageReportDaoImpl) ecosystemCoveragePercentages(ctx context.Context, reportUUID string, summary models.EcosystemCoverageSummary) ([]api.EcosystemCoveragePercentages, error) {
+type ecosystemCoverageBreakdown struct {
+	percentages []api.EcosystemCoveragePercentages
+	counts      []api.EcosystemCoverageCounts
+}
+
+func (d coverageReportDaoImpl) ecosystemCoverage(ctx context.Context, reportUUID string, summary models.EcosystemCoverageSummary) (ecosystemCoverageBreakdown, error) {
 	var rows []coveragePackageCount
 	err := d.db.WithContext(ctx).
 		Model(&models.CoverageReportPackage{}).
@@ -118,7 +136,7 @@ func (d coverageReportDaoImpl) ecosystemCoveragePercentages(ctx context.Context,
 		Group("ecosystem, match_status, match_segment").
 		Scan(&rows).Error
 	if err != nil {
-		return nil, d.toApiError(err)
+		return ecosystemCoverageBreakdown{}, d.toApiError(err)
 	}
 
 	byEcosystem := map[string]coveragePercentCounts{}
@@ -129,9 +147,13 @@ func (d coverageReportDaoImpl) ecosystemCoveragePercentages(ctx context.Context,
 	}
 
 	percentages := make([]api.EcosystemCoveragePercentages, len(summary))
+	counts := make([]api.EcosystemCoverageCounts, len(summary))
 	for i, entry := range summary {
-		percentages[i] = coveragePercentValues(byEcosystem[entry.Ecosystem], entry.Total)
+		bucket := byEcosystem[entry.Ecosystem]
+		percentages[i] = coveragePercentValues(bucket, entry.Total)
 		percentages[i].Ecosystem = entry.Ecosystem
+		counts[i] = coverageCountValues(bucket)
+		counts[i].Ecosystem = entry.Ecosystem
 	}
-	return percentages, nil
+	return ecosystemCoverageBreakdown{percentages: percentages, counts: counts}, nil
 }

@@ -3,8 +3,14 @@ package dao
 import (
 	"testing"
 
+	"github.com/content-services/content-sources-backend/pkg/api"
 	"github.com/stretchr/testify/assert"
 )
+
+func TestCoverageCountValuesKeepsEachPackage(t *testing.T) {
+	got := coverageCountValues(coveragePercentCounts{exact: 4999, patch: 1})
+	assert.Equal(t, api.EcosystemCoverageCounts{Exact: 4999, Patch: 1}, got)
+}
 
 func TestCoveragePercentValuesZeroTotal(t *testing.T) {
 	got := coveragePercentValues(coveragePercentCounts{exact: 1}, 0)
