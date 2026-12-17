@@ -426,6 +426,10 @@ func (sDao *snapshotDaoImpl) SoftDelete(ctx context.Context, snapUUID string) er
 		if err != nil {
 			return err
 		}
+		log.Info().
+			Str("snapshot_uuid", snapUUID).
+			Str("repo_config_uuid", snap.RepositoryConfigurationUUID).
+			Msg("soft-deleted snapshot")
 	}
 	return nil
 }
@@ -454,6 +458,12 @@ func (sDao *snapshotDaoImpl) BulkDelete(ctx context.Context, uuids []string) []e
 		}
 		return err
 	})
+
+	if len(errs) == 0 {
+		log.Info().
+			Strs("snapshot_uuids", uuids).
+			Msg("soft-deleted snapshots")
+	}
 
 	return errs
 }
