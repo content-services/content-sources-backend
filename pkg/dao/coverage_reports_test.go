@@ -152,6 +152,13 @@ func (s *CoverageReportDaoSuite) TestFetchCoveragePercentages() {
 	require.NoError(s.T(), err)
 	require.Len(s.T(), resp.EcosystemCoveragePercentages, 3)
 
+	require.Len(s.T(), resp.EcosystemCoverageCounts, 3)
+	assert.Equal(s.T(), api.EcosystemCoverageCounts{
+		Ecosystem: "Java", Exact: 2, Major: 1, Minor: 1, Patch: 1, None: 1, NoCoverage: 1,
+	}, resp.EcosystemCoverageCounts[0])
+	assert.Equal(s.T(), api.EcosystemCoverageCounts{Ecosystem: "JavaScript", NoCoverage: 1}, resp.EcosystemCoverageCounts[1])
+	assert.Equal(s.T(), api.EcosystemCoverageCounts{Ecosystem: "Python"}, resp.EcosystemCoverageCounts[2])
+
 	java := resp.EcosystemCoveragePercentages[0]
 	assert.Equal(s.T(), "Java", java.Ecosystem)
 	assert.InDelta(s.T(), 28.5, java.Exact, 0.001)

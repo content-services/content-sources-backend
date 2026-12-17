@@ -17,6 +17,7 @@ type CoverageReportResponse struct {
 	PartialMatches               int                            `json:"partial_matches"`                // Number of packages with name found but not version
 	Unmatched                    int                            `json:"unmatched"`                      // Number of packages with name not found
 	EcosystemCoverageSummary     []EcosystemCoverageSummary     `json:"ecosystem_coverage_summary"`     // Per-ecosystem breakdown
+	EcosystemCoverageCounts      []EcosystemCoverageCounts      `json:"ecosystem_coverage_counts"`      // Per-ecosystem package counts, in the same order as ecosystem_coverage_summary
 	EcosystemCoveragePercentages []EcosystemCoveragePercentages `json:"ecosystem_coverage_percentages"` // Per-ecosystem percentages, in the same order as ecosystem_coverage_summary
 	CveSummary                   CveCount                       `json:"cve_summary"`                    // Count of CVEs fixed in remediated repos across covered packages, by severity
 	AnalysisTaskError            string                         `json:"analysis_task_error,omitempty"`  // Error if coverage analysis task failed
@@ -45,6 +46,19 @@ type EcosystemCoverageSummary struct {
 	ExactMatches   int    `json:"exact_matches"`
 	PartialMatches int    `json:"partial_matches"`
 	Unmatched      int    `json:"unmatched"`
+}
+
+// EcosystemCoverageCounts is the number of packages in one ecosystem in each coverage bucket.
+type EcosystemCoverageCounts struct {
+	Ecosystem   string `json:"ecosystem"`
+	Exact       int    `json:"exact"`        // Exact version match
+	Major       int    `json:"major"`        // Partial match through the major component
+	Minor       int    `json:"minor"`        // Partial match through the minor component
+	Patch       int    `json:"patch"`        // Partial match through the patch component
+	MajorHigher int    `json:"major_higher"` // User major is higher than every catalog major
+	MajorLower  int    `json:"major_lower"`  // User major is lower than every catalog major
+	None        int    `json:"none"`         // Name is in the catalog and no closer segment applies
+	NoCoverage  int    `json:"no_coverage"`  // Name is not in the catalog
 }
 
 // EcosystemCoveragePercentages is the share of one ecosystem's packages in each coverage bucket.

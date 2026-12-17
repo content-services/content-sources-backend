@@ -122,11 +122,12 @@ func (d coverageReportDaoImpl) Fetch(ctx context.Context, orgID string, uuid str
 	if report.EcosystemCoverageSummary == nil {
 		return resp, nil
 	}
-	percentages, err := d.ecosystemCoveragePercentages(ctx, report.UUID, *report.EcosystemCoverageSummary)
+	coverage, err := d.ecosystemCoverage(ctx, report.UUID, *report.EcosystemCoverageSummary)
 	if err != nil {
 		return api.CoverageReportResponse{}, err
 	}
-	resp.EcosystemCoveragePercentages = percentages
+	resp.EcosystemCoveragePercentages = coverage.percentages
+	resp.EcosystemCoverageCounts = coverage.counts
 	return resp, nil
 }
 
@@ -150,11 +151,12 @@ func (d coverageReportDaoImpl) List(ctx context.Context, orgID string, createdBy
 	for i, r := range reports {
 		resp := d.modelToResponse(r)
 		if r.EcosystemCoverageSummary != nil {
-			percentages, err := d.ecosystemCoveragePercentages(ctx, r.UUID, *r.EcosystemCoverageSummary)
+			coverage, err := d.ecosystemCoverage(ctx, r.UUID, *r.EcosystemCoverageSummary)
 			if err != nil {
-				return api.CoverageReportCollectionResponse{}, 0, d.toApiError(err)
+				return api.CoverageReportCollectionResponse{}, 0, err
 			}
-			resp.EcosystemCoveragePercentages = percentages
+			resp.EcosystemCoveragePercentages = coverage.percentages
+			resp.EcosystemCoverageCounts = coverage.counts
 		}
 		data[i] = resp
 	}
