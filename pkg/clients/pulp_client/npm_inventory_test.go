@@ -54,7 +54,7 @@ func serveNpmStoredFile(t *testing.T, w http.ResponseWriter, r *http.Request, ro
 	return true
 }
 
-func TestListNpmPackageFilesExactScopeReleasePaginationAndMetadata(t *testing.T) {
+func TestListNpmPackageFilesExactScopeReleaseAndMetadata(t *testing.T) {
 	for _, scope := range []string{"-", "@one", "@two"} {
 		t.Run(scope, func(t *testing.T) {
 			name := "fixture"
@@ -62,13 +62,11 @@ func TestListNpmPackageFilesExactScopeReleasePaginationAndMetadata(t *testing.T)
 				name = scope + "/" + name
 			}
 			rows := []map[string]any{
-				npmInventoryRow(name, "1.0.0-rhlw.1", "old", name+"/-/fixture-1.0.0-rhlw.1.tgz"),
 				// The npm serializer computes this canonical path even when the
 				// ContentArtifact is stored under a different filename.
 				npmInventoryRow(name, "1.0.0-rhlw.2+build", "wanted", name+"/-/fixture-1.0.0-rhlw.2+build.tgz"),
-				npmInventoryRow(name, "1.0.0-rhlw.3", "new", name+"/-/fixture-1.0.0-rhlw.3.tgz"),
 			}
-			rows[1]["artifact"] = npmTestCore + "wanted/"
+			rows[0]["artifact"] = npmTestCore + "wanted/"
 			var offsets []string
 			mappings, metadata, stored := 0, 0, 0
 			client := pythonInventoryTestClient(t, func(w http.ResponseWriter, r *http.Request) {
@@ -76,7 +74,7 @@ func TestListNpmPackageFilesExactScopeReleasePaginationAndMetadata(t *testing.T)
 					mappings++
 					return
 				}
-				if serveNpmStoredFile(t, w, r, rows[1], name+"/-/custom-discovered-name.tgz") {
+				if serveNpmStoredFile(t, w, r, rows[0], name+"/-/custom-discovered-name.tgz") {
 					stored++
 					return
 				}
@@ -87,7 +85,7 @@ func TestListNpmPackageFilesExactScopeReleasePaginationAndMetadata(t *testing.T)
 					assert.Equal(t, npmTestSnapshot, q.Get("repository_version"))
 					assert.Equal(t, "pulp_created,pk", q.Get("ordering"))
 					assert.Equal(t, "100", q.Get("limit"))
-					assert.NotContains(t, q, "version", "Pulp npm has no version filter")
+					assert.Equal(t, "1.0.0-rhlw.2+build", q.Get("version"))
 					assert.ElementsMatch(t, []string{"pulp_href", "artifact", "name", "version"}, q["fields"])
 					offset, err := strconv.Atoi(q.Get("offset"))
 					require.NoError(t, err)
@@ -107,7 +105,7 @@ func TestListNpmPackageFilesExactScopeReleasePaginationAndMetadata(t *testing.T)
 			files, err := client.ListNpmPackageFiles(context.Background(), npmTestBase, scope, "fixture", "1.0.0-rhlw.2+build")
 			require.NoError(t, err)
 			require.Len(t, files, 1)
-			assert.Equal(t, []string{"0", "1", "2"}, offsets)
+			assert.Equal(t, []string{"0"}, offsets, "do not scan unrelated releases")
 			assert.Equal(t, 1, mappings)
 			assert.Equal(t, 1, metadata)
 			assert.Equal(t, 1, stored, "resolve only the exact release's stored path")
@@ -121,12 +119,54 @@ func TestListNpmPackageFilesExactScopeReleasePaginationAndMetadata(t *testing.T)
 	}
 }
 
+func TestListNpmPackageFilesRequestedReleasePagination(t *testing.T) {
+	for _, version := range []string{"1.0.0-rhlw.1", "1.0.0-rhlw.2", "1.0.0-rhlw.2+build.1", "1.0.0-rhlw.2+build.2"} {
+		t.Run(version, func(t *testing.T) {
+			rows := []map[string]any{
+				npmInventoryRow("fixture", version, "one", "fixture/-/one.tgz"),
+				npmInventoryRow("fixture", version, "two", "fixture/-/two.tgz"),
+			}
+			var offsets []string
+			client := pythonInventoryTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+				if serveNpmFileMapping(t, w, r) {
+					return
+				}
+				if r.URL.Path == npmTestStored {
+					row := rows[0]
+					if r.URL.Query().Get("pulp_href__in") == rows[1]["pulp_href"] {
+						row = rows[1]
+					}
+					serveNpmStoredFile(t, w, r, row, fmt.Sprint(row["relative_path"]))
+					return
+				}
+				require.Equal(t, npmTestContent, r.URL.Path)
+				q := r.URL.Query()
+				assert.Equal(t, "fixture", q.Get("name"))
+				assert.Equal(t, version, q.Get("version"))
+				assert.Equal(t, npmTestSnapshot, q.Get("repository_version"))
+				offset, err := strconv.Atoi(q.Get("offset"))
+				require.NoError(t, err)
+				require.Less(t, offset, len(rows))
+				offsets = append(offsets, q.Get("offset"))
+				writePythonInventoryJSON(t, w, map[string]any{"count": len(rows), "results": rows[offset : offset+1]})
+			})
+			files, err := client.ListNpmPackageFiles(t.Context(), npmTestBase, "-", "fixture", version)
+			require.NoError(t, err)
+			require.Len(t, files, 2)
+			assert.Equal(t, []string{"0", "1"}, offsets)
+			assert.Equal(t, "one.tgz", files[0].Filename)
+			assert.Equal(t, "two.tgz", files[1].Filename)
+		})
+	}
+}
+
 func TestListNpmPackageFilesRejectsInvalidRecordsAndPaths(t *testing.T) {
 	for _, tc := range []struct {
 		field string
 		value string
 	}{
 		{"name", "@other/fixture"}, {"name", "fixture"}, {"version", ""}, {"pulp_href", ""},
+		{"version", "1.0.0-rhlw.1"}, {"version", "1.0.0-rhlw.3"}, {"version", "1.0.0-rhlw.2+build"},
 		{"relative_path", ""}, {"relative_path", "../file.tgz"}, {"relative_path", "/absolute/file.tgz"},
 		{"relative_path", "@one//file.tgz"}, {"relative_path", "@one/./file.tgz"}, {"relative_path", "@one/../file.tgz"},
 		{"relative_path", "@one/"}, {"relative_path", "https://untrusted.invalid/file.tgz"},
@@ -225,19 +265,22 @@ func TestListNpmPackageFilesFailsClosedOnIncompleteInventory(t *testing.T) {
 func TestListNpmPackageFilesUnknownMetadataAndMissingRelease(t *testing.T) {
 	for _, wanted := range []bool{false, true} {
 		t.Run(strconv.FormatBool(wanted), func(t *testing.T) {
-			row := npmInventoryRow("fixture", "1.0.0-rhlw.1", "one", "fixture/-/one.tgz")
+			row := npmInventoryRow("fixture", "1.0.0-rhlw.2", "one", "fixture/-/one.tgz")
 			// A SHA-1 shasum and SRI value must never become SHA-256.
 			row["shasum"] = strings.Repeat("a", 40)
 			row["integrity"] = "sha512-not-a-sha256"
-			if wanted {
-				row["version"] = "1.0.0-rhlw.2"
-			}
 			client := pythonInventoryTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 				if serveNpmStoredFile(t, w, r, row, fmt.Sprint(row["relative_path"])) {
 					return
 				}
 				if !serveNpmFileMapping(t, w, r) {
-					writePythonInventoryJSON(t, w, map[string]any{"count": 1, "results": []map[string]any{row}})
+					assert.Equal(t, npmTestContent, r.URL.Path)
+					assert.Equal(t, "1.0.0-rhlw.2", r.URL.Query().Get("version"))
+					rows := []map[string]any{}
+					if wanted {
+						rows = append(rows, row)
+					}
+					writePythonInventoryJSON(t, w, map[string]any{"count": len(rows), "results": rows})
 				}
 			})
 			files, err := client.ListNpmPackageFiles(context.Background(), npmTestBase, "-", "fixture", "1.0.0-rhlw.2")
@@ -319,6 +362,9 @@ func TestNpmStoredTarballPathDownloadsDiscoveredBytes(t *testing.T) {
 		}
 		switch r.URL.Path {
 		case npmTestContent:
+			assert.Equal(t, "@one/fixture", r.URL.Query().Get("name"))
+			assert.Equal(t, "1.0.0", r.URL.Query().Get("version"))
+			assert.Equal(t, npmTestSnapshot, r.URL.Query().Get("repository_version"))
 			writePythonInventoryJSON(t, w, map[string]any{"count": 1, "results": []map[string]any{row}})
 		case npmTestCore:
 			writePythonInventoryJSON(t, w, map[string]any{"count": 1, "results": []map[string]any{{"pulp_href": row["artifact"], "file": "private/blob", "size": len(payload), "sha256": checksum}}})

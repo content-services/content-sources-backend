@@ -15,8 +15,8 @@ import (
 type NpmPackageFile = PackageFile
 
 // ListNpmPackageFiles discovers files for an exact scoped name and full release
-// in an authorized distribution. Pulp npm supports a name filter, but no version
-// filter: read every page in one repository snapshot before selecting the release.
+// in an authorized distribution. Filter by full name and literal version within
+// one repository snapshot, rejecting records outside the requested release.
 // Never synthesize a tarball path or follow inventory URLs. Size and SHA-256 come
 // only from core artifact metadata; npm shasum/integrity are different algorithms.
 func (r *pulpDaoImpl) ListNpmPackageFiles(ctx context.Context, basePath, scope, name, version string) ([]NpmPackageFile, error) {
@@ -37,7 +37,7 @@ func (r *pulpDaoImpl) ListNpmPackageFiles(ctx context.Context, basePath, scope, 
 	var offset, total int32
 	for {
 		page, resp, err := client.ContentPackagesAPI.ContentNpmPackagesList(ctx, r.domainName).
-			RepositoryVersion(versionHref).Name(fullName).Ordering([]string{"pulp_created", "pk"}).
+			RepositoryVersion(versionHref).Name(fullName).Version(version).Ordering([]string{"pulp_created", "pk"}).
 			Fields([]string{"pulp_href", "artifact", "name", "version"}).
 			Limit(packageFilePageSize).Offset(offset).Execute()
 		if err != nil {
@@ -61,8 +61,8 @@ func (r *pulpDaoImpl) ListNpmPackageFiles(ctx context.Context, basePath, scope, 
 		}
 		previousCount := len(byContent)
 		for _, row := range page.Results {
-			if row.GetName() != fullName || !validPackageInventorySegment(row.GetVersion()) || row.GetPulpHref() == "" {
-				return nil, fmt.Errorf("npm inventory record does not match the requested package or has no identity")
+			if row.GetName() != fullName || row.GetVersion() != version || row.GetPulpHref() == "" {
+				return nil, fmt.Errorf("npm inventory record does not match the requested release or has no identity")
 			}
 			if previous, exists := byContent[row.GetPulpHref()]; exists {
 				if previous.GetName() != row.GetName() || previous.GetVersion() != row.GetVersion() ||
@@ -72,9 +72,6 @@ func (r *pulpDaoImpl) ListNpmPackageFiles(ctx context.Context, basePath, scope, 
 				continue
 			}
 			byContent[row.GetPulpHref()] = row
-			if row.GetVersion() != version {
-				continue
-			}
 			files = append(files, NpmPackageFile{PulpHref: row.GetPulpHref(), Artifact: row.GetArtifact()})
 		}
 		if len(page.Results) > 0 && len(byContent) == previousCount {
