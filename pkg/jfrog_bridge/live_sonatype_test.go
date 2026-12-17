@@ -81,7 +81,7 @@ func TestLocalPublish_SonatypeSpringCore(t *testing.T) {
 	keys := sonatypeExpectedKeys(t, ctx, registry, rem)
 	cleanupSonatypeDelivery(t, ctx, cfg, keys)
 
-	t.Log("pipeline: fetch(local testdata) -> SBOM+VEX -> upload(S3) -> verify")
+	t.Log("pipeline: fetch(local testdata) -> SBOM+VEX -> upload(S3)")
 	err = handler.Process(ctx, rem)
 	require.NoError(t, err)
 
@@ -120,7 +120,7 @@ func TestLivePublish_SonatypeSpringCore(t *testing.T) {
 	keys := sonatypeExpectedKeys(t, ctx, registry, rem)
 	cleanupSonatypeDelivery(t, ctx, cfg, keys)
 
-	t.Log("pipeline: fetch(packages.redhat.com) -> SBOM+VEX -> upload(S3) -> verify")
+	t.Log("pipeline: fetch(packages.redhat.com) -> SBOM+VEX -> upload(S3)")
 	err = handler.Process(ctx, rem)
 	require.NoError(t, err)
 

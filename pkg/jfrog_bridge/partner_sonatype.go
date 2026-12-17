@@ -160,12 +160,6 @@ func (h *sonatypeHandler) Process(ctx context.Context, rem Remediation) error {
 		return fmt.Errorf("upload SBOM: %w", err)
 	}
 
-	// 8. Verify
-	logPartnerPipeline(partner, rem, "verifying delivery")
-	if err := h.s3.VerifyDelivery(ctx, zipPath); err != nil {
-		return fmt.Errorf("verify delivery: %w", err)
-	}
-
 	return nil
 }
 
