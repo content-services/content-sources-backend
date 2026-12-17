@@ -90,6 +90,8 @@ WHERE r.origin = 'lightwell'
                     THEN lightwell_normalize_python_name(la.package_name)
                         = lightwell_normalize_python_name(p.name)
                     WHEN r.content_type = 'maven' THEN la.package_name = p.package_group || ':' || p.name
+                    WHEN r.content_type = 'npm' THEN la.package_name =
+                        CASE WHEN p.package_group IN ('', '-') THEN p.name ELSE p.package_group || '/' || p.name END
                     ELSE la.package_name = p.name
                 END
                 AND sqlc.narg(resolves_cve_id)::text = ANY(la.upstream)
@@ -107,6 +109,8 @@ WHERE r.origin = 'lightwell'
                         THEN lightwell_normalize_python_name(la.package_name)
                             = lightwell_normalize_python_name(p.name)
                         WHEN r.content_type = 'maven' THEN la.package_name = p.package_group || ':' || p.name
+                        WHEN r.content_type = 'npm' THEN la.package_name =
+                            CASE WHEN p.package_group IN ('', '-') THEN p.name ELSE p.package_group || '/' || p.name END
                         ELSE la.package_name = p.name
                     END
                     AND sqlc.narg(vulnerable_to_cve_id)::text = ANY(la.upstream)
@@ -118,6 +122,8 @@ WHERE r.origin = 'lightwell'
                         THEN lightwell_normalize_python_name(la.package_name)
                             = lightwell_normalize_python_name(p.name)
                         WHEN r.content_type = 'maven' THEN la.package_name = p.package_group || ':' || p.name
+                        WHEN r.content_type = 'npm' THEN la.package_name =
+                            CASE WHEN p.package_group IN ('', '-') THEN p.name ELSE p.package_group || '/' || p.name END
                         ELSE la.package_name = p.name
                     END
                     AND sqlc.narg(vulnerable_to_cve_id)::text = ANY(la.upstream)

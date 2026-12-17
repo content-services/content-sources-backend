@@ -30,13 +30,13 @@ func RegisterLightwellRemediationRoutes(engine *echo.Group, daoReg *dao.DaoRegis
 // listRemediations godoc
 // @Summary      List remediated package releases and their recorded advisories
 // @ID           listLightwellNetworkRemediations
-// @Description  List exact, currently mirrored Python or Maven releases in remediated or predisclosure repositories and their explicitly associated advisories. Empty advisories means no associations are recorded; it does not establish that a release is vulnerability-free or has no patches. Associations do not carry into later builds. Results are ordered by repository UUID, package name (normalized for Python, groupId:artifactId for Maven), and full release version. Count and pagination apply to releases. A CVE filter selects releases and preserves all their associated advisories.
+// @Description  List exact, currently mirrored Python, Maven or npm releases in remediated or predisclosure repositories and their explicitly associated advisories. Empty advisories means no associations are recorded; it does not establish that a release is vulnerability-free or has no patches. Associations do not carry into later builds. Results are ordered by repository UUID, package name (normalized for Python, groupId:artifactId for Maven, @scope/name or unscoped name for npm), and full release version. Count and pagination apply to releases. A CVE filter selects releases and preserves all their associated advisories.
 // @Tags         lightwell
 // @Accept       json
 // @Produce      json
 // @Param        repository_uuid  query  string  false  "Filter by repository configuration UUID" format(uuid)
-// @Param        ecosystem        query  string  false  "Filter by ecosystem" Enums(python,maven) default(python)
-// @Param        package_name     query  string  false  "Filter by exact package name: PEP 503 normalization for Python; case-sensitive groupId:artifactId for Maven"
+// @Param        ecosystem        query  string  false  "Filter by ecosystem" Enums(python,maven,npm) default(python)
+// @Param        package_name     query  string  false  "Filter by exact package name: PEP 503 normalization for Python; case-sensitive groupId:artifactId for Maven; case-sensitive @scope/name or unscoped name for npm (URL-encode query values)"
 // @Param        upstream_version query  string  false  "Filter by exact upstream version"
 // @Param        release_version  query  string  false  "Filter by exact full release version, including the rebuild suffix"
 // @Param        cve_id           query  string  false  "Select releases with an advisory containing this exact upstream CVE identifier"
@@ -73,8 +73,8 @@ func (h *LightwellRemediationHandler) listRemediations(c echo.Context) error {
 	if ecosystem == "" {
 		ecosystem = config.ContentTypePython
 	}
-	if ecosystem != config.ContentTypePython && ecosystem != config.ContentTypeMaven {
-		return ce.NewErrorResponse(http.StatusBadRequest, "Invalid ecosystem filter", "only python and maven are supported")
+	if ecosystem != config.ContentTypePython && ecosystem != config.ContentTypeMaven && ecosystem != config.ContentTypeNpm {
+		return ce.NewErrorResponse(http.StatusBadRequest, "Invalid ecosystem filter", "only python, maven and npm are supported")
 	}
 	if repositoryUUID != "" {
 		id, err := uuid.Parse(repositoryUUID)

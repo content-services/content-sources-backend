@@ -415,18 +415,21 @@ func TestRemediationsConflictingUpstreamVersions(t *testing.T) {
 }
 
 func TestRemediationsRepositoryVisibility(t *testing.T) {
-	for _, ecosystem := range []string{config.ContentTypePython, config.ContentTypeMaven} {
+	for _, ecosystem := range []string{config.ContentTypePython, config.ContentTypeMaven, config.ContentTypeNpm} {
 		t.Run(ecosystem, func(t *testing.T) {
 			excludedEcosystem := config.ContentTypeMaven
 			if ecosystem == config.ContentTypeMaven {
 				excludedEcosystem = config.ContentTypePython
 			}
-			packageName := "demo"
-			if ecosystem == config.ContentTypeMaven {
-				packageName = "org.example:demo"
+			packageName, group := "demo", ""
+			switch ecosystem {
+			case config.ContentTypeMaven:
+				packageName, group = "org.example:demo", "org.example"
+			case config.ContentTypeNpm:
+				packageName, group = "@example/demo", "@example"
 			}
 			f := newRemediationFixture(t)
-			if ecosystem == config.ContentTypeMaven {
+			if ecosystem != config.ContentTypePython {
 				f.repo = f.repository(ecosystem, "remediated", config.OriginLightwell, config.LightwellOrg, f.feature)
 			}
 			options := func() ListLightwellRemediationsOptions {
@@ -435,26 +438,26 @@ func TestRemediationsRepositoryVisibility(t *testing.T) {
 				return o
 			}
 
-			f.packagesWithGroup(f.repo, "org.example", "demo", "1.0+rhlw.1")
+			f.packagesWithGroup(f.repo, group, "demo", "1.0+rhlw.1")
 			predisclosure := f.repository(ecosystem, "predisclosure", config.OriginLightwell, config.LightwellOrg, f.feature)
-			f.packagesWithGroup(predisclosure, "org.example", "demo", "1.0+rhlw.2")
+			f.packagesWithGroup(predisclosure, group, "demo", "1.0+rhlw.2")
 			f.advisory(predisclosure, packageName, "predisclosure-fix", []string{"1.0+rhlw.2"}, []string{"CVE-2026-1234"})
 			for _, tc := range []struct{ ecosystem, security, origin, org, feature string }{
 				{ecosystem, "validated", config.OriginLightwell, config.LightwellOrg, f.feature},
 				{ecosystem, "predisclosure", config.OriginLightwell, config.LightwellOrg, f.feature + "-other"},
 				{excludedEcosystem, "remediated", config.OriginLightwell, config.LightwellOrg, f.feature},
-				{config.ContentTypeNpm, "remediated", config.OriginLightwell, config.LightwellOrg, f.feature},
+				{"unsupported", "remediated", config.OriginLightwell, config.LightwellOrg, f.feature},
 				{ecosystem, "remediated", config.OriginExternal, config.LightwellOrg, f.feature},
 				{ecosystem, "remediated", config.OriginLightwell, config.LightwellOrg, f.feature + "-other"},
 			} {
 				repo := f.repository(tc.ecosystem, tc.security, tc.origin, tc.org, tc.feature)
-				f.packagesWithGroup(repo, "org.example", "demo", "1.0+rhlw.1")
+				f.packagesWithGroup(repo, group, "demo", "1.0+rhlw.1")
 			}
 			deleted := f.repository(ecosystem, "remediated", config.OriginLightwell, config.LightwellOrg, f.feature)
-			f.packagesWithGroup(deleted, "org.example", "demo", "1.0+rhlw.1")
+			f.packagesWithGroup(deleted, group, "demo", "1.0+rhlw.1")
 			f.exec(`UPDATE repository_configurations SET deleted_at = NOW() WHERE uuid = $1`, deleted)
 			demo := f.repository(ecosystem, "remediated", config.OriginLightwell, config.LightwellDemoOrg, f.feature)
-			f.packagesWithGroup(demo, "org.example", "demo", "1.0+rhlw.1")
+			f.packagesWithGroup(demo, group, "demo", "1.0+rhlw.1")
 			rows := f.list(options(), 2)
 			require.Len(t, rows, 2)
 			assert.ElementsMatch(t, []string{f.repo, predisclosure}, []string{rows[0].RepositoryUUID, rows[1].RepositoryUUID})
@@ -484,19 +487,22 @@ func TestRemediationsRepositoryVisibility(t *testing.T) {
 }
 
 func TestRemediationsIgnoredRepositories(t *testing.T) {
-	for _, ecosystem := range []string{config.ContentTypePython, config.ContentTypeMaven} {
+	for _, ecosystem := range []string{config.ContentTypePython, config.ContentTypeMaven, config.ContentTypeNpm} {
 		t.Run(ecosystem, func(t *testing.T) {
-			packageName := "demo"
-			if ecosystem == config.ContentTypeMaven {
-				packageName = "org.example:demo"
+			packageName, group := "demo", ""
+			switch ecosystem {
+			case config.ContentTypeMaven:
+				packageName, group = "org.example:demo", "org.example"
+			case config.ContentTypeNpm:
+				packageName, group = "@example/demo", "@example"
 			}
 			f := newRemediationFixture(t)
-			if ecosystem == config.ContentTypeMaven {
+			if ecosystem != config.ContentTypePython {
 				f.repo = f.repository(ecosystem, "remediated", config.OriginLightwell, config.LightwellOrg, f.feature)
 			}
 			visible := f.repository(ecosystem, "remediated", config.OriginLightwell, config.LightwellOrg, f.feature)
 			for _, repo := range []string{f.repo, visible} {
-				f.packagesWithGroup(repo, "org.example", "demo", "1.0+rhlw.1")
+				f.packagesWithGroup(repo, group, "demo", "1.0+rhlw.1")
 				f.advisory(repo, packageName, "A", []string{"1.0+rhlw.1"}, []string{"CVE-2026-1234"})
 			}
 			demo := f.repository(ecosystem, "remediated", config.OriginLightwell, config.LightwellDemoOrg, f.feature)
@@ -506,7 +512,7 @@ func TestRemediationsIgnoredRepositories(t *testing.T) {
 				return o
 			}
 
-			f.packagesWithGroup(demo, "org.example", "demo", "1.0+rhlw.1")
+			f.packagesWithGroup(demo, group, "demo", "1.0+rhlw.1")
 
 			oldIgnored := config.Get().Options.LightwellIgnoreRepos
 			t.Cleanup(func() { config.Get().Options.LightwellIgnoreRepos = oldIgnored })

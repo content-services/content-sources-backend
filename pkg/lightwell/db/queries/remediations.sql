@@ -4,6 +4,8 @@ WITH mirrored AS (
         rc.uuid AS repository_uuid,
         r.content_type AS ecosystem,
         CASE WHEN r.content_type = 'maven' THEN p.package_group || ':' || p.name
+            WHEN r.content_type = 'npm' THEN
+                CASE WHEN p.package_group IN ('', '-') THEN p.name ELSE p.package_group || '/' || p.name END
             ELSE lightwell_normalize_python_name(p.name)
         END AS package_name,
         COALESCE(MAX(NULLIF(pv.upstream_version, '')), pv.version)::text AS upstream_version,
@@ -28,6 +30,8 @@ WITH mirrored AS (
         AND (sqlc.narg(package_name)::text IS NULL
             OR CASE WHEN r.content_type = 'maven'
                 THEN p.package_group || ':' || p.name = sqlc.narg(package_name)::text
+                WHEN r.content_type = 'npm' THEN
+                    CASE WHEN p.package_group IN ('', '-') THEN p.name ELSE p.package_group || '/' || p.name END = sqlc.narg(package_name)::text
                 ELSE lightwell_normalize_python_name(p.name) = lightwell_normalize_python_name(sqlc.narg(package_name)::text)
             END)
         AND (sqlc.narg(release_version)::text IS NULL OR pv.version = sqlc.narg(release_version)::text)
@@ -37,6 +41,8 @@ WITH mirrored AS (
             OR COALESCE(NULLIF(pv.upstream_version, ''), pv.version) = sqlc.narg(upstream_version)::text)
     GROUP BY rc.uuid, r.content_type,
         CASE WHEN r.content_type = 'maven' THEN p.package_group || ':' || p.name
+            WHEN r.content_type = 'npm' THEN
+                CASE WHEN p.package_group IN ('', '-') THEN p.name ELSE p.package_group || '/' || p.name END
             ELSE lightwell_normalize_python_name(p.name)
         END, pv.version
 ), filtered AS (

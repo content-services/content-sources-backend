@@ -215,6 +215,61 @@ func (s *LightwellRemediationSuite) TestListMavenRemediationsForwardsFiltersAndP
 	assert.Contains(t, response.Links.Prev, "offset=0")
 }
 
+func (s *LightwellRemediationSuite) TestListNpmRemediationsForwardsFiltersAndPagination() {
+	t := s.T()
+	s.stubRemediationAccess()
+	repoUUID := "550e8400-e29b-41d4-a716-446655440001"
+	query := url.Values{
+		"repository_uuid":  {repoUUID},
+		"ecosystem":        {"npm"},
+		"package_name":     {"@example/demo-lib"},
+		"upstream_version": {"1.0.0"},
+		"release_version":  {"1.0.0+rhlw.2"},
+		"cve_id":           {"CVE-2026-1000"},
+		"demo":             {"true"},
+		"limit":            {"2"},
+		"offset":           {"2"},
+	}
+	s.reg.LightwellPackage.On("ListRemediations", test.MockCtx(), mock.MatchedBy(func(opts dao.ListLightwellRemediationsOptions) bool {
+		return opts.Ecosystem == config.ContentTypeNpm &&
+			opts.RepositoryUUID != nil && *opts.RepositoryUUID == repoUUID &&
+			opts.PackageName != nil && *opts.PackageName == query.Get("package_name") &&
+			opts.UpstreamVersion != nil && *opts.UpstreamVersion == "1.0.0" &&
+			opts.ReleaseVersion != nil && *opts.ReleaseVersion == "1.0.0+rhlw.2" &&
+			opts.CveID != nil && *opts.CveID == "CVE-2026-1000" &&
+			opts.Demo && opts.Limit == 2 && opts.Offset == 2 &&
+			len(opts.EntitledFeatures) == 1 && opts.EntitledFeatures[0] == "lightwell-network"
+	})).Return([]api.LightwellRemediationResponse{{
+		RepositoryUUID: repoUUID, Ecosystem: config.ContentTypeNpm, PackageName: query.Get("package_name"),
+		ReleaseVersion: "1.0.0+rhlw.2",
+		Advisories: []api.LightwellRemediationAdvisory{
+			{AdvisoryID: "RHLW-1", Upstream: []string{"CVE-2026-1000"}},
+			{AdvisoryID: "RHLW-2", Upstream: []string{"CVE-2026-2000"}},
+		},
+	}}, int64(6), nil).Once()
+
+	recorder := s.recordRemediations("?"+query.Encode(), true, true)
+	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+	var response api.LightwellRemediationCollectionResponse
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &response))
+	assert.Equal(t, api.ResponseMetadata{Limit: 2, Offset: 2, Count: 6}, response.Meta)
+	require.Len(t, response.Data, 1)
+	assert.Len(t, response.Data[0].Advisories, 2)
+	assert.Equal(t, config.ContentTypeNpm, response.Data[0].Ecosystem)
+	assert.Equal(t, query.Get("package_name"), response.Data[0].PackageName)
+	for _, link := range []string{response.Links.First, response.Links.Next, response.Links.Prev, response.Links.Last} {
+		parsed, err := url.Parse(link)
+		require.NoError(t, err)
+		assert.Equal(t, LightwellAPIPath+"/remediations", parsed.Path)
+		assert.Equal(t, "1.0.0+rhlw.2", parsed.Query().Get("release_version"))
+		assert.Equal(t, "CVE-2026-1000", parsed.Query().Get("cve_id"))
+		assert.Equal(t, "npm", parsed.Query().Get("ecosystem"))
+		assert.Equal(t, query.Get("package_name"), parsed.Query().Get("package_name"))
+	}
+	assert.Contains(t, response.Links.Next, "offset=4")
+	assert.Contains(t, response.Links.Prev, "offset=0")
+}
+
 func (s *LightwellRemediationSuite) TestListRemediationsEmptyResult() {
 	t := s.T()
 	s.stubRemediationAccess()
@@ -231,7 +286,7 @@ func (s *LightwellRemediationSuite) TestListRemediationsEmptyResult() {
 
 func (s *LightwellRemediationSuite) TestListRemediationsInvalidFilters() {
 	for _, query := range []string{
-		"?ecosystem=npm", "?ecosystem=unknown", "?repository_uuid=invalid", "?demo=invalid",
+		"?ecosystem=unknown", "?repository_uuid=invalid", "?demo=invalid",
 		"?limit=invalid", "?offset=invalid", "?limit=-1", "?offset=-1", "?offset=2147483648", "?offset=4294967296",
 	} {
 		s.Run(query, func() {
@@ -309,5 +364,62 @@ func (s *LightwellRemediationSuite) TestListRemediationsDAOError() {
 	s.reg.LightwellPackage.On("ListRemediations", test.MockCtx(), mock.Anything).
 		Return(nil, int64(0), errors.New("query failed")).Once()
 	recorder := s.recordRemediations("", true, true)
+	require.Equal(t, http.StatusInternalServerError, recorder.Code)
+}
+
+func (s *LightwellRemediationSuite) TestListNpmRemediationsEmptyResult() {
+	t := s.T()
+	s.stubRemediationAccess()
+	s.reg.LightwellPackage.On("ListRemediations", test.MockCtx(), mock.Anything).
+		Return(nil, int64(0), nil).Once()
+	recorder := s.recordRemediations("?ecosystem=npm", true, true)
+	require.Equal(t, http.StatusOK, recorder.Code)
+	var response api.LightwellRemediationCollectionResponse
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &response))
+	assert.NotNil(t, response.Data)
+	assert.Empty(t, response.Data)
+	assert.Zero(t, response.Meta.Count)
+}
+
+func (s *LightwellRemediationSuite) TestListNpmRemediationsNoFeatureAccess() {
+	t := s.T()
+	s.fsClient.On("GetEntitledFeatures", test.MockCtx(), test_handler.MockOrgId).
+		Return([]string{"unrelated-feature"}, nil).Once()
+	recorder := s.recordRemediations("?ecosystem=npm", true, true)
+	require.Equal(t, http.StatusOK, recorder.Code)
+	assert.Contains(t, recorder.Body.String(), `"data":[]`)
+	s.reg.LightwellPackage.AssertNotCalled(t, "ListRemediations", mock.Anything, mock.Anything)
+}
+
+func (s *LightwellRemediationSuite) TestListNpmRemediationsFeatureServiceError() {
+	t := s.T()
+	s.fsClient.On("GetEntitledFeatures", test.MockCtx(), test_handler.MockOrgId).
+		Return(nil, errors.New("feature service unavailable")).Once()
+	recorder := s.recordRemediations("?ecosystem=npm", true, true)
+	require.Equal(t, http.StatusOK, recorder.Code)
+	assert.Contains(t, recorder.Body.String(), `"data":[]`)
+	s.reg.LightwellPackage.AssertNotCalled(t, "ListRemediations", mock.Anything, mock.Anything)
+}
+
+func (s *LightwellRemediationSuite) TestListNpmRemediationsRequiresIdentity() {
+	recorder := s.recordRemediations("?ecosystem=npm", false, true)
+	require.Equal(s.T(), http.StatusBadRequest, recorder.Code)
+	s.fsClient.AssertNotCalled(s.T(), "GetEntitledFeatures", mock.Anything, mock.Anything)
+	s.reg.LightwellPackage.AssertNotCalled(s.T(), "ListRemediations", mock.Anything, mock.Anything)
+}
+
+func (s *LightwellRemediationSuite) TestListNpmRemediationsRequiresReadPermission() {
+	recorder := s.recordRemediations("?ecosystem=npm", true, false)
+	require.Equal(s.T(), http.StatusUnauthorized, recorder.Code)
+	s.fsClient.AssertNotCalled(s.T(), "GetEntitledFeatures", mock.Anything, mock.Anything)
+	s.reg.LightwellPackage.AssertNotCalled(s.T(), "ListRemediations", mock.Anything, mock.Anything)
+}
+
+func (s *LightwellRemediationSuite) TestListNpmRemediationsDAOError() {
+	t := s.T()
+	s.stubRemediationAccess()
+	s.reg.LightwellPackage.On("ListRemediations", test.MockCtx(), mock.Anything).
+		Return(nil, int64(0), errors.New("query failed")).Once()
+	recorder := s.recordRemediations("?ecosystem=npm", true, true)
 	require.Equal(t, http.StatusInternalServerError, recorder.Code)
 }
