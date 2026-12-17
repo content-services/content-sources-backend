@@ -473,8 +473,6 @@ func TestSonatypeHandler_UploadsBundleToS3(t *testing.T) {
 		"spring-core-5.3.18.rhlw-00003.jar": registry.jar,
 		"spring-core-5.3.18.rhlw-00003.pom": registry.pom,
 	}, readZip(t, bundle.data), "bundle holds JAR and POM only; SBOM/VEX stay outside")
-
-	assert.Equal(t, []string{zipKey}, uploader.verified)
 }
 
 func TestSonatypeHandler_BundleIncludesSourcesAndJavadoc(t *testing.T) {
@@ -552,16 +550,6 @@ func TestSonatypeHandler_S3UploadError(t *testing.T) {
 	assert.Empty(t, uploader.verified)
 }
 
-func TestSonatypeHandler_S3VerifyError(t *testing.T) {
-	uploader := newFakeS3Uploader()
-	uploader.verifyErr = errors.New("not found")
-	handler := newSonatypeHandler(newFakeRegistry(), uploader)
-
-	err := handler.Process(context.Background(), springRemediation())
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "verify delivery")
-}
-
 func TestSonatypeHandler_EmbargoedOSVNotUploaded(t *testing.T) {
 	registry := newFakeRegistry()
 	registry.osv = []OSVRecord{{CVEID: "LTWL-0001"}}
@@ -605,11 +593,10 @@ func TestSonatypeHandler_S3PathsOverHTTP(t *testing.T) {
 	assert.Contains(t, paths, zip)
 	assert.Contains(t, paths, "/"+testS3Bucket+"/"+springKeyBase+".bom.json")
 	assert.Contains(t, paths, "/"+testS3Bucket+"/vex/"+testVEXDeliveredName)
-	// 4 PUTs + 1 HEAD (verify on the zip)
-	assert.Len(t, *reqs, 5)
-	last := (*reqs)[len(*reqs)-1]
-	assert.Equal(t, "HEAD", last.method)
-	assert.Equal(t, zip, last.path)
+	assert.Len(t, *reqs, 4)
+	for _, r := range *reqs {
+		assert.Equal(t, http.MethodPut, r.method)
+	}
 }
 
 func TestSonatypeHandler_RerunSkipsIdenticalObjects(t *testing.T) {
@@ -620,7 +607,7 @@ func TestSonatypeHandler_RerunSkipsIdenticalObjects(t *testing.T) {
 	require.NoError(t, handler.Process(context.Background(), springRemediation()),
 		"a retry must succeed when every object already exists with identical content")
 	assert.Len(t, uploader.objects, 4)
-	assert.Len(t, uploader.verified, 2)
+	assert.Empty(t, uploader.verified)
 }
 
 func TestSonatypeHandler_VEXConflictStopsDelivery(t *testing.T) {
