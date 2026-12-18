@@ -12726,6 +12726,18 @@ type MockCoverageReportDao struct {
 	mock.Mock
 }
 
+// SaveAnalysisResult provides a mock function for the type MockCoverageReportDao.
+func (_mock *MockCoverageReportDao) SaveAnalysisResult(ctx context.Context, sessionUUID, previousReportUUID string, changed bool, params SaveCoverageAnalysisParams) (string, error) {
+	ret := _mock.Called(ctx, sessionUUID, previousReportUUID, changed, params)
+	if len(ret) == 0 {
+		panic("no return value specified for SaveAnalysisResult")
+	}
+	if fn, ok := ret.Get(0).(func(context.Context, string, string, bool, SaveCoverageAnalysisParams) (string, error)); ok {
+		return fn(ctx, sessionUUID, previousReportUUID, changed, params)
+	}
+	return ret.String(0), ret.Error(1)
+}
+
 type MockCoverageReportDao_Expecter struct {
 	mock *mock.Mock
 }
@@ -13145,6 +13157,69 @@ func (_c *MockCoverageReportDao_Fetch_Call) Return(coverageReportResponse api.Co
 }
 
 func (_c *MockCoverageReportDao_Fetch_Call) RunAndReturn(run func(ctx context.Context, orgID string, uuid1 string, createdBy string, isOrgAdmin bool) (api.CoverageReportResponse, error)) *MockCoverageReportDao_Fetch_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// InternalOnlyFetchAnalysisInput provides a mock function for the type MockCoverageReportDao
+func (_mock *MockCoverageReportDao) InternalOnlyFetchAnalysisInput(ctx context.Context, sessionUUID string) (AnalysisInput, error) {
+	ret := _mock.Called(ctx, sessionUUID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for InternalOnlyFetchAnalysisInput")
+	}
+
+	var r0 AnalysisInput
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (AnalysisInput, error)); ok {
+		return returnFunc(ctx, sessionUUID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) AnalysisInput); ok {
+		r0 = returnFunc(ctx, sessionUUID)
+	} else {
+		r0 = ret.Get(0).(AnalysisInput)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, sessionUUID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockCoverageReportDao_InternalOnlyFetchAnalysisInput_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'InternalOnlyFetchAnalysisInput'
+type MockCoverageReportDao_InternalOnlyFetchAnalysisInput_Call struct {
+	*mock.Call
+}
+
+// InternalOnlyFetchAnalysisInput is a helper method to define mock.On call
+//   - ctx context.Context
+//   - sessionUUID string
+func (_e *MockCoverageReportDao_Expecter) InternalOnlyFetchAnalysisInput(ctx any, sessionUUID any) *MockCoverageReportDao_InternalOnlyFetchAnalysisInput_Call {
+	return &MockCoverageReportDao_InternalOnlyFetchAnalysisInput_Call{Call: _e.mock.On("InternalOnlyFetchAnalysisInput", ctx, sessionUUID)}
+}
+
+func (_c *MockCoverageReportDao_InternalOnlyFetchAnalysisInput_Call) Run(run func(ctx context.Context, sessionUUID string)) *MockCoverageReportDao_InternalOnlyFetchAnalysisInput_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(arg0, arg1)
+	})
+	return _c
+}
+
+func (_c *MockCoverageReportDao_InternalOnlyFetchAnalysisInput_Call) Return(input AnalysisInput, err error) *MockCoverageReportDao_InternalOnlyFetchAnalysisInput_Call {
+	_c.Call.Return(input, err)
+	return _c
+}
+
+func (_c *MockCoverageReportDao_InternalOnlyFetchAnalysisInput_Call) RunAndReturn(run func(ctx context.Context, sessionUUID string) (AnalysisInput, error)) *MockCoverageReportDao_InternalOnlyFetchAnalysisInput_Call {
 	_c.Call.Return(run)
 	return _c
 }

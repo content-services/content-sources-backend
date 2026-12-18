@@ -15,7 +15,7 @@ services:
       - "./assets/postgres/passwd:/etc/passwd:Z"
     restart: always
     healthcheck:
-      test: pg_isready
+      test: ["CMD-SHELL", "pg_isready -U pulp -d pulp"]
       interval: 5s
       retries: 10
       timeout: 3s

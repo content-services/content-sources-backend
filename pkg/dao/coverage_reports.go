@@ -16,7 +16,9 @@ import (
 	"github.com/content-services/content-sources-backend/pkg/utils"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/lib/pq"
+	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // applyCoverageMatchViewFilter limits packages to the Lens display buckets.
@@ -62,6 +64,10 @@ const coverageReportPackageFullNameSQL = `(CASE WHEN COALESCE(namespace, '') = '
 	WHEN ecosystem = 'Java' THEN namespace || ':' || name
 	ELSE namespace || '/' || name END)`
 
+// ErrAnalysisSuperseded means tracking on the session was disabled or its latest
+// report changed while this run was analyzing. It is not a failed analysis.
+var ErrAnalysisSuperseded = errors.New("analysis run superseded")
+
 type CreateCoverageReportParams struct {
 	OrgID             string
 	AccountID         *string
@@ -89,6 +95,12 @@ type SaveCoverageAnalysisParams struct {
 	PackageCVEs    []cve.PackageCVE // aligned 1:1 with Results; empty when CVE data is unavailable
 	CveSummary     cve.Count
 	Summary        matcher.MatchSummary
+}
+
+type AnalysisInput struct {
+	Session  models.CoverageReportSession
+	Report   models.CoverageReport
+	Packages []models.CoverageReportPackage
 }
 
 func (d coverageReportDaoImpl) Create(ctx context.Context, reportParams CreateCoverageReportParams, uploadParams CreateCoverageUploadParams) (api.CoverageReportResponse, error) {
@@ -419,6 +431,18 @@ func (d coverageReportDaoImpl) UpdateCoverageReportStatus(ctx context.Context, r
 }
 
 func (d coverageReportDaoImpl) SaveCoverageAnalysis(ctx context.Context, reportUUID string, params SaveCoverageAnalysisParams) error {
+	err := d.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return d.saveCoverageAnalysisTx(tx, reportUUID, params, true)
+	})
+	if err != nil {
+		return d.toApiError(err)
+	}
+	return nil
+}
+
+// saveCoverageAnalysisTx writes a report and its package rows using the caller's
+// transaction. Initial uploads record demand signals; recurring coverage checks do not.
+func (d coverageReportDaoImpl) saveCoverageAnalysisTx(tx *gorm.DB, reportUUID string, params SaveCoverageAnalysisParams, recordDemandSignals bool) error {
 	packages := make([]models.CoverageReportPackage, 0, len(params.Results))
 	demandSignals := make([]models.CoverageDemandSignal, 0)
 	var uploadSHA256 *string
@@ -457,7 +481,7 @@ func (d coverageReportDaoImpl) SaveCoverageAnalysis(ctx context.Context, reportU
 			}
 		}
 		packages = append(packages, pkg)
-		if result.MatchStatus == matcher.MatchStatusNone || result.MatchStatus == matcher.MatchStatusPartial {
+		if recordDemandSignals && (result.MatchStatus == matcher.MatchStatusNone || result.MatchStatus == matcher.MatchStatusPartial) {
 			demandSignals = append(demandSignals, models.CoverageDemandSignal{
 				CoverageReportUUID: &reportUUID,
 				UploadSHA256:       uploadSHA256,
@@ -484,65 +508,59 @@ func (d coverageReportDaoImpl) SaveCoverageAnalysis(ctx context.Context, reportU
 	}
 
 	now := time.Now().UTC()
-	err := d.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var report models.CoverageReport
-		if err := tx.Where("uuid = ?", reportUUID).First(&report).Error; err != nil {
+	var report models.CoverageReport
+	if err := tx.Where("uuid = ?", reportUUID).First(&report).Error; err != nil {
+		return err
+	}
+
+	report.Status = config.TaskStatusCompleted
+	report.InputFormat = utils.Ptr(params.InputFormat)
+	report.SkippedEntries = utils.Ptr(params.SkippedEntries)
+	report.Total = utils.Ptr(params.Summary.Total)
+	report.ExactMatches = utils.Ptr(params.Summary.ExactMatches)
+	report.PartialMatches = utils.Ptr(params.Summary.PartialMatches)
+	report.Unmatched = utils.Ptr(params.Summary.Unmatched)
+	report.EcosystemCoverageSummary = &ecosystemSummary
+	report.CveCritical = params.CveSummary.Critical
+	report.CveImportant = params.CveSummary.Important
+	report.CveModerate = params.CveSummary.Moderate
+	report.CveLow = params.CveSummary.Low
+	report.CatalogSnapshotAt = utils.Ptr(params.Summary.CatalogSnapshotAt)
+	report.CompletedAt = &now
+
+	if err := tx.Model(&report).Updates(report.MapForUpdate()).Error; err != nil {
+		return err
+	}
+	if len(packages) > 0 {
+		if err := tx.Create(&packages).Error; err != nil {
 			return err
 		}
-
-		report.Status = config.TaskStatusCompleted
-		report.InputFormat = utils.Ptr(params.InputFormat)
-		report.SkippedEntries = utils.Ptr(params.SkippedEntries)
-		report.Total = utils.Ptr(params.Summary.Total)
-		report.ExactMatches = utils.Ptr(params.Summary.ExactMatches)
-		report.PartialMatches = utils.Ptr(params.Summary.PartialMatches)
-		report.Unmatched = utils.Ptr(params.Summary.Unmatched)
-		report.EcosystemCoverageSummary = &ecosystemSummary
-		report.CveCritical = params.CveSummary.Critical
-		report.CveImportant = params.CveSummary.Important
-		report.CveModerate = params.CveSummary.Moderate
-		report.CveLow = params.CveSummary.Low
-		report.CatalogSnapshotAt = utils.Ptr(params.Summary.CatalogSnapshotAt)
-		report.CompletedAt = &now
-
-		if err := tx.Model(&report).Updates(report.MapForUpdate()).Error; err != nil {
+	}
+	if len(demandSignals) > 0 {
+		if err := tx.Create(&demandSignals).Error; err != nil {
 			return err
 		}
-		if len(packages) > 0 {
-			if err := tx.Create(&packages).Error; err != nil {
-				return err
-			}
+	}
+	if report.SessionUUID != nil {
+		updates := map[string]interface{}{"last_report_uuid": report.UUID, "last_analyzed_at": now}
+		if params.Summary.Total > 0 {
+			covered := params.Summary.ExactMatches + params.Summary.PartialMatches
+			updates["initial_covered_count"] = gorm.Expr("CASE WHEN last_report_uuid IS NULL THEN COALESCE(initial_covered_count, ?) ELSE initial_covered_count END", covered)
+			// Consume a pending opt-in atomically. Retries must not re-enable a
+			// session the user has since untracked or reset its checkpoint.
+			updates["tracking_status"] = gorm.Expr("CASE WHEN tracking_status = ? THEN ? ELSE tracking_status END", api.TrackingPending, api.TrackingActive)
+			updates["notification_checkpoint_covered_count"] = gorm.Expr(
+				"CASE WHEN tracking_status = ? THEN COALESCE(notification_checkpoint_covered_count, ?) ELSE notification_checkpoint_covered_count END",
+				api.TrackingPending, covered)
 		}
-		if len(demandSignals) > 0 {
-			if err := tx.Create(&demandSignals).Error; err != nil {
-				return err
-			}
+		result := tx.Model(&models.CoverageReportSession{}).
+			Where("uuid = ? AND org_id = ?", *report.SessionUUID, report.OrgID).Updates(updates)
+		if result.Error != nil {
+			return result.Error
 		}
-		if report.SessionUUID != nil {
-			updates := map[string]interface{}{"last_report_uuid": report.UUID, "last_analyzed_at": now}
-			if params.Summary.Total > 0 {
-				covered := params.Summary.ExactMatches + params.Summary.PartialMatches
-				updates["initial_covered_count"] = gorm.Expr("CASE WHEN last_report_uuid IS NULL THEN COALESCE(initial_covered_count, ?) ELSE initial_covered_count END", covered)
-				// Consume a pending opt-in atomically. Retries must not re-enable a
-				// session the user has since untracked or reset its checkpoint.
-				updates["tracking_status"] = gorm.Expr("CASE WHEN tracking_status = ? THEN ? ELSE tracking_status END", api.TrackingPending, api.TrackingActive)
-				updates["notification_checkpoint_covered_count"] = gorm.Expr(
-					"CASE WHEN tracking_status = ? THEN COALESCE(notification_checkpoint_covered_count, ?) ELSE notification_checkpoint_covered_count END",
-					api.TrackingPending, covered)
-			}
-			result := tx.Model(&models.CoverageReportSession{}).
-				Where("uuid = ? AND org_id = ?", *report.SessionUUID, report.OrgID).Updates(updates)
-			if result.Error != nil {
-				return result.Error
-			}
-			if result.RowsAffected == 0 {
-				return gorm.ErrRecordNotFound
-			}
+		if result.RowsAffected == 0 {
+			return gorm.ErrRecordNotFound
 		}
-		return nil
-	})
-	if err != nil {
-		return d.toApiError(err)
 	}
 	return nil
 }
@@ -713,4 +731,89 @@ func (d coverageReportDaoImpl) ListDemandSignals(ctx context.Context, pageData a
 		return resp, 0, err
 	}
 	return resp, total, nil
+}
+
+func (d coverageReportDaoImpl) InternalOnlyFetchAnalysisInput(ctx context.Context, sessionUUID string) (AnalysisInput, error) {
+	var input AnalysisInput
+	if err := d.db.WithContext(ctx).Where("uuid = ?", sessionUUID).First(&input.Session).Error; err != nil {
+		return AnalysisInput{}, d.toApiError(err)
+	}
+	if input.Session.TrackingStatus != api.TrackingActive {
+		return input, nil
+	}
+	if input.Session.LastReportUUID == nil {
+		return AnalysisInput{}, &ce.DaoError{Message: "Session has no completed coverage report", NotFound: true}
+	}
+	if err := d.db.WithContext(ctx).
+		Where("uuid = ? AND session_uuid = ? AND org_id = ? AND status = ?",
+			*input.Session.LastReportUUID, sessionUUID, input.Session.OrgID, config.TaskStatusCompleted).
+		First(&input.Report).Error; err != nil {
+		return AnalysisInput{}, d.toApiError(err)
+	}
+	if err := d.db.WithContext(ctx).
+		Where("coverage_report_uuid = ?", input.Report.UUID).
+		Order("uuid ASC").Find(&input.Packages).Error; err != nil {
+		return AnalysisInput{}, d.toApiError(err)
+	}
+	if len(input.Packages) == 0 {
+		return AnalysisInput{}, &ce.DaoError{Message: "Completed coverage report has no packages", NotFound: true}
+	}
+	return input, nil
+}
+
+// SaveAnalysisResult records a catalog check. An unchanged result
+// updates only the session's last analysis time; a changed result creates a
+// completed report, or retains a failed report if saving its results fails.
+// The session's last report always points to a completed report.
+func (d coverageReportDaoImpl) SaveAnalysisResult(ctx context.Context, sessionUUID, previousReportUUID string, changed bool, params SaveCoverageAnalysisParams) (string, error) {
+	var newReportUUID string
+	var reportSaveErr error
+
+	err := d.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var session models.CoverageReportSession
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("uuid = ?", sessionUUID).First(&session).Error; err != nil {
+			return err
+		}
+		if session.TrackingStatus != api.TrackingActive || session.LastReportUUID == nil || *session.LastReportUUID != previousReportUUID {
+			return fmt.Errorf("%w: session disabled or latest report changed", ErrAnalysisSuperseded)
+		}
+		if !changed {
+			log.Info().Msgf("no changes detected for session %s, no report will be created", session.UUID)
+			return tx.Model(&session).Update("last_analyzed_at", time.Now().UTC()).Error
+		}
+
+		var previous models.CoverageReport
+		if err := tx.Where("uuid = ? AND org_id = ? AND session_uuid = ? AND status = ?",
+			previousReportUUID, session.OrgID, sessionUUID, config.TaskStatusCompleted).First(&previous).Error; err != nil {
+			return err
+		}
+		report := models.CoverageReport{
+			OrgID: session.OrgID, AccountID: previous.AccountID, CreatedBy: session.CreatedBy,
+			Filename: previous.Filename, SessionUUID: &session.UUID, Status: config.TaskStatusPending,
+		}
+		if err := tx.Create(&report).Error; err != nil {
+			return err
+		}
+		// A savepoint keeps the pending report if results cannot be saved. The
+		// failed row is then committed while all partial analysis writes roll back.
+		reportSaveErr = tx.Transaction(func(saveTx *gorm.DB) error {
+			return d.saveCoverageAnalysisTx(saveTx, report.UUID, params, false)
+		})
+		if reportSaveErr != nil {
+			return tx.Model(&report).Updates(map[string]interface{}{
+				"status":              config.TaskStatusFailed,
+				"analysis_task_error": reportSaveErr.Error(),
+				"completed_at":        time.Now().UTC(),
+			}).Error
+		}
+		newReportUUID = report.UUID
+		return nil
+	})
+	if err != nil {
+		return "", d.toApiError(err)
+	}
+	if reportSaveErr != nil {
+		return "", reportSaveErr
+	}
+	return newReportUUID, nil
 }
