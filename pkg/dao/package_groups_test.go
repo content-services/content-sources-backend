@@ -2,10 +2,12 @@ package dao
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/content-services/content-sources-backend/pkg/api"
+	"github.com/content-services/content-sources-backend/pkg/clients/pulp_client"
 	"github.com/content-services/content-sources-backend/pkg/config"
 	ce "github.com/content-services/content-sources-backend/pkg/errors"
 	"github.com/content-services/content-sources-backend/pkg/models"
@@ -13,6 +15,7 @@ import (
 	"github.com/content-services/content-sources-backend/pkg/utils"
 	"github.com/content-services/tang/pkg/tangy"
 	"github.com/content-services/yummy/pkg/yum"
+	zest "github.com/content-services/zest/release/v2026"
 	"github.com/google/uuid"
 	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
@@ -787,6 +790,7 @@ func (s *PackageGroupSuite) TestEmptyOrphanCleanup() {
 }
 
 func (s *PackageGroupSuite) TestSearchSnapshotPackageGroups() {
+	setTangToZestPackageGroupsForTest(s.T(), false)
 	orgId := seeds.RandomOrgId()
 	mTangy, origTangy := mockTangy(s.T())
 	defer func() { config.Tang = origTangy }()
@@ -841,6 +845,101 @@ func (s *PackageGroupSuite) TestSearchSnapshotPackageGroups() {
 		Limit:  utils.Ptr(55),
 	})
 	assert.Error(s.T(), err)
+}
+
+func setTangToZestPackageGroupsForTest(t *testing.T, enabled bool) {
+	t.Helper()
+	original := config.Get().Features.TangToZestPackageGroups
+	config.Get().Features.TangToZestPackageGroups = config.Feature{Enabled: enabled}
+	t.Cleanup(func() { config.Get().Features.TangToZestPackageGroups = original })
+}
+
+// seedSnapshotsWithHrefs seeds one snapshot per href, in the given order, in repositories of orgID.
+func (s *PackageGroupSuite) seedSnapshotsWithHrefs(orgID string, hrefs ...string) []string {
+	var uuids []string
+	for _, href := range hrefs {
+		repos, err := seeds.SeedRepositoryConfigurations(s.tx, 1, seeds.SeedOptions{OrgID: orgID})
+		require.NoError(s.T(), err)
+		snaps, err := seeds.SeedSnapshots(s.tx, repos[0].UUID, 1)
+		require.NoError(s.T(), err)
+		require.NoError(s.T(), s.tx.Model(&snaps[0]).Update("version_href", href).Error)
+		uuids = append(uuids, snaps[0].UUID)
+	}
+	return uuids
+}
+
+func (s *PackageGroupSuite) TestSearchSnapshotPackageGroupsAPI() {
+	t := s.T()
+	setTangToZestPackageGroupsForTest(t, true)
+	// Any Tang use would fail: the Pulp path must not call it.
+	originalTang := config.Tang
+	config.Tang = nil
+	t.Cleanup(func() { config.Tang = originalTang })
+	ctx := context.Background()
+	orgID := seeds.RandomOrgId()
+	require.NoError(t, s.tx.Create(&models.Domain{OrgId: orgID, DomainName: "caller-domain"}).Error)
+	ownHref := "/api/pulp/caller-domain/api/v3/repositories/rpm/rpm/own/versions/1/"
+	redhatHref := "/api/pulp/redhat/api/v3/repositories/rpm/rpm/rh/versions/2/"
+	uuids := append(s.seedSnapshotsWithHrefs(orgID, ownHref), s.seedSnapshotsWithHrefs(config.RedHatOrg, redhatHref)...)
+
+	pulp := pulp_client.NewMockPulpClient(t)
+	pulp.On("LookupOrCreateDomain", ctx, "caller-domain").Return("/domains/caller/", nil)
+	pulp.On("WithDomain", "caller-domain").Return(pulp)
+	// Packages arrive as decoded JSON: a list of objects with a name.
+	pulp.On("SearchVersionPackageGroups", ctx, []string{ownHref, redhatHref}, "Bird", 55).
+		Return([]zest.ContentViewPackageGroupResponse{
+			{Id: "birds", Name: "birds", Description: "Flying animals", Packages: []interface{}{
+				map[string]interface{}{"name": "duck", "type": "mandatory"},
+				map[string]interface{}{"name": "stork", "type": "default"},
+			}},
+			{Id: "empty", Name: "Bird feeders", Description: "", Packages: []interface{}{}},
+		}, nil).Once()
+	dao := packageGroupDaoImpl{db: s.tx, pulpClient: pulp}
+
+	groups, err := dao.SearchSnapshotPackageGroups(ctx, orgID, api.SnapshotSearchRpmRequest{UUIDs: uuids, Search: "Bird", Limit: utils.Ptr(55)})
+
+	require.NoError(t, err)
+	assert.Equal(t, []api.SearchPackageGroupResponse{
+		{PackageGroupName: "birds", ID: "birds", Description: "Flying animals", PackageList: []string{"duck", "stork"}},
+		{PackageGroupName: "Bird feeders", ID: "empty", Description: "", PackageList: []string{}},
+	}, groups)
+
+	s.Run("Pulp error", func() {
+		pulp.On("SearchVersionPackageGroups", ctx, []string{ownHref}, "", 100).
+			Return(nil, fmt.Errorf("Pulp unavailable")).Once()
+		groups, err := dao.SearchSnapshotPackageGroups(ctx, orgID, api.SnapshotSearchRpmRequest{UUIDs: uuids[:1], Limit: utils.Ptr(100)})
+		require.ErrorContains(s.T(), err, "Pulp unavailable")
+		assert.Empty(s.T(), groups)
+	})
+}
+
+func (s *PackageGroupSuite) TestSearchSnapshotPackageGroupsAPISortsVersions() {
+	t := s.T()
+	setTangToZestPackageGroupsForTest(t, true)
+	ctx := context.Background()
+	orgID := seeds.RandomOrgId()
+	require.NoError(t, s.tx.Create(&models.Domain{OrgId: orgID, DomainName: "caller-domain"}).Error)
+	// Seeded in reverse order. Pulp takes a merged group's description from the first version,
+	// so the versions are always sent sorted.
+	hrefs := []string{
+		"/api/pulp/redhat/api/v3/repositories/rpm/rpm/c/versions/1/",
+		"/api/pulp/community/api/v3/repositories/rpm/rpm/b/versions/1/",
+		"/api/pulp/caller-domain/api/v3/repositories/rpm/rpm/a/versions/1/",
+	}
+	uuids := append(s.seedSnapshotsWithHrefs(config.RedHatOrg, hrefs[0]), s.seedSnapshotsWithHrefs(config.CommunityOrg, hrefs[1])...)
+	uuids = append(uuids, s.seedSnapshotsWithHrefs(orgID, hrefs[2])...)
+
+	pulp := pulp_client.NewMockPulpClient(t)
+	pulp.On("LookupOrCreateDomain", ctx, "caller-domain").Return("/domains/caller/", nil).Once()
+	pulp.On("WithDomain", "caller-domain").Return(pulp).Once()
+	pulp.On("SearchVersionPackageGroups", ctx, []string{hrefs[2], hrefs[1], hrefs[0]}, "", 100).
+		Return([]zest.ContentViewPackageGroupResponse{}, nil).Once()
+	dao := packageGroupDaoImpl{db: s.tx, pulpClient: pulp}
+
+	groups, err := dao.SearchSnapshotPackageGroups(ctx, orgID, api.SnapshotSearchRpmRequest{UUIDs: uuids, Limit: utils.Ptr(100)})
+
+	require.NoError(t, err)
+	assert.Empty(t, groups)
 }
 
 func TestFilteredConvertPackageGroups(t *testing.T) {
