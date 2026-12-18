@@ -49,7 +49,12 @@ func IsLightwellDomain(domainName string) bool {
 	return domainName == LightwellDomainName || domainName == LightwellDemoDomainName
 }
 
-// CoprChrootDistros maps supported Copr distros to labels used in repository names.
+// CoprChrootDistros maps supported Copr distros to labels used in repository names when a build is
+// matched by chroot parsing (pkg/copr_ingest/build_event_handler.go's supportedChroot/
+// toSnapshotTaskPayload). "custom" chroots (e.g. "custom-1-x86_64") are deliberately excluded: the
+// version segment of a custom chroot is not an RHEL version, so it cannot be named this way. Those
+// builds are only resolved via the Copr partner-repositories catalog match, which carries the real
+// distribution version instead of parsing it from the chroot string.
 var CoprChrootDistros = map[string]string{
 	"rhel": "RHEL",
 }

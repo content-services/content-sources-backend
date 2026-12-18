@@ -3,6 +3,8 @@ package commands
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"time"
 
 	"github.com/content-services/content-sources-backend/pkg/api"
 	"github.com/content-services/content-sources-backend/pkg/clients/pulp_client"
@@ -19,10 +21,17 @@ import (
 	"gorm.io/gorm"
 )
 
+const coprCatalogRequestTimeout = 30 * time.Second
+
 func ImportAction(c *cli.Context) error {
 	ctx := c.Context
 
-	err := importRepos(ctx, db.DB)
+	var err error
+	if c.Bool("copr-only") {
+		err = importCoprCatalog(ctx, dao.GetDaoRegistry(db.DB))
+	} else {
+		err = importRepos(ctx, db.DB)
+	}
 	if err != nil {
 		log.Panic().Err(err).Msg("Failed to save repositories")
 	}
@@ -54,6 +63,10 @@ func importRepos(ctx context.Context, db *gorm.DB) error {
 		return err
 	}
 
+	if err := importCoprCatalog(ctx, daoReg); err != nil {
+		log.Error().Err(err).Msg("failed to import Copr partner-repositories catalog")
+	}
+
 	if config.Get().Features.Lightwell.Enabled {
 		pulpClient := pulp_client.GetPulpClientWithDomain(config.LightwellDomainName)
 		demoPulpClient := pulp_client.GetPulpClientWithDomain(config.LightwellDemoDomainName)
@@ -69,6 +82,19 @@ func importRepos(ctx context.Context, db *gorm.DB) error {
 		return err
 	}
 	return err
+}
+
+// The catalog only describes repositories that the Copr build-event pipeline fills with
+// content, so importing it while ingestion is off would leave empty repositories behind.
+func importCoprCatalog(ctx context.Context, daoReg *dao.DaoRegistry) error {
+	coprCfg := config.Get().CoprIngest
+	if !coprCfg.Enabled || coprCfg.CoprCatalogURL == "" {
+		log.Warn().Msg("Copr ingest is disabled or has no catalog URL configured; skipping catalog import")
+		return nil
+	}
+	httpClient := &http.Client{Timeout: coprCatalogRequestTimeout}
+	cc := external_repos.NewCoprCatalogImporter(daoReg, httpClient)
+	return cc.LoadAndSave(ctx)
 }
 
 func deleteNoLongerNeededRepos(ctx context.Context, daoReg *dao.DaoRegistry) error {

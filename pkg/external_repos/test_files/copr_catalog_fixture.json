@@ -1,0 +1,155 @@
+{
+  "consumer_notice": "Synthetic fixture for tests. Not real partner data.",
+  "schema_version": 1,
+  "partners": [
+    {
+      "id": "acme",
+      "name": "Acme",
+      "groups": [
+        {
+          "id": "acme-widgets",
+          "name": "Widgets",
+          "group_by": "rhel",
+          "published": true,
+          "keys": [
+            {
+              "name": "Acme Widgets Retired Key",
+              "armor": "FAKE-ARMOR-RETIRED"
+            },
+            {
+              "name": "Acme Widgets Key (array locations)",
+              "armor": "FAKE-ARMOR-ARRAY-9-10",
+              "locations": [
+                {
+                  "path": "/etc/pki/rpm-gpg/RPM-GPG-KEY-acme-widgets",
+                  "rhel": ["9", "10"]
+                }
+              ]
+            },
+            {
+              "name": "Acme Widgets Key (string locations)",
+              "armor": "FAKE-ARMOR-STRING-SPLIT",
+              "locations": [
+                {
+                  "path": "/etc/pki/rpm-gpg/RPM-GPG-KEY-PQC-acme-widgets",
+                  "rhel": "9"
+                },
+                {
+                  "path": "/etc/pki/rpm-gpg/RPM-GPG-KEY-acme-widgets",
+                  "rhel": "10"
+                }
+              ]
+            }
+          ],
+          "repositories": [
+            {
+              "id": "widgets-core-rhel-10",
+              "name": "Widgets Core for RHEL 10",
+              "url": "https://fixtures.example.com/partner-repositories/@partner-repos-acme/widgets-core-rhel-10/",
+              "facets": {"rhel": "10", "stream": "stable"},
+              "architectures": [
+                {"name": "x86_64", "url": "https://fixtures.example.com/partner-repositories/@partner-repos-acme/widgets-core-rhel-10/custom-1-x86_64/"},
+                {"name": "aarch64", "url": "https://fixtures.example.com/partner-repositories/@partner-repos-acme/widgets-core-rhel-10/custom-1-aarch64/"}
+              ]
+            },
+            {
+              "id": "widgets-core-rhel-10-candidate",
+              "name": "Widgets Core for RHEL 10",
+              "url": "https://fixtures.example.com/partner-repositories/@partner-repos-acme/widgets-core-rhel-10-candidate/",
+              "facets": {"rhel": "10", "stream": "candidate"},
+              "architectures": [
+                {"name": "x86_64", "url": "https://fixtures.example.com/partner-repositories/@partner-repos-acme/widgets-core-rhel-10-candidate/custom-1-x86_64/"}
+              ]
+            },
+            {
+              "id": "widgets-extra-rhel-10",
+              "name": "Widgets Extra for RHEL 10",
+              "url": "https://fixtures.example.com/partner-repositories/@partner-repos-acme/widgets-extra-rhel-10/",
+              "facets": {"rhel": "10"},
+              "architectures": [
+                {"name": "aarch64", "url": "https://fixtures.example.com/partner-repositories/@partner-repos-acme/widgets-extra-rhel-10/rhel-10-aarch64/"}
+              ]
+            }
+          ]
+        },
+        {
+          "id": "acme-gadgets",
+          "name": "Gadgets",
+          "group_by": "rhel",
+          "published": false,
+          "keys": [],
+          "repositories": [
+            {
+              "id": "gadgets-rhel-10",
+              "name": "Gadgets for RHEL 10",
+              "url": "https://fixtures.example.com/partner-repositories/@partner-repos-acme/gadgets-rhel-10/",
+              "facets": {"rhel": "10", "stream": "stable"},
+              "architectures": [
+                {"name": "x86_64", "url": "https://fixtures.example.com/partner-repositories/@partner-repos-acme/gadgets-rhel-10/rhel-10-x86_64/"}
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "widgetco",
+      "name": "WidgetCo",
+      "published": true,
+      "group_by": "rhel",
+      "keys": [
+        {
+          "name": "WidgetCo Key",
+          "armor": "FAKE-ARMOR-WIDGETCO",
+          "locations": [
+            {
+              "path": "/etc/pki/rpm-gpg/RPM-GPG-KEY-widgetco",
+              "rhel": ["9", "10"]
+            }
+          ]
+        }
+      ],
+      "repositories": [
+        {
+          "id": "widgetco-rpms-el10",
+          "name": "WidgetCo RPMs for RHEL 10",
+          "url": "https://fixtures.example.com/partner-repositories/@widgetco/widgetco-rpms-el10/",
+          "facets": {"rhel": "10", "stream": "stable"},
+          "architectures": [
+            {"name": "x86_64", "url": "https://fixtures.example.com/partner-repositories/@widgetco/widgetco-rpms-el10/rhel-10-x86_64/"},
+            {"name": "s390x", "url": "https://fixtures.example.com/partner-repositories/@widgetco/widgetco-rpms-el10/rhel-10-s390x/"},
+            {"name": "ppc64le", "url": "https://fixtures.example.com/partner-repositories/@widgetco/widgetco-rpms-el10/rhel-10-ppc64le/"},
+            {"name": "i386", "url": "https://fixtures.example.com/partner-repositories/@widgetco/widgetco-rpms-el10/rhel-10-i386/"}
+          ]
+        },
+        {
+          "id": "widgetco-rpms-el10.2",
+          "name": "WidgetCo RPMs for RHEL 10.2",
+          "url": "https://fixtures.example.com/partner-repositories/@widgetco/widgetco-rpms-el10.2/",
+          "facets": {"rhel": "10.2", "stream": "stable"},
+          "architectures": [
+            {"name": "x86_64", "url": "https://fixtures.example.com/partner-repositories/@widgetco/widgetco-rpms-el10.2/rhel-10-x86_64/"},
+            {"name": "aarch64", "url": "https://fixtures.example.com/partner-repositories/@widgetco/widgetco-rpms-el10.2/rhel-10-aarch64/"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "staging-only",
+      "name": "Staging Only",
+      "published": true,
+      "keys": [],
+      "repositories": [
+        {
+          "id": "staging-only-rhel-10-stg",
+          "name": "Staging Only for RHEL 10",
+          "url": "https://fixtures.example.com/partner-repositories/@staging-only/staging-only-rhel-10-stg/",
+          "facets": {"rhel": "10", "stream": "staging"},
+          "architectures": [
+            {"name": "x86_64", "url": "https://fixtures.example.com/partner-repositories/@staging-only/staging-only-rhel-10-stg/rhel-10-x86_64/"}
+          ]
+        }
+      ]
+    }
+  ]
+}

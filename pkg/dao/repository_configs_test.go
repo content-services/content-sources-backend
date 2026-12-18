@@ -4835,8 +4835,9 @@ func (suite *RepositoryConfigSuite) TestInternalOnly_UpdateCoprMetadata() {
 	// Update Copr metadata
 	coprProjectID := "test-project-123"
 	coprRepoHref := "/pulp/api/v3/repositories/rpm/rpm/test-uuid/"
+	coprChroot := "rhel-9-x86_64"
 
-	err = dao.InternalOnly_UpdateCoprMetadata(ctx, repoConfigUUID, coprProjectID, coprRepoHref)
+	err = dao.InternalOnly_UpdateCoprMetadata(ctx, repoConfigUUID, coprProjectID, coprRepoHref, coprChroot)
 	assert.NoError(t, err)
 
 	// Verify the update
@@ -4845,4 +4846,147 @@ func (suite *RepositoryConfigSuite) TestInternalOnly_UpdateCoprMetadata() {
 	assert.NoError(t, err)
 	assert.Equal(t, coprProjectID, updated.CoprProjectID)
 	assert.Equal(t, coprRepoHref, updated.CoprRepositoryHref)
+	assert.Equal(t, coprChroot, updated.CoprChroot)
+}
+
+func (suite *RepositoryConfigSuite) TestInternalOnly_UpdateCoprMetadata_EmptyChroot() {
+	t := suite.T()
+	dao := GetRepositoryConfigDao(suite.tx, suite.mockPulpClient, suite.mockFsClient)
+	ctx := context.Background()
+	orgID := seeds.RandomOrgId()
+
+	repoConfigs, err := seeds.SeedRepositoryConfigurations(suite.tx, 1, seeds.SeedOptions{OrgID: orgID})
+	assert.NoError(t, err)
+	assert.Len(t, repoConfigs, 1)
+	repoConfigUUID := repoConfigs[0].UUID
+
+	err = dao.InternalOnly_UpdateCoprMetadata(ctx, repoConfigUUID, "test-project-456", "/pulp/api/v3/repositories/rpm/rpm/test-uuid-2/", "")
+	assert.NoError(t, err)
+
+	var updated models.RepositoryConfiguration
+	err = suite.tx.Where("uuid = ?", repoConfigUUID).First(&updated).Error
+	assert.NoError(t, err)
+	assert.Equal(t, "", updated.CoprChroot)
+}
+
+func (suite *RepositoryConfigSuite) TestInternalOnly_UpdateCoprMetadata_ConflictingProjectChroot() {
+	t := suite.T()
+	dao := GetRepositoryConfigDao(suite.tx, suite.mockPulpClient, suite.mockFsClient)
+	ctx := context.Background()
+	orgID := seeds.RandomOrgId()
+
+	repoConfigs, err := seeds.SeedRepositoryConfigurations(suite.tx, 2, seeds.SeedOptions{OrgID: orgID})
+	assert.NoError(t, err)
+	assert.Len(t, repoConfigs, 2)
+
+	coprProjectID := "test-project-conflict"
+	coprChroot := "rhel-10-x86_64"
+	// Distinct, non-empty hrefs so only the (org_id, copr_project_id, copr_chroot) index --
+	// not the separate unique index on copr_repository_href -- can trigger the conflict below.
+	err = dao.InternalOnly_UpdateCoprMetadata(ctx, repoConfigs[0].UUID, coprProjectID, "/pulp/api/v3/repositories/rpm/rpm/conflict-first/", coprChroot)
+	assert.NoError(t, err)
+
+	// A different repository configuration (same org_id) racing to claim the same project+chroot
+	// hits the partial unique index and must come back as an AlreadyExists DaoError so the caller
+	// can re-fetch the row that won.
+	err = dao.InternalOnly_UpdateCoprMetadata(ctx, repoConfigs[1].UUID, coprProjectID, "/pulp/api/v3/repositories/rpm/rpm/conflict-second/", coprChroot)
+	assert.Error(t, err)
+	var daoErr *ce.DaoError
+	assert.ErrorAs(t, err, &daoErr)
+	assert.True(t, daoErr.AlreadyExists)
+}
+
+// withTestCoprOrgID points config.Clients.Pulp.CoprOrgID at a fresh random org for the duration of
+// the test, since InternalOnly_UpsertCoprCatalogRepo always writes to that org regardless of what
+// the caller passes in the request.
+func withTestCoprOrgID(t *testing.T) string {
+	t.Helper()
+	original := config.Get().Clients.Pulp.CoprOrgID
+	testOrgID := seeds.RandomOrgId()
+	config.Get().Clients.Pulp.CoprOrgID = testOrgID
+	t.Cleanup(func() { config.Get().Clients.Pulp.CoprOrgID = original })
+	return testOrgID
+}
+
+func (suite *RepositoryConfigSuite) TestInternalOnly_UpsertCoprCatalogRepo_CreateAndIdempotent() {
+	t := suite.T()
+	rcDao := GetRepositoryConfigDao(suite.tx, suite.mockPulpClient, suite.mockFsClient)
+	ctx := context.Background()
+	testOrgID := withTestCoprOrgID(t)
+
+	coprProjectID := "@acme/widgets"
+	coprChroot := "custom-1-x86_64"
+	req := api.RepositoryRequest{
+		Name:                 utils.Ptr("Widgets for RHEL 10 x86_64"),
+		DistributionVersions: utils.Ptr([]string{"10"}),
+		DistributionArch:     utils.Ptr("x86_64"),
+		GpgKey:               utils.Ptr("FAKE-ARMOR"),
+		Snapshot:             utils.Ptr(true),
+		Origin:               utils.Ptr(config.OriginUpload),
+	}
+
+	created, err := rcDao.InternalOnly_UpsertCoprCatalogRepo(ctx, req, coprProjectID, coprChroot)
+	require.NoError(t, err)
+	require.NotNil(t, created)
+	assert.Equal(t, "Widgets for RHEL 10 x86_64", created.Name)
+	assert.Equal(t, []string{"10"}, created.DistributionVersions)
+	assert.Equal(t, "x86_64", created.DistributionArch)
+	assert.True(t, created.Partner)
+	assert.Equal(t, testOrgID, created.OrgID)
+
+	var rcCount int64
+	require.NoError(t, suite.tx.Model(&models.RepositoryConfiguration{}).
+		Where("copr_project_id = ? AND copr_chroot = ?", coprProjectID, coprChroot).Count(&rcCount).Error)
+	assert.Equal(t, int64(1), rcCount)
+
+	var repoCount int64
+	require.NoError(t, suite.tx.Model(&models.Repository{}).Where("uuid = ?", created.RepositoryUUID).Count(&repoCount).Error)
+	assert.Equal(t, int64(1), repoCount)
+
+	// Re-run with an updated name: idempotent upsert, no duplicate repository_configurations or
+	// repositories rows, same UUIDs reused.
+	req.Name = utils.Ptr("Widgets for RHEL 10 x86_64 (updated)")
+	updated, err := rcDao.InternalOnly_UpsertCoprCatalogRepo(ctx, req, coprProjectID, coprChroot)
+	require.NoError(t, err)
+	assert.Equal(t, created.UUID, updated.UUID)
+	assert.Equal(t, created.RepositoryUUID, updated.RepositoryUUID)
+	assert.Equal(t, "Widgets for RHEL 10 x86_64 (updated)", updated.Name)
+
+	require.NoError(t, suite.tx.Model(&models.RepositoryConfiguration{}).
+		Where("copr_project_id = ? AND copr_chroot = ?", coprProjectID, coprChroot).Count(&rcCount).Error)
+	assert.Equal(t, int64(1), rcCount, "re-running the upsert must not create a duplicate repository_configurations row")
+
+	require.NoError(t, suite.tx.Model(&models.Repository{}).Where("uuid = ?", created.RepositoryUUID).Count(&repoCount).Error)
+	assert.Equal(t, int64(1), repoCount, "re-running the upsert must not create an extra repositories row")
+}
+
+func (suite *RepositoryConfigSuite) TestInternalOnly_UpsertCoprCatalogRepo_PreservesCoprRepositoryHref() {
+	t := suite.T()
+	rcDao := GetRepositoryConfigDao(suite.tx, suite.mockPulpClient, suite.mockFsClient)
+	ctx := context.Background()
+	withTestCoprOrgID(t)
+
+	coprProjectID := "@acme/widgets-href"
+	coprChroot := "rhel-9-x86_64"
+	req := api.RepositoryRequest{
+		Name:                 utils.Ptr("Widgets for RHEL 9 x86_64"),
+		DistributionVersions: utils.Ptr([]string{"9"}),
+		DistributionArch:     utils.Ptr("x86_64"),
+		Snapshot:             utils.Ptr(true),
+		Origin:               utils.Ptr(config.OriginUpload),
+	}
+	created, err := rcDao.InternalOnly_UpsertCoprCatalogRepo(ctx, req, coprProjectID, coprChroot)
+	require.NoError(t, err)
+
+	// Simulate the Kafka path stamping a href onto this catalog row once a build publishes.
+	href := "/pulp/api/v3/repositories/rpm/rpm/" + uuid.NewString() + "/"
+	require.NoError(t, rcDao.InternalOnly_UpdateCoprMetadata(ctx, created.UUID, coprProjectID, href, coprChroot))
+
+	// A subsequent catalog refresh (the next deploy) must not clobber it.
+	_, err = rcDao.InternalOnly_UpsertCoprCatalogRepo(ctx, req, coprProjectID, coprChroot)
+	require.NoError(t, err)
+
+	var model models.RepositoryConfiguration
+	require.NoError(t, suite.tx.Where("uuid = ?", created.UUID).First(&model).Error)
+	assert.Equal(t, href, model.CoprRepositoryHref)
 }

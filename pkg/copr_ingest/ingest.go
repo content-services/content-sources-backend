@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/content-services/content-sources-backend/pkg/config"
+	"github.com/content-services/content-sources-backend/pkg/dao"
 	"github.com/content-services/content-sources-backend/pkg/db"
 	"github.com/content-services/content-sources-backend/pkg/instrumentation"
 	"github.com/content-services/content-sources-backend/pkg/kafka"
@@ -50,7 +51,7 @@ func Start(ctx context.Context, wg *sync.WaitGroup, metrics *instrumentation.Met
 			closeConsumer(consumer)
 			pgQueue.Close()
 		}()
-		handler := NewBuildEventHandler(taskClient, metrics)
+		handler := NewBuildEventHandler(taskClient, metrics, dao.GetDaoRegistry(db.DB).RepositoryConfig)
 		log.Info().Str("topic", cfg.CoprIngest.Topic).Str("group", cfg.CoprIngest.ConsumerGroupID).
 			Str("cluster", cluster).Str("brokers", kafkaCfg.Bootstrap.Servers).
 			Msg("copr-ingest started")

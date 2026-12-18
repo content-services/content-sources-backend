@@ -314,6 +314,7 @@ copr_ingest:
   topic: "copr.build.events"
   consumer_group_id: "content-sources-copr"
   kafka_cluster: "clowder" # clowder or it_managed
+  copr_catalog_url: ""
 
 features:
   tang_to_zest_rpm_search:

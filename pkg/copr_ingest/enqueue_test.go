@@ -6,36 +6,49 @@ import (
 	"testing"
 
 	"github.com/content-services/content-sources-backend/pkg/config"
+	"github.com/content-services/content-sources-backend/pkg/tasks/payloads"
 	"github.com/content-services/content-sources-backend/pkg/tasks/queue"
 	"github.com/google/uuid"
-	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/suite"
 )
 
-func expectedTask(requestID string) queue.Task {
+type EnqueueSuite struct {
+	suite.Suite
+}
+
+func TestEnqueueSuite(t *testing.T) {
+	suite.Run(t, new(EnqueueSuite))
+}
+
+func expectedTask(requestID string, payload ...payloads.CreatePartnerSnapshotPayload) queue.Task {
+	p := expectedPayload()
+	if len(payload) > 0 {
+		p = payload[0]
+	}
 	return queue.Task{
 		Typename:  config.CreatePartnerSnapshotTask,
-		Payload:   expectedPayload(),
+		Payload:   p,
 		OrgId:     config.Get().Clients.Pulp.CoprOrgID,
 		RequestID: requestID,
 	}
 }
 
-func TestBuildEventHandler_EnqueueRetriesAndSucceeds(t *testing.T) {
-	h, taskClient := newTestHandler(t)
+func (s *EnqueueSuite) TestEnqueueRetriesAndSucceeds() {
+	h, taskClient := newTestHandler(s.T())
 	transientErr := errors.New("db unavailable")
 	taskClient.EXPECT().Enqueue(expectedTask(testEventID)).Return(uuid.Nil, transientErr).Times(maxEnqueueAttempts - 1)
 	taskClient.EXPECT().Enqueue(expectedTask(testEventID)).Return(uuid.New(), nil).Once()
 
 	err := h.enqueue(context.Background(), testEventID, expectedPayload())
-	assert.NoError(t, err)
+	s.NoError(err)
 }
 
-func TestBuildEventHandler_EnqueueExhaustsRetries(t *testing.T) {
-	h, taskClient := newTestHandler(t)
+func (s *EnqueueSuite) TestEnqueueExhaustsRetries() {
+	h, taskClient := newTestHandler(s.T())
 	enqueueErr := errors.New("db unavailable")
 	taskClient.EXPECT().Enqueue(expectedTask(testEventID)).Return(uuid.Nil, enqueueErr).Times(maxEnqueueAttempts)
 
 	err := h.enqueue(context.Background(), testEventID, expectedPayload())
-	assert.ErrorIs(t, err, enqueueErr)
-	assert.ErrorContains(t, err, "enqueue snapshot task after 3 attempts")
+	s.ErrorIs(err, enqueueErr)
+	s.ErrorContains(err, "enqueue snapshot task after 3 attempts")
 }

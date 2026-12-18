@@ -64,6 +64,12 @@ func main() {
 				Name:   "import",
 				Usage:  "Import external repo urls",
 				Action: commands.ImportAction,
+				Flags: []cli.Flag{
+					&cli.BoolFlag{
+						Name:  "copr-only",
+						Usage: "Only import the Copr partner-repositories catalog",
+					},
+				},
 			},
 			{
 				Name:   "introspect",

@@ -198,7 +198,7 @@ func (s *CreatePartnerSnapshotSuite) TestCreatePartnerSnapshot_ExistingRepositor
 	require.NoError(s.T(), err)
 
 	// Set up Copr metadata on the existing repo
-	err = s.dao.RepositoryConfig.InternalOnly_UpdateCoprMetadata(s.ctx, existingRepo.UUID, "existing-project-789", coprRepoHref)
+	err = s.dao.RepositoryConfig.InternalOnly_UpdateCoprMetadata(s.ctx, existingRepo.UUID, "existing-project-789", coprRepoHref, "")
 	require.NoError(s.T(), err)
 
 	// Now run create-partner-snapshot, the task resolves the Copr repository href from the publication
@@ -306,6 +306,78 @@ func (s *CreatePartnerSnapshotSuite) TestCreatePartnerSnapshot_Idempotency() {
 	distribution, err := s.coprPulpClient.FindDistributionByPath(s.ctx, idempotentSnapModel.DistributionPath)
 	require.NoError(s.T(), err)
 	require.NotNil(s.T(), distribution, "Distribution should still exist after idempotent run")
+}
+
+// TestCreatePartnerSnapshot_MatchesCatalogRepoByProjectChroot covers the CUDA-style case: a
+// repository configuration imported ahead of time by the deploy-time catalog importer (known only
+// by copr_project_id/copr_chroot, since no Copr publication -- and therefore no href -- existed
+// yet) is found by the task and reused, with the href stamped onto it, instead of a second,
+// ad hoc repository configuration being created.
+func (s *CreatePartnerSnapshotSuite) TestCreatePartnerSnapshot_MatchesCatalogRepoByProjectChroot() {
+	orgId := config.Get().Clients.Pulp.CoprOrgID
+	coprProjectID := "catalog-project-" + uuid2.NewString()
+	coprChroot := "custom-1-x86_64"
+	catalogRepoName := "catalog-partner-repo-" + uuid2.NewString()
+
+	// Simulate the deploy-time catalog import: a row known only by project+chroot, no href yet.
+	catalogRepo, err := s.dao.RepositoryConfig.InternalOnly_UpsertCoprCatalogRepo(s.ctx, api.RepositoryRequest{
+		Name:                 utils.Ptr(catalogRepoName),
+		DistributionVersions: utils.Ptr([]string{"10"}),
+		DistributionArch:     utils.Ptr("x86_64"),
+		Snapshot:             utils.Ptr(true),
+		Origin:               utils.Ptr(config.OriginUpload),
+	}, coprProjectID, coprChroot)
+	require.NoError(s.T(), err)
+	require.NotNil(s.T(), catalogRepo)
+
+	// Create a publication in the test domain (simulating what Copr would have created for this build)
+	publicationHref, _, coprRepoHref := s.createPublicationInCoprDomain()
+
+	payload := payloads.CreatePartnerSnapshotPayload{
+		PublicationHref:   publicationHref,
+		RepositoryName:    catalogRepoName,
+		RepositoryVersion: "10",
+		RepositoryArch:    "x86_64",
+		CoprProjectID:     coprProjectID,
+		CoprChroot:        coprChroot,
+		CoprBuildID:       "catalog-build-" + uuid2.NewString(),
+	}
+
+	task := queue.Task{
+		Typename: config.CreatePartnerSnapshotTask,
+		Payload:  payload,
+		OrgId:    orgId,
+	}
+
+	taskUUID, err := s.taskClient.Enqueue(task)
+	require.NoError(s.T(), err)
+	s.WaitOnTask(taskUUID)
+
+	// The catalog row should have been reused (same UUID), not duplicated.
+	repoConfig, err := s.dao.RepositoryConfig.InternalOnly_FetchRepoConfigByCoprProjectChroot(s.ctx, orgId, coprProjectID, coprChroot)
+	require.NoError(s.T(), err)
+	assert.Equal(s.T(), catalogRepo.UUID, repoConfig.UUID)
+	assert.Equal(s.T(), catalogRepo.RepositoryUUID, repoConfig.RepositoryUUID)
+	assert.True(s.T(), repoConfig.Partner)
+
+	// The href should now be stamped onto the catalog row.
+	byHref, err := s.dao.RepositoryConfig.InternalOnly_FetchRepoConfigByCoprRepositoryHref(s.ctx, orgId, coprRepoHref)
+	require.NoError(s.T(), err)
+	assert.Equal(s.T(), catalogRepo.UUID, byHref.UUID)
+
+	// Exactly one repository_configurations row exists for this project+chroot.
+	var count int64
+	err = db.DB.Model(&models.RepositoryConfiguration{}).
+		Where("org_id = ? AND copr_project_id = ? AND copr_chroot = ?", orgId, coprProjectID, coprChroot).
+		Count(&count).Error
+	require.NoError(s.T(), err)
+	assert.Equal(s.T(), int64(1), count)
+
+	// Verify a snapshot was created against the (reused) catalog row.
+	snaps, _, err := s.dao.Snapshot.List(s.ctx, orgId, repoConfig.UUID, api.PaginationData{Limit: -1}, api.FilterData{})
+	require.NoError(s.T(), err)
+	require.NotEmpty(s.T(), snaps.Data)
+	assert.Equal(s.T(), publicationHref, snaps.Data[0].PublicationHref)
 }
 
 func (s *CreatePartnerSnapshotSuite) TestCreatePartnerSnapshot_PublicationNotFound() {

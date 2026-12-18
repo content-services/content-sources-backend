@@ -124,9 +124,11 @@ type RepositoryConfigDao interface {
 	SetPartnerRepo(ctx context.Context, repoConfigUUID string, partner bool) error
 	InternalOnly_FetchRepoConfigByName(ctx context.Context, orgID string, name string) (api.RepositoryResponse, error)
 	InternalOnly_FetchRepoConfigByCoprRepositoryHref(ctx context.Context, orgID string, coprRepoHref string) (api.RepositoryResponse, error)
+	InternalOnly_FetchRepoConfigByCoprProjectChroot(ctx context.Context, orgID string, coprProjectID string, coprChroot string) (api.RepositoryResponse, error)
 	InternalOnly_ListLightwellReposToImport(ctx context.Context, filter LightwellRepoImportFilter) ([]LightwellRepoToImport, error)
 	InternalOnly_UpdateLastImportRepositoryVersion(ctx context.Context, repoConfigUUID string, versionHref string, forceRequest string) error
-	InternalOnly_UpdateCoprMetadata(ctx context.Context, repoConfigUUID string, coprProjectID string, coprRepositoryHref string) error
+	InternalOnly_UpdateCoprMetadata(ctx context.Context, repoConfigUUID string, coprProjectID string, coprRepositoryHref string, coprChroot string) error
+	InternalOnly_UpsertCoprCatalogRepo(ctx context.Context, request api.RepositoryRequest, coprProjectID string, coprChroot string) (*api.RepositoryResponse, error)
 }
 
 // LightwellRepoImportFilter selects Lightwell repositories for an import or a force request.

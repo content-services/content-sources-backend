@@ -88,6 +88,30 @@ Check app logs for task progress and skip reasons.
 
 Override `COPR_TOPIC`, `COPR_GROUP_ID`, `COPR_FIXTURE_DIR`, `COPR_METRICS_URL` (from `mk/variables.mk`) if your `configs/config.yaml` differs.
 
+## Building with your own rpms
+
+The fixtures build whatever `copr-pulp-setup` synced. To send rpms you picked through the same path, [`scripts/uploads.py`](../../../scripts/uploads.py) can stand in for Copr:
+
+```sh
+python3 scripts/uploads.py copr-upload @nvidia/cuda/rhel-9-x86_64 foo.rpm bar.rpm
+```
+
+It uploads the rpms into that Copr project's repository in the Copr domain (creating the domain, repository and distribution if they're new), adds them in one new repository version, publishes it, and sends a `copr.build.end` message naming that publication. The consumer, the snapshot task, and the repository that comes out of them then run against content you chose. Each run is one build: run it again with other rpms to add a second snapshot to the same repository.
+
+The argument is the Copr project and chroot (`[@]owner/project/chroot`), not a repository uuid, and no identity header is needed — nothing goes through the content-sources API. Pulp and Kafka are reached the way `create_repo.sh` and `copr-send` reach them: `PULP_URL`, `PULP_USER`/`PULP_PASS` or `PULP_CLIENT_CERT`, and `COPR_TOPIC`.
+
+By default it sends the raw message Copr's MsgBusKafka sends: the build data on its own, with the event type in a `topic` record header. It carries `publication_href` both at the top level, where the consumer reads it, and under `pulp`, where Copr puts it.
+
+| Option | Does |
+|--------|------|
+| `--copr-build-id 1234` | Set the build id (default: a unique, increasing number) |
+| `--copr-status 0` | Report an unsuccessful build, which the consumer skips |
+| `--cloudevent` | Wrap the build data in a CloudEvent instead of sending Copr's raw message |
+| `--no-event` | Do the Pulp half only, and print the message it would have sent |
+| `--copr-domain`, `--topic` | Override the Pulp domain and the Kafka topic |
+
+Give it a project and chroot that a catalog import already materialized and the consumer matches the build to that repository configuration, custom chroot and all; otherwise the usual `rhel-*` chroot rules decide whether a repository is created. The chunking and failure-injection options work here too, against Pulp's upload API; `--help` and the comment at the top of the script cover them.
+
 ## Testing IT-Kafka path locally
 
 Copr publishes to IT-managed Kafka (SASL/SCRAM-SHA-512 over TLS). The compose broker exposes a matching **SASL_SSL listener on `localhost:9094`** with `copr`/`copr-password` SCRAM user and self-signed CA, so this code path can be tested without VPN.

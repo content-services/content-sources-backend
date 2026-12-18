@@ -82,6 +82,9 @@ type CoprIngest struct {
 	Topic           string `mapstructure:"topic"`
 	ConsumerGroupID string `mapstructure:"consumer_group_id"`
 	KafkaCluster    string `mapstructure:"kafka_cluster"`
+	// CoprCatalogURL is the partner-repositories catalog.json endpoint used for the deploy-time
+	// import of Copr partner repositories. An empty URL, or Enabled false, disables the import.
+	CoprCatalogURL string `mapstructure:"copr_catalog_url"`
 }
 
 type Jira struct {
@@ -708,6 +711,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("copr_ingest.topic", "copr.build.events")
 	v.SetDefault("copr_ingest.consumer_group_id", "content-sources-copr")
 	v.SetDefault("copr_ingest.kafka_cluster", "clowder")
+	v.SetDefault("copr_ingest.copr_catalog_url", "")
 
 	addEventConfigDefaults(v)
 	addStorageDefaults(v)

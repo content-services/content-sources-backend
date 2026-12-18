@@ -42,6 +42,7 @@ type RepositoryConfiguration struct {
 	Partner                     bool           `json:"partner" gorm:"default:false"`
 	CoprProjectID               string         `json:"copr_project_id" gorm:"default:null"`
 	CoprRepositoryHref          string         `json:"copr_repository_href" gorm:"default:null"`
+	CoprChroot                  string         `json:"copr_chroot" gorm:"default:null"`
 }
 
 // When updating a model with gorm, we want to explicitly update any field that is set to

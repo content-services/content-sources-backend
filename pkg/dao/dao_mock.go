@@ -814,6 +814,84 @@ func (_c *MockRepositoryConfigDao_InternalOnly_FetchRepoConfigByCoprRepositoryHr
 	return _c
 }
 
+// InternalOnly_FetchRepoConfigByCoprProjectChroot provides a mock function for the type MockRepositoryConfigDao
+func (_mock *MockRepositoryConfigDao) InternalOnly_FetchRepoConfigByCoprProjectChroot(ctx context.Context, orgID string, coprProjectID string, coprChroot string) (api.RepositoryResponse, error) {
+	ret := _mock.Called(ctx, orgID, coprProjectID, coprChroot)
+
+	if len(ret) == 0 {
+		panic("no return value specified for InternalOnly_FetchRepoConfigByCoprProjectChroot")
+	}
+
+	var r0 api.RepositoryResponse
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) (api.RepositoryResponse, error)); ok {
+		return returnFunc(ctx, orgID, coprProjectID, coprChroot)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) api.RepositoryResponse); ok {
+		r0 = returnFunc(ctx, orgID, coprProjectID, coprChroot)
+	} else {
+		r0 = ret.Get(0).(api.RepositoryResponse)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string) error); ok {
+		r1 = returnFunc(ctx, orgID, coprProjectID, coprChroot)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockRepositoryConfigDao_InternalOnly_FetchRepoConfigByCoprProjectChroot_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'InternalOnly_FetchRepoConfigByCoprProjectChroot'
+type MockRepositoryConfigDao_InternalOnly_FetchRepoConfigByCoprProjectChroot_Call struct {
+	*mock.Call
+}
+
+// InternalOnly_FetchRepoConfigByCoprProjectChroot is a helper method to define mock.On call
+//   - ctx context.Context
+//   - orgID string
+//   - coprProjectID string
+//   - coprChroot string
+func (_e *MockRepositoryConfigDao_Expecter) InternalOnly_FetchRepoConfigByCoprProjectChroot(ctx any, orgID any, coprProjectID any, coprChroot any) *MockRepositoryConfigDao_InternalOnly_FetchRepoConfigByCoprProjectChroot_Call {
+	return &MockRepositoryConfigDao_InternalOnly_FetchRepoConfigByCoprProjectChroot_Call{Call: _e.mock.On("InternalOnly_FetchRepoConfigByCoprProjectChroot", ctx, orgID, coprProjectID, coprChroot)}
+}
+
+func (_c *MockRepositoryConfigDao_InternalOnly_FetchRepoConfigByCoprProjectChroot_Call) Run(run func(ctx context.Context, orgID string, coprProjectID string, coprChroot string)) *MockRepositoryConfigDao_InternalOnly_FetchRepoConfigByCoprProjectChroot_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockRepositoryConfigDao_InternalOnly_FetchRepoConfigByCoprProjectChroot_Call) Return(repositoryResponse api.RepositoryResponse, err error) *MockRepositoryConfigDao_InternalOnly_FetchRepoConfigByCoprProjectChroot_Call {
+	_c.Call.Return(repositoryResponse, err)
+	return _c
+}
+
+func (_c *MockRepositoryConfigDao_InternalOnly_FetchRepoConfigByCoprProjectChroot_Call) RunAndReturn(run func(ctx context.Context, orgID string, coprProjectID string, coprChroot string) (api.RepositoryResponse, error)) *MockRepositoryConfigDao_InternalOnly_FetchRepoConfigByCoprProjectChroot_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // InternalOnly_FetchRepoConfigByName provides a mock function for the type MockRepositoryConfigDao
 func (_mock *MockRepositoryConfigDao) InternalOnly_FetchRepoConfigByName(ctx context.Context, orgID string, name string) (api.RepositoryResponse, error) {
 	ret := _mock.Called(ctx, orgID, name)
@@ -1516,16 +1594,16 @@ func (_c *MockRepositoryConfigDao_InternalOnly_ResetFailedSnapshotCount_Call) Ru
 }
 
 // InternalOnly_UpdateCoprMetadata provides a mock function for the type MockRepositoryConfigDao
-func (_mock *MockRepositoryConfigDao) InternalOnly_UpdateCoprMetadata(ctx context.Context, repoConfigUUID string, coprProjectID string, coprRepositoryHref string) error {
-	ret := _mock.Called(ctx, repoConfigUUID, coprProjectID, coprRepositoryHref)
+func (_mock *MockRepositoryConfigDao) InternalOnly_UpdateCoprMetadata(ctx context.Context, repoConfigUUID string, coprProjectID string, coprRepositoryHref string, coprChroot string) error {
+	ret := _mock.Called(ctx, repoConfigUUID, coprProjectID, coprRepositoryHref, coprChroot)
 
 	if len(ret) == 0 {
 		panic("no return value specified for InternalOnly_UpdateCoprMetadata")
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) error); ok {
-		r0 = returnFunc(ctx, repoConfigUUID, coprProjectID, coprRepositoryHref)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, string) error); ok {
+		r0 = returnFunc(ctx, repoConfigUUID, coprProjectID, coprRepositoryHref, coprChroot)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -1542,11 +1620,12 @@ type MockRepositoryConfigDao_InternalOnly_UpdateCoprMetadata_Call struct {
 //   - repoConfigUUID string
 //   - coprProjectID string
 //   - coprRepositoryHref string
-func (_e *MockRepositoryConfigDao_Expecter) InternalOnly_UpdateCoprMetadata(ctx any, repoConfigUUID any, coprProjectID any, coprRepositoryHref any) *MockRepositoryConfigDao_InternalOnly_UpdateCoprMetadata_Call {
-	return &MockRepositoryConfigDao_InternalOnly_UpdateCoprMetadata_Call{Call: _e.mock.On("InternalOnly_UpdateCoprMetadata", ctx, repoConfigUUID, coprProjectID, coprRepositoryHref)}
+//   - coprChroot string
+func (_e *MockRepositoryConfigDao_Expecter) InternalOnly_UpdateCoprMetadata(ctx any, repoConfigUUID any, coprProjectID any, coprRepositoryHref any, coprChroot any) *MockRepositoryConfigDao_InternalOnly_UpdateCoprMetadata_Call {
+	return &MockRepositoryConfigDao_InternalOnly_UpdateCoprMetadata_Call{Call: _e.mock.On("InternalOnly_UpdateCoprMetadata", ctx, repoConfigUUID, coprProjectID, coprRepositoryHref, coprChroot)}
 }
 
-func (_c *MockRepositoryConfigDao_InternalOnly_UpdateCoprMetadata_Call) Run(run func(ctx context.Context, repoConfigUUID string, coprProjectID string, coprRepositoryHref string)) *MockRepositoryConfigDao_InternalOnly_UpdateCoprMetadata_Call {
+func (_c *MockRepositoryConfigDao_InternalOnly_UpdateCoprMetadata_Call) Run(run func(ctx context.Context, repoConfigUUID string, coprProjectID string, coprRepositoryHref string, coprChroot string)) *MockRepositoryConfigDao_InternalOnly_UpdateCoprMetadata_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -1555,6 +1634,91 @@ func (_c *MockRepositoryConfigDao_InternalOnly_UpdateCoprMetadata_Call) Run(run 
 		var arg1 string
 		if args[1] != nil {
 			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		var arg4 string
+		if args[4] != nil {
+			arg4 = args[4].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *MockRepositoryConfigDao_InternalOnly_UpdateCoprMetadata_Call) Return(err error) *MockRepositoryConfigDao_InternalOnly_UpdateCoprMetadata_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockRepositoryConfigDao_InternalOnly_UpdateCoprMetadata_Call) RunAndReturn(run func(ctx context.Context, repoConfigUUID string, coprProjectID string, coprRepositoryHref string, coprChroot string) error) *MockRepositoryConfigDao_InternalOnly_UpdateCoprMetadata_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// InternalOnly_UpsertCoprCatalogRepo provides a mock function for the type MockRepositoryConfigDao
+func (_mock *MockRepositoryConfigDao) InternalOnly_UpsertCoprCatalogRepo(ctx context.Context, request api.RepositoryRequest, coprProjectID string, coprChroot string) (*api.RepositoryResponse, error) {
+	ret := _mock.Called(ctx, request, coprProjectID, coprChroot)
+
+	if len(ret) == 0 {
+		panic("no return value specified for InternalOnly_UpsertCoprCatalogRepo")
+	}
+
+	var r0 *api.RepositoryResponse
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, api.RepositoryRequest, string, string) (*api.RepositoryResponse, error)); ok {
+		return returnFunc(ctx, request, coprProjectID, coprChroot)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, api.RepositoryRequest, string, string) *api.RepositoryResponse); ok {
+		r0 = returnFunc(ctx, request, coprProjectID, coprChroot)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*api.RepositoryResponse)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, api.RepositoryRequest, string, string) error); ok {
+		r1 = returnFunc(ctx, request, coprProjectID, coprChroot)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockRepositoryConfigDao_InternalOnly_UpsertCoprCatalogRepo_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'InternalOnly_UpsertCoprCatalogRepo'
+type MockRepositoryConfigDao_InternalOnly_UpsertCoprCatalogRepo_Call struct {
+	*mock.Call
+}
+
+// InternalOnly_UpsertCoprCatalogRepo is a helper method to define mock.On call
+//   - ctx context.Context
+//   - request api.RepositoryRequest
+//   - coprProjectID string
+//   - coprChroot string
+func (_e *MockRepositoryConfigDao_Expecter) InternalOnly_UpsertCoprCatalogRepo(ctx any, request any, coprProjectID any, coprChroot any) *MockRepositoryConfigDao_InternalOnly_UpsertCoprCatalogRepo_Call {
+	return &MockRepositoryConfigDao_InternalOnly_UpsertCoprCatalogRepo_Call{Call: _e.mock.On("InternalOnly_UpsertCoprCatalogRepo", ctx, request, coprProjectID, coprChroot)}
+}
+
+func (_c *MockRepositoryConfigDao_InternalOnly_UpsertCoprCatalogRepo_Call) Run(run func(ctx context.Context, request api.RepositoryRequest, coprProjectID string, coprChroot string)) *MockRepositoryConfigDao_InternalOnly_UpsertCoprCatalogRepo_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 api.RepositoryRequest
+		if args[1] != nil {
+			arg1 = args[1].(api.RepositoryRequest)
 		}
 		var arg2 string
 		if args[2] != nil {
@@ -1574,12 +1738,12 @@ func (_c *MockRepositoryConfigDao_InternalOnly_UpdateCoprMetadata_Call) Run(run 
 	return _c
 }
 
-func (_c *MockRepositoryConfigDao_InternalOnly_UpdateCoprMetadata_Call) Return(err error) *MockRepositoryConfigDao_InternalOnly_UpdateCoprMetadata_Call {
-	_c.Call.Return(err)
+func (_c *MockRepositoryConfigDao_InternalOnly_UpsertCoprCatalogRepo_Call) Return(repositoryResponse *api.RepositoryResponse, err error) *MockRepositoryConfigDao_InternalOnly_UpsertCoprCatalogRepo_Call {
+	_c.Call.Return(repositoryResponse, err)
 	return _c
 }
 
-func (_c *MockRepositoryConfigDao_InternalOnly_UpdateCoprMetadata_Call) RunAndReturn(run func(ctx context.Context, repoConfigUUID string, coprProjectID string, coprRepositoryHref string) error) *MockRepositoryConfigDao_InternalOnly_UpdateCoprMetadata_Call {
+func (_c *MockRepositoryConfigDao_InternalOnly_UpsertCoprCatalogRepo_Call) RunAndReturn(run func(ctx context.Context, request api.RepositoryRequest, coprProjectID string, coprChroot string) (*api.RepositoryResponse, error)) *MockRepositoryConfigDao_InternalOnly_UpsertCoprCatalogRepo_Call {
 	_c.Call.Return(run)
 	return _c
 }

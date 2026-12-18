@@ -12,7 +12,9 @@ import (
 
 	"github.com/IBM/sarama"
 	cloudevents "github.com/cloudevents/sdk-go/v2"
+	"github.com/content-services/content-sources-backend/pkg/api"
 	"github.com/content-services/content-sources-backend/pkg/config"
+	ce "github.com/content-services/content-sources-backend/pkg/errors"
 	"github.com/content-services/content-sources-backend/pkg/instrumentation"
 	"github.com/content-services/content-sources-backend/pkg/tasks/client"
 	"github.com/content-services/content-sources-backend/pkg/tasks/payloads"
@@ -27,14 +29,23 @@ const (
 
 var errInvalidMessage = errors.New("invalid message")
 
+// catalogRepoLookup is the narrow read-only dependency the consumer needs to resolve a build
+// against a repository configuration materialized by the Copr partner-repositories catalog
+// importer (pkg/external_repos/copr_catalog_importer.go). The consumer already reaches Postgres
+// through the pgqueue-backed TaskClient, so this is not a new dependency class.
+type catalogRepoLookup interface {
+	InternalOnly_FetchRepoConfigByCoprProjectChroot(ctx context.Context, orgID string, coprProjectID string, coprChroot string) (api.RepositoryResponse, error)
+}
+
 type BuildEventHandler struct {
 	taskClient          client.TaskClient
 	metrics             *instrumentation.Metrics
+	catalogLookup       catalogRepoLookup // nil disables catalog-first matching; every build then falls back to chroot parsing
 	enqueueRetryBackoff time.Duration
 }
 
-func NewBuildEventHandler(taskClient client.TaskClient, metrics *instrumentation.Metrics) *BuildEventHandler {
-	return &BuildEventHandler{taskClient: taskClient, metrics: metrics, enqueueRetryBackoff: enqueueRetryBackoff}
+func NewBuildEventHandler(taskClient client.TaskClient, metrics *instrumentation.Metrics, catalogLookup catalogRepoLookup) *BuildEventHandler {
+	return &BuildEventHandler{taskClient: taskClient, metrics: metrics, catalogLookup: catalogLookup, enqueueRetryBackoff: enqueueRetryBackoff}
 }
 
 // Setup is called at the start of a new consumer group session.
@@ -223,6 +234,7 @@ type validBuildEnd struct {
 	Build           int64
 	Owner           string
 	Copr            string
+	Chroot          string // raw chroot, e.g. "rhel-9-x86_64" or a custom chroot like "custom-1-x86_64"
 	Distro          string
 	Version         string
 	Arch            string
@@ -258,6 +270,7 @@ func parseValidBuildEnd(d buildEndData) (validBuildEnd, error) {
 		Build:           d.Build,
 		Owner:           d.Owner,
 		Copr:            d.Copr,
+		Chroot:          d.Chroot,
 		Distro:          distro,
 		Version:         version,
 		Arch:            arch,
@@ -281,13 +294,21 @@ func (h *BuildEventHandler) handleBuildEnd(ctx context.Context, eventID string, 
 	if err != nil {
 		return err
 	}
-	if !supportedChroot(build.Distro, build.Version, build.Arch) {
-		logger.Debug().Msg("skipping unsupported chroot")
-		return nil
-	}
-	payload, err := toSnapshotTaskPayload(build)
+
+	coprProjectID := build.Owner + "/" + build.Copr
+	payload, matched, err := h.matchCatalogRepo(ctx, build, coprProjectID)
 	if err != nil {
 		return err
+	}
+	if !matched {
+		if !supportedChroot(build.Distro, build.Version, build.Arch) {
+			logger.Debug().Msg("skipping unsupported chroot")
+			return nil
+		}
+		payload, err = toSnapshotTaskPayload(build, coprProjectID)
+		if err != nil {
+			return err
+		}
 	}
 	if err := h.enqueue(ctx, eventID, payload); err != nil {
 		return err
@@ -296,11 +317,32 @@ func (h *BuildEventHandler) handleBuildEnd(ctx context.Context, eventID string, 
 	return nil
 }
 
-// toSnapshotTaskPayload maps a validated build to a snapshot task payload.
-func toSnapshotTaskPayload(build validBuildEnd) (payloads.CreatePartnerSnapshotPayload, error) {
-	projectID := build.Owner + "/" + build.Copr
+// matchCatalogRepo looks up a repository configuration from the Copr catalog import
+func (h *BuildEventHandler) matchCatalogRepo(ctx context.Context, build validBuildEnd, coprProjectID string) (payloads.CreatePartnerSnapshotPayload, bool, error) {
+	if h.catalogLookup == nil {
+		return payloads.CreatePartnerSnapshotPayload{}, false, nil
+	}
+	repo, err := h.catalogLookup.InternalOnly_FetchRepoConfigByCoprProjectChroot(ctx, config.Get().Clients.Pulp.CoprOrgID, coprProjectID, build.Chroot)
+	if err != nil {
+		var daoErr *ce.DaoError
+		if errors.As(err, &daoErr) && daoErr.NotFound {
+			return payloads.CreatePartnerSnapshotPayload{}, false, nil
+		}
+		return payloads.CreatePartnerSnapshotPayload{}, false, fmt.Errorf("catalog lookup for Copr project %q chroot %q: %w", coprProjectID, build.Chroot, err)
+	}
+	payload, err := toSnapshotTaskPayloadFromCatalog(build, coprProjectID, repo)
+	if err != nil {
+		return payloads.CreatePartnerSnapshotPayload{}, false, err
+	}
+	return payload, true, nil
+}
+
+// TODO snapshots should only map catalog repos and this can be removed
+// toSnapshotTaskPayload maps a validated build with no matching catalog entry to a snapshot task
+// payload, deriving the repository name and version from the chroot as today.
+func toSnapshotTaskPayload(build validBuildEnd, coprProjectID string) (payloads.CreatePartnerSnapshotPayload, error) {
 	// The owner is part of the name, since repository names are unique per org and project names are only unique per owner
-	name := fmt.Sprintf("%s for %s %s %s", projectID, config.CoprChrootDistros[build.Distro], build.Version, build.Arch) // e.g., "@nvidia/cuda for RHEL 9 aarch64"
+	name := fmt.Sprintf("%s for %s %s %s", coprProjectID, config.CoprChrootDistros[build.Distro], build.Version, build.Arch) // e.g., "@nvidia/cuda for RHEL 9 aarch64"
 	if len(name) > maxRepositoryNameLength {
 		return payloads.CreatePartnerSnapshotPayload{}, fmt.Errorf("%w: repository name %q is longer than %d characters",
 			errInvalidMessage, name, maxRepositoryNameLength)
@@ -310,7 +352,28 @@ func toSnapshotTaskPayload(build validBuildEnd) (payloads.CreatePartnerSnapshotP
 		RepositoryName:    name,
 		RepositoryVersion: build.Version,
 		RepositoryArch:    build.Arch,
-		CoprProjectID:     projectID,
+		CoprProjectID:     coprProjectID,
+		CoprChroot:        build.Chroot,
+		CoprBuildID:       strconv.FormatInt(build.Build, 10),
+	}, nil
+}
+
+// toSnapshotTaskPayloadFromCatalog maps a build matched to a catalog-imported repository
+// configuration to a snapshot task payload, using that row's name, version, and arch instead of
+// parsing them from the chroot. This is required for catalog partners using custom Copr chroots
+// (e.g. CUDA's "custom-1-x86_64"), whose chroot carries no RHEL version at all.
+func toSnapshotTaskPayloadFromCatalog(build validBuildEnd, coprProjectID string, repo api.RepositoryResponse) (payloads.CreatePartnerSnapshotPayload, error) {
+	if len(repo.DistributionVersions) == 0 {
+		return payloads.CreatePartnerSnapshotPayload{}, fmt.Errorf(
+			"catalog repository configuration %s for Copr project %q has no distribution version", repo.UUID, coprProjectID)
+	}
+	return payloads.CreatePartnerSnapshotPayload{
+		PublicationHref:   build.PublicationHref,
+		RepositoryName:    repo.Name,
+		RepositoryVersion: repo.DistributionVersions[0],
+		RepositoryArch:    repo.DistributionArch,
+		CoprProjectID:     coprProjectID,
+		CoprChroot:        build.Chroot,
 		CoprBuildID:       strconv.FormatInt(build.Build, 10),
 	}, nil
 }

@@ -504,6 +504,8 @@ objects:
                 value: ${COPR_INGEST_TOPIC}
               - name: COPR_INGEST_CONSUMER_GROUP_ID
                 value: ${COPR_INGEST_CONSUMER_GROUP_ID}
+              - name: COPR_INGEST_COPR_CATALOG_URL
+                value: ${COPR_INGEST_COPR_CATALOG_URL}
               - name: CLIENTS_PULP_COPR_ORG_ID
                 value: ${CLIENTS_PULP_COPR_ORG_ID}
               - name: CLIENTS_PULP_COPR_DOMAIN
@@ -1007,6 +1009,8 @@ objects:
                 value: ${COPR_INGEST_TOPIC}
               - name: COPR_INGEST_CONSUMER_GROUP_ID
                 value: ${COPR_INGEST_CONSUMER_GROUP_ID}
+              - name: COPR_INGEST_COPR_CATALOG_URL
+                value: ${COPR_INGEST_COPR_CATALOG_URL}
               - name: CLIENTS_PULP_COPR_ORG_ID
                 value: ${CLIENTS_PULP_COPR_ORG_ID}
               - name: CLIENTS_PULP_COPR_DOMAIN
@@ -1476,6 +1480,8 @@ objects:
                 value: ${COPR_INGEST_TOPIC}
               - name: COPR_INGEST_CONSUMER_GROUP_ID
                 value: ${COPR_INGEST_CONSUMER_GROUP_ID}
+              - name: COPR_INGEST_COPR_CATALOG_URL
+                value: ${COPR_INGEST_COPR_CATALOG_URL}
               - name: CLIENTS_PULP_COPR_ORG_ID
                 value: ${CLIENTS_PULP_COPR_ORG_ID}
               - name: CLIENTS_PULP_COPR_DOMAIN
@@ -1933,6 +1939,8 @@ objects:
                 value: ${COPR_INGEST_TOPIC}
               - name: COPR_INGEST_CONSUMER_GROUP_ID
                 value: ${COPR_INGEST_CONSUMER_GROUP_ID}
+              - name: COPR_INGEST_COPR_CATALOG_URL
+                value: ${COPR_INGEST_COPR_CATALOG_URL}
               - name: CLIENTS_PULP_COPR_ORG_ID
                 value: ${CLIENTS_PULP_COPR_ORG_ID}
               - name: CLIENTS_PULP_COPR_DOMAIN
@@ -2393,6 +2401,8 @@ objects:
                 value: ${COPR_INGEST_TOPIC}
               - name: COPR_INGEST_CONSUMER_GROUP_ID
                 value: ${COPR_INGEST_CONSUMER_GROUP_ID}
+              - name: COPR_INGEST_COPR_CATALOG_URL
+                value: ${COPR_INGEST_COPR_CATALOG_URL}
               - name: CLIENTS_PULP_COPR_ORG_ID
                 value: ${CLIENTS_PULP_COPR_ORG_ID}
               - name: CLIENTS_PULP_COPR_DOMAIN
@@ -2854,6 +2864,8 @@ objects:
                 value: ${COPR_INGEST_TOPIC}
               - name: COPR_INGEST_CONSUMER_GROUP_ID
                 value: ${COPR_INGEST_CONSUMER_GROUP_ID}
+              - name: COPR_INGEST_COPR_CATALOG_URL
+                value: ${COPR_INGEST_COPR_CATALOG_URL}
               - name: CLIENTS_PULP_COPR_ORG_ID
                 value: ${CLIENTS_PULP_COPR_ORG_ID}
               - name: CLIENTS_PULP_COPR_DOMAIN
@@ -3317,6 +3329,8 @@ objects:
                 value: ${COPR_INGEST_TOPIC}
               - name: COPR_INGEST_CONSUMER_GROUP_ID
                 value: ${COPR_INGEST_CONSUMER_GROUP_ID}
+              - name: COPR_INGEST_COPR_CATALOG_URL
+                value: ${COPR_INGEST_COPR_CATALOG_URL}
               - name: CLIENTS_PULP_COPR_ORG_ID
                 value: ${CLIENTS_PULP_COPR_ORG_ID}
               - name: CLIENTS_PULP_COPR_DOMAIN
@@ -3778,6 +3792,8 @@ objects:
                 value: ${COPR_INGEST_TOPIC}
               - name: COPR_INGEST_CONSUMER_GROUP_ID
                 value: ${COPR_INGEST_CONSUMER_GROUP_ID}
+              - name: COPR_INGEST_COPR_CATALOG_URL
+                value: ${COPR_INGEST_COPR_CATALOG_URL}
               - name: CLIENTS_PULP_COPR_ORG_ID
                 value: ${CLIENTS_PULP_COPR_ORG_ID}
               - name: CLIENTS_PULP_COPR_DOMAIN
@@ -4236,6 +4252,8 @@ objects:
                 value: ${COPR_INGEST_TOPIC}
               - name: COPR_INGEST_CONSUMER_GROUP_ID
                 value: ${COPR_INGEST_CONSUMER_GROUP_ID}
+              - name: COPR_INGEST_COPR_CATALOG_URL
+                value: ${COPR_INGEST_COPR_CATALOG_URL}
               - name: CLIENTS_PULP_COPR_ORG_ID
                 value: ${CLIENTS_PULP_COPR_ORG_ID}
               - name: CLIENTS_PULP_COPR_DOMAIN
@@ -4692,6 +4710,8 @@ objects:
                 value: ${COPR_INGEST_TOPIC}
               - name: COPR_INGEST_CONSUMER_GROUP_ID
                 value: ${COPR_INGEST_CONSUMER_GROUP_ID}
+              - name: COPR_INGEST_COPR_CATALOG_URL
+                value: ${COPR_INGEST_COPR_CATALOG_URL}
               - name: CLIENTS_PULP_COPR_ORG_ID
                 value: ${CLIENTS_PULP_COPR_ORG_ID}
               - name: CLIENTS_PULP_COPR_DOMAIN
@@ -5150,6 +5170,8 @@ objects:
                 value: ${COPR_INGEST_TOPIC}
               - name: COPR_INGEST_CONSUMER_GROUP_ID
                 value: ${COPR_INGEST_CONSUMER_GROUP_ID}
+              - name: COPR_INGEST_COPR_CATALOG_URL
+                value: ${COPR_INGEST_COPR_CATALOG_URL}
               - name: CLIENTS_PULP_COPR_ORG_ID
                 value: ${CLIENTS_PULP_COPR_ORG_ID}
               - name: CLIENTS_PULP_COPR_DOMAIN
@@ -5608,6 +5630,8 @@ objects:
                 value: ${COPR_INGEST_TOPIC}
               - name: COPR_INGEST_CONSUMER_GROUP_ID
                 value: ${COPR_INGEST_CONSUMER_GROUP_ID}
+              - name: COPR_INGEST_COPR_CATALOG_URL
+                value: ${COPR_INGEST_COPR_CATALOG_URL}
               - name: CLIENTS_PULP_COPR_ORG_ID
                 value: ${CLIENTS_PULP_COPR_ORG_ID}
               - name: CLIENTS_PULP_COPR_DOMAIN
@@ -6066,6 +6090,8 @@ objects:
                 value: ${COPR_INGEST_TOPIC}
               - name: COPR_INGEST_CONSUMER_GROUP_ID
                 value: ${COPR_INGEST_CONSUMER_GROUP_ID}
+              - name: COPR_INGEST_COPR_CATALOG_URL
+                value: ${COPR_INGEST_COPR_CATALOG_URL}
               - name: CLIENTS_PULP_COPR_ORG_ID
                 value: ${CLIENTS_PULP_COPR_ORG_ID}
               - name: CLIENTS_PULP_COPR_DOMAIN
@@ -6524,6 +6550,8 @@ objects:
                 value: ${COPR_INGEST_TOPIC}
               - name: COPR_INGEST_CONSUMER_GROUP_ID
                 value: ${COPR_INGEST_CONSUMER_GROUP_ID}
+              - name: COPR_INGEST_COPR_CATALOG_URL
+                value: ${COPR_INGEST_COPR_CATALOG_URL}
               - name: CLIENTS_PULP_COPR_ORG_ID
                 value: ${CLIENTS_PULP_COPR_ORG_ID}
               - name: CLIENTS_PULP_COPR_DOMAIN
@@ -7005,6 +7033,8 @@ objects:
                 value: ${COPR_INGEST_TOPIC}
               - name: COPR_INGEST_CONSUMER_GROUP_ID
                 value: ${COPR_INGEST_CONSUMER_GROUP_ID}
+              - name: COPR_INGEST_COPR_CATALOG_URL
+                value: ${COPR_INGEST_COPR_CATALOG_URL}
               - name: CLIENTS_PULP_COPR_ORG_ID
                 value: ${CLIENTS_PULP_COPR_ORG_ID}
               - name: CLIENTS_PULP_COPR_DOMAIN
@@ -7464,6 +7494,8 @@ objects:
                 value: ${COPR_INGEST_TOPIC}
               - name: COPR_INGEST_CONSUMER_GROUP_ID
                 value: ${COPR_INGEST_CONSUMER_GROUP_ID}
+              - name: COPR_INGEST_COPR_CATALOG_URL
+                value: ${COPR_INGEST_COPR_CATALOG_URL}
               - name: CLIENTS_PULP_COPR_ORG_ID
                 value: ${CLIENTS_PULP_COPR_ORG_ID}
               - name: CLIENTS_PULP_COPR_DOMAIN
@@ -7940,6 +7972,8 @@ objects:
                 value: ${COPR_INGEST_TOPIC}
               - name: COPR_INGEST_CONSUMER_GROUP_ID
                 value: ${COPR_INGEST_CONSUMER_GROUP_ID}
+              - name: COPR_INGEST_COPR_CATALOG_URL
+                value: ${COPR_INGEST_COPR_CATALOG_URL}
               - name: CLIENTS_PULP_COPR_ORG_ID
                 value: ${CLIENTS_PULP_COPR_ORG_ID}
               - name: CLIENTS_PULP_COPR_DOMAIN
@@ -8395,6 +8429,8 @@ objects:
                 value: ${COPR_INGEST_TOPIC}
               - name: COPR_INGEST_CONSUMER_GROUP_ID
                 value: ${COPR_INGEST_CONSUMER_GROUP_ID}
+              - name: COPR_INGEST_COPR_CATALOG_URL
+                value: ${COPR_INGEST_COPR_CATALOG_URL}
               - name: CLIENTS_PULP_COPR_ORG_ID
                 value: ${CLIENTS_PULP_COPR_ORG_ID}
               - name: CLIENTS_PULP_COPR_DOMAIN
@@ -8850,6 +8886,8 @@ objects:
                 value: ${COPR_INGEST_TOPIC}
               - name: COPR_INGEST_CONSUMER_GROUP_ID
                 value: ${COPR_INGEST_CONSUMER_GROUP_ID}
+              - name: COPR_INGEST_COPR_CATALOG_URL
+                value: ${COPR_INGEST_COPR_CATALOG_URL}
               - name: CLIENTS_PULP_COPR_ORG_ID
                 value: ${CLIENTS_PULP_COPR_ORG_ID}
               - name: CLIENTS_PULP_COPR_DOMAIN
@@ -9305,6 +9343,8 @@ objects:
                 value: ${COPR_INGEST_TOPIC}
               - name: COPR_INGEST_CONSUMER_GROUP_ID
                 value: ${COPR_INGEST_CONSUMER_GROUP_ID}
+              - name: COPR_INGEST_COPR_CATALOG_URL
+                value: ${COPR_INGEST_COPR_CATALOG_URL}
               - name: CLIENTS_PULP_COPR_ORG_ID
                 value: ${CLIENTS_PULP_COPR_ORG_ID}
               - name: CLIENTS_PULP_COPR_DOMAIN
@@ -9760,6 +9800,8 @@ objects:
                 value: ${COPR_INGEST_TOPIC}
               - name: COPR_INGEST_CONSUMER_GROUP_ID
                 value: ${COPR_INGEST_CONSUMER_GROUP_ID}
+              - name: COPR_INGEST_COPR_CATALOG_URL
+                value: ${COPR_INGEST_COPR_CATALOG_URL}
               - name: CLIENTS_PULP_COPR_ORG_ID
                 value: ${CLIENTS_PULP_COPR_ORG_ID}
               - name: CLIENTS_PULP_COPR_DOMAIN
@@ -10215,6 +10257,8 @@ objects:
                 value: ${COPR_INGEST_TOPIC}
               - name: COPR_INGEST_CONSUMER_GROUP_ID
                 value: ${COPR_INGEST_CONSUMER_GROUP_ID}
+              - name: COPR_INGEST_COPR_CATALOG_URL
+                value: ${COPR_INGEST_COPR_CATALOG_URL}
               - name: CLIENTS_PULP_COPR_ORG_ID
                 value: ${CLIENTS_PULP_COPR_ORG_ID}
               - name: CLIENTS_PULP_COPR_DOMAIN
@@ -10670,6 +10714,8 @@ objects:
                 value: ${COPR_INGEST_TOPIC}
               - name: COPR_INGEST_CONSUMER_GROUP_ID
                 value: ${COPR_INGEST_CONSUMER_GROUP_ID}
+              - name: COPR_INGEST_COPR_CATALOG_URL
+                value: ${COPR_INGEST_COPR_CATALOG_URL}
               - name: CLIENTS_PULP_COPR_ORG_ID
                 value: ${CLIENTS_PULP_COPR_ORG_ID}
               - name: CLIENTS_PULP_COPR_DOMAIN
@@ -11125,6 +11171,8 @@ objects:
                 value: ${COPR_INGEST_TOPIC}
               - name: COPR_INGEST_CONSUMER_GROUP_ID
                 value: ${COPR_INGEST_CONSUMER_GROUP_ID}
+              - name: COPR_INGEST_COPR_CATALOG_URL
+                value: ${COPR_INGEST_COPR_CATALOG_URL}
               - name: CLIENTS_PULP_COPR_ORG_ID
                 value: ${CLIENTS_PULP_COPR_ORG_ID}
               - name: CLIENTS_PULP_COPR_DOMAIN
@@ -11580,6 +11628,8 @@ objects:
                 value: ${COPR_INGEST_TOPIC}
               - name: COPR_INGEST_CONSUMER_GROUP_ID
                 value: ${COPR_INGEST_CONSUMER_GROUP_ID}
+              - name: COPR_INGEST_COPR_CATALOG_URL
+                value: ${COPR_INGEST_COPR_CATALOG_URL}
               - name: CLIENTS_PULP_COPR_ORG_ID
                 value: ${CLIENTS_PULP_COPR_ORG_ID}
               - name: CLIENTS_PULP_COPR_DOMAIN
@@ -12035,6 +12085,8 @@ objects:
                 value: ${COPR_INGEST_TOPIC}
               - name: COPR_INGEST_CONSUMER_GROUP_ID
                 value: ${COPR_INGEST_CONSUMER_GROUP_ID}
+              - name: COPR_INGEST_COPR_CATALOG_URL
+                value: ${COPR_INGEST_COPR_CATALOG_URL}
               - name: CLIENTS_PULP_COPR_ORG_ID
                 value: ${CLIENTS_PULP_COPR_ORG_ID}
               - name: CLIENTS_PULP_COPR_DOMAIN
@@ -12490,6 +12542,8 @@ objects:
                 value: ${COPR_INGEST_TOPIC}
               - name: COPR_INGEST_CONSUMER_GROUP_ID
                 value: ${COPR_INGEST_CONSUMER_GROUP_ID}
+              - name: COPR_INGEST_COPR_CATALOG_URL
+                value: ${COPR_INGEST_COPR_CATALOG_URL}
               - name: CLIENTS_PULP_COPR_ORG_ID
                 value: ${CLIENTS_PULP_COPR_ORG_ID}
               - name: CLIENTS_PULP_COPR_DOMAIN
@@ -12945,6 +12999,8 @@ objects:
                 value: ${COPR_INGEST_TOPIC}
               - name: COPR_INGEST_CONSUMER_GROUP_ID
                 value: ${COPR_INGEST_CONSUMER_GROUP_ID}
+              - name: COPR_INGEST_COPR_CATALOG_URL
+                value: ${COPR_INGEST_COPR_CATALOG_URL}
               - name: CLIENTS_PULP_COPR_ORG_ID
                 value: ${CLIENTS_PULP_COPR_ORG_ID}
               - name: CLIENTS_PULP_COPR_DOMAIN
@@ -13400,6 +13456,8 @@ objects:
                 value: ${COPR_INGEST_TOPIC}
               - name: COPR_INGEST_CONSUMER_GROUP_ID
                 value: ${COPR_INGEST_CONSUMER_GROUP_ID}
+              - name: COPR_INGEST_COPR_CATALOG_URL
+                value: ${COPR_INGEST_COPR_CATALOG_URL}
               - name: CLIENTS_PULP_COPR_ORG_ID
                 value: ${CLIENTS_PULP_COPR_ORG_ID}
               - name: CLIENTS_PULP_COPR_DOMAIN
@@ -13907,6 +13965,10 @@ parameters:
   - name: COPR_INGEST_CONSUMER_GROUP_ID
     description: Kafka consumer group ID for the Copr build end consumer
     value: content-sources-copr
+  - name: COPR_INGEST_COPR_CATALOG_URL
+    description: URL of the Copr partner-repositories catalog.json; empty, or COPR_INGEST_ENABLED
+      false, disables the deploy-time catalog import
+    value: ''
   - name: CLIENTS_PULP_COPR_ORG_ID
     description: Org that owns the repositories created for Copr builds
     value: '-5'

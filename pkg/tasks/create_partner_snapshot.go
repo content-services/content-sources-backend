@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
+	"strconv"
+	"time"
 
 	"github.com/content-services/content-sources-backend/pkg/api"
 	"github.com/content-services/content-sources-backend/pkg/clients/pulp_client"
@@ -16,6 +19,7 @@ import (
 	"github.com/content-services/content-sources-backend/pkg/tasks/payloads"
 	"github.com/content-services/content-sources-backend/pkg/tasks/queue"
 	"github.com/content-services/content-sources-backend/pkg/utils"
+	"github.com/content-services/yummy/pkg/yum"
 	"github.com/rs/zerolog"
 )
 
@@ -127,6 +131,11 @@ func (cps *CreatePartnerSnapshot) Run() error {
 		return fmt.Errorf("failed to create snapshot: %w", err)
 	}
 
+	err = cps.ImportPackageData(versionHref)
+	if err != nil {
+		return fmt.Errorf("failed to import package data: %w", err)
+	}
+
 	// Update snapshot with Copr build ID
 	if cps.payload.SnapshotUUID != nil && cps.payload.CoprBuildID != "" {
 		err = cps.daoReg.Snapshot.InternalOnly_UpdateCoprBuildID(
@@ -142,7 +151,12 @@ func (cps *CreatePartnerSnapshot) Run() error {
 	return nil
 }
 
-// findOrCreateRepoConfig looks up the repository configuration by the Pulp repository href, creating it if needed.
+// findOrCreateRepoConfig resolves the repository configuration for this build, in order:
+//  1. By Copr repository href -- the fast path once Copr sends it directly on build.end.
+//  2. By (copr_project_id, copr_chroot) -- the identity a catalog-imported row is known by before
+//     any publication (and therefore any href) exists. A hit here is what makes catalog rows
+//     load-bearing instead of inert: the href is stamped onto the existing row.
+//  3. Miss -> create a new ad hoc repository configuration, as before.
 func (cps *CreatePartnerSnapshot) findOrCreateRepoConfig(coprRepoHref string) (api.RepositoryResponse, error) {
 	repoConfig, err := cps.daoReg.RepositoryConfig.InternalOnly_FetchRepoConfigByCoprRepositoryHref(
 		cps.ctx,
@@ -160,6 +174,34 @@ func (cps *CreatePartnerSnapshot) findOrCreateRepoConfig(coprRepoHref string) (a
 	var daoErr *ce.DaoError
 	if !errors.As(err, &daoErr) || !daoErr.NotFound {
 		return api.RepositoryResponse{}, err
+	}
+
+	if cps.payload.CoprChroot != "" {
+		repoConfig, err = cps.daoReg.RepositoryConfig.InternalOnly_FetchRepoConfigByCoprProjectChroot(
+			cps.ctx,
+			cps.orgID,
+			cps.payload.CoprProjectID,
+			cps.payload.CoprChroot,
+		)
+		if err == nil {
+			// Writing the same project+chroot back is a no-op for the unique index, so this cannot
+			// itself trip a conflict.
+			if err := cps.daoReg.RepositoryConfig.InternalOnly_UpdateCoprMetadata(
+				cps.ctx, repoConfig.UUID, cps.payload.CoprProjectID, coprRepoHref, cps.payload.CoprChroot,
+			); err != nil {
+				return api.RepositoryResponse{}, fmt.Errorf("failed to stamp Copr repository href onto catalog repository config: %w", err)
+			}
+			cps.logger.Debug().
+				Str("repo_config_uuid", repoConfig.UUID).
+				Str("copr_project_id", cps.payload.CoprProjectID).
+				Str("copr_chroot", cps.payload.CoprChroot).
+				Str("copr_repository_href", coprRepoHref).
+				Msg("Found existing catalog-imported repository configuration by Copr project and chroot")
+			return repoConfig, nil
+		}
+		if !errors.As(err, &daoErr) || !daoErr.NotFound {
+			return api.RepositoryResponse{}, err
+		}
 	}
 
 	cps.logger.Debug().
@@ -190,10 +232,29 @@ func (cps *CreatePartnerSnapshot) findOrCreateRepoConfig(coprRepoHref string) (a
 		repoConfig.UUID,
 		cps.payload.CoprProjectID,
 		coprRepoHref,
+		cps.payload.CoprChroot,
 	)
 	if err != nil {
+		var conflictErr *ce.DaoError
+		if cps.payload.CoprChroot != "" && errors.As(err, &conflictErr) && conflictErr.AlreadyExists {
+			// A concurrent task for the same project+chroot won the race; use the row it created
+			// instead of failing. The ad hoc row this call just created is left behind as
+			// partner=false, no copr metadata, orphan cleanup reaps it later.
+			cps.logger.Debug().
+				Str("copr_project_id", cps.payload.CoprProjectID).
+				Str("copr_chroot", cps.payload.CoprChroot).
+				Msg("Lost race to create repository config for Copr project and chroot, re-fetching")
+			return cps.daoReg.RepositoryConfig.InternalOnly_FetchRepoConfigByCoprProjectChroot(
+				cps.ctx, cps.orgID, cps.payload.CoprProjectID, cps.payload.CoprChroot,
+			)
+		}
 		return api.RepositoryResponse{}, fmt.Errorf("failed to update Copr metadata: %w", err)
 	}
+
+	if err := cps.daoReg.RepositoryConfig.SetPartnerRepo(cps.ctx, repoConfig.UUID, true); err != nil {
+		return api.RepositoryResponse{}, fmt.Errorf("failed to mark repository config as partner: %w", err)
+	}
+	repoConfig.Partner = true
 
 	cps.logger.Info().
 		Str("repo_config_uuid", repoConfig.UUID).
@@ -202,6 +263,62 @@ func (cps *CreatePartnerSnapshot) findOrCreateRepoConfig(coprRepoHref string) (a
 		Msg("Created new repository configuration with Copr metadata")
 
 	return repoConfig, nil
+}
+
+// ImportPackageData lists the packages Copr added to the repository version and records them
+// locally, the same way AddUploads does for ordinary upload snapshots, so repositories.package_count
+// reflects Copr-ingested content instead of staying at its default of 0.
+func (cps *CreatePartnerSnapshot) ImportPackageData(versionHref string) error {
+	pkgs, err := cps.pulpClient.ListVersionAllPackages(cps.ctx, versionHref)
+	if err != nil {
+		return fmt.Errorf("could not list all packages: %w", err)
+	}
+	yumPkgs := []yum.Package{}
+	for _, rpm := range pkgs {
+		epoch := int32(0)
+		if rpm.Epoch != nil {
+			epochConv, err := strconv.ParseInt(*rpm.Epoch, 10, 32)
+			if err != nil {
+				return err
+			}
+			if epochConv < math.MinInt32 || epochConv > math.MaxInt32 {
+				return fmt.Errorf("invalid epoch %d", epoch)
+			}
+			epoch = int32(epochConv)
+		}
+
+		if rpm.Name == nil || rpm.Arch == nil || rpm.Version == nil || rpm.Release == nil || rpm.Sha256 == nil || rpm.Summary == nil {
+			return fmt.Errorf("received nil values for rpm packages in version %v from pulp", versionHref)
+		}
+		yumPkgs = append(yumPkgs, yum.Package{
+			Name: *rpm.Name,
+			Arch: *rpm.Arch,
+			Version: yum.Version{
+				Version: *rpm.Version,
+				Release: *rpm.Release,
+				Epoch:   epoch,
+			},
+			Checksum: yum.Checksum{
+				Value: *rpm.Sha256,
+			},
+			Summary: *rpm.Summary,
+		})
+	}
+	_, err = cps.daoReg.Rpm.InsertForRepository(cps.ctx, cps.repoConfig.RepositoryUUID, yumPkgs)
+	if err != nil {
+		return fmt.Errorf("could not insert packages: %w", err)
+	}
+	currentTime := time.Now()
+	return cps.daoReg.Repository.Update(cps.ctx, dao.RepositoryUpdate{
+		UUID:                         cps.repoConfig.RepositoryUUID,
+		LastIntrospectionTime:        utils.Ptr(currentTime),
+		LastIntrospectionSuccessTime: utils.Ptr(currentTime),
+		LastIntrospectionUpdateTime:  utils.Ptr(currentTime),
+		LastIntrospectionError:       nil,
+		LastIntrospectionStatus:      utils.Ptr(config.StatusValid),
+		PackageCount:                 utils.Ptr(len(yumPkgs)),
+		FailedIntrospectionsCount:    utils.Ptr(0),
+	})
 }
 
 // ResumableSnapshotInterface implementation

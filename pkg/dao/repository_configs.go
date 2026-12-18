@@ -923,6 +923,28 @@ func (r repositoryConfigDaoImpl) InternalOnly_FetchRepoConfigByCoprRepositoryHre
 	return responses[0], nil
 }
 
+// InternalOnly_FetchRepoConfigByCoprProjectChroot looks up a catalog-imported repository
+// configuration by Copr project ID and chroot, the identity carried on every build.end
+// Kafka message even before the first publication exists (unlike copr_repository_href).
+func (r repositoryConfigDaoImpl) InternalOnly_FetchRepoConfigByCoprProjectChroot(ctx context.Context, orgID string, coprProjectID string, coprChroot string) (api.RepositoryResponse, error) {
+	var repoConfig models.RepositoryConfiguration
+	result := r.db.WithContext(ctx).
+		Where("repository_configurations.org_id = ? AND repository_configurations.copr_project_id = ? AND repository_configurations.copr_chroot = ?",
+			orgID, coprProjectID, coprChroot).
+		Joins("inner join repositories on repository_configurations.repository_uuid = repositories.uuid").
+		Preload("Repository").
+		First(&repoConfig)
+	if result.Error != nil {
+		if errors.Is(result.Error, gorm.ErrRecordNotFound) {
+			return api.RepositoryResponse{}, &ce.DaoError{NotFound: true, Message: fmt.Sprintf(
+				"Could not find repository with Copr project %q and chroot %q", coprProjectID, coprChroot)}
+		}
+		return api.RepositoryResponse{}, result.Error
+	}
+	responses := convertToResponses([]models.RepositoryConfiguration{repoConfig}, "")
+	return responses[0], nil
+}
+
 func (r repositoryConfigDaoImpl) Fetch(ctx context.Context, orgID string, uuid string) (api.RepositoryResponse, error) {
 	var repo api.RepositoryResponse
 	var contentPath string
@@ -1886,6 +1908,86 @@ func (r repositoryConfigDaoImpl) InternalOnly_RefreshPredefinedSnapshotRepo(ctx 
 	return &created, nil
 }
 
+// coprCatalogUpdateColumns are the columns the catalog importer owns on a repository configuration
+// it upserts. copr_repository_href is deliberately excluded: it belongs to the Kafka build-end path
+// (pkg/tasks/create_partner_snapshot.go) and must never be clobbered by a catalog refresh.
+var coprCatalogUpdateColumns = []string{
+	"name", "arch", "versions", "gpg_key", "extended_release", "extended_release_version",
+	"partner", "copr_project_id", "copr_chroot",
+}
+
+// InternalOnly_UpsertCoprCatalogRepo creates or refreshes a repository configuration materialized
+// from the Copr partner-repositories catalog, identified by (org_id, copr_project_id, copr_chroot).
+func (r repositoryConfigDaoImpl) InternalOnly_UpsertCoprCatalogRepo(ctx context.Context, request api.RepositoryRequest, coprProjectID string, coprChroot string) (*api.RepositoryResponse, error) {
+	newRepoConfig := models.RepositoryConfiguration{}
+	newRepo := models.Repository{}
+	ApiFieldsToModel(request, &newRepoConfig, &newRepo)
+
+	orgID := config.Get().Clients.Pulp.CoprOrgID
+	newRepoConfig.OrgID = orgID
+	newRepoConfig.CoprProjectID = coprProjectID
+	newRepoConfig.CoprChroot = coprChroot
+	newRepoConfig.Partner = true
+
+	// Exact match on (org_id, copr_project_id, copr_chroot).
+	var existing models.RepositoryConfiguration
+	err := r.db.WithContext(ctx).
+		Where("org_id = ? AND copr_project_id = ? AND copr_chroot = ? AND deleted_at IS NULL", orgID, coprProjectID, coprChroot).
+		First(&existing).Error
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, err
+	}
+
+	var resultUUID string
+	if err == nil {
+		resultUUID = existing.UUID
+		err = r.db.WithContext(ctx).Model(&models.RepositoryConfiguration{}).
+			Where("uuid = ?", existing.UUID).
+			UpdateColumns(map[string]any{
+				"name":            newRepoConfig.Name,
+				"arch":            newRepoConfig.Arch,
+				"versions":        newRepoConfig.Versions,
+				"gpg_key":         newRepoConfig.GpgKey,
+				"partner":         true,
+				"copr_project_id": coprProjectID,
+				"copr_chroot":     coprChroot,
+			}).Error
+		if err != nil {
+			return nil, RepositoryDBErrorToApi(err, &existing.UUID)
+		}
+	} else {
+		// No existing row at all: create a fresh upload-origin Repository (blank URL is valid for
+		// upload origin) plus its config. The OnConflict clause only guards against a concurrent
+		// importer run or build-end task racing to create the same row; the index predicate must
+		// match the partial unique index exactly for Postgres to use it as the conflict target.
+		newRepo.Origin = config.OriginUpload
+		newRepo.ContentType = config.ContentTypeRpm
+		if err := r.db.WithContext(ctx).Create(&newRepo).Error; err != nil {
+			return nil, RepositoryDBErrorToApi(err, nil)
+		}
+		newRepoConfig.RepositoryUUID = newRepo.UUID
+
+		result := r.db.WithContext(ctx).Clauses(clause.OnConflict{
+			Columns: []clause.Column{{Name: "org_id"}, {Name: "copr_project_id"}, {Name: "copr_chroot"}},
+			TargetWhere: clause.Where{Exprs: []clause.Expression{
+				clause.Expr{SQL: "copr_project_id IS NOT NULL AND copr_chroot IS NOT NULL AND deleted_at IS NULL"},
+			}},
+			DoUpdates: clause.AssignmentColumns(coprCatalogUpdateColumns),
+		}).Create(&newRepoConfig)
+		if result.Error != nil {
+			return nil, RepositoryDBErrorToApi(result.Error, nil)
+		}
+		resultUUID = newRepoConfig.UUID
+	}
+
+	refreshed, err := r.fetchRepoConfig(ctx, orgID, resultUUID, false)
+	if err != nil {
+		return nil, err
+	}
+	responses := convertToResponses([]models.RepositoryConfiguration{refreshed}, "")
+	return &responses[0], nil
+}
+
 func (r repositoryConfigDaoImpl) InternalOnly_RefreshLightwellRepo(ctx context.Context, orgID string, name string, securityLevel string, contentType string, publishedDistURL string, basePath string, featureName string) (*api.RepositoryResponse, error) {
 	newRepo := models.Repository{
 		Origin:                  config.OriginLightwell,
@@ -2341,17 +2443,34 @@ func (r repositoryConfigDaoImpl) InternalOnly_UpdateLastImportRepositoryVersion(
 		UpdateColumns(updates).Error
 }
 
-func (r repositoryConfigDaoImpl) InternalOnly_UpdateCoprMetadata(ctx context.Context, repoConfigUUID string, coprProjectID string, coprRepositoryHref string) error {
+// InternalOnly_UpdateCoprMetadata sets the Copr identity columns on a repository configuration.
+// coprChroot may be empty (e.g. for repos discovered before Copr sent chroot information). Two
+// concurrent builds racing to adopt the same (org_id, copr_project_id, copr_chroot) return a
+// DaoError with AlreadyExists set, so the caller can re-fetch the row the other build created.
+func (r repositoryConfigDaoImpl) InternalOnly_UpdateCoprMetadata(ctx context.Context, repoConfigUUID string, coprProjectID string, coprRepositoryHref string, coprChroot string) error {
 	updates := map[string]any{
 		"copr_project_id":      coprProjectID,
 		"copr_repository_href": coprRepositoryHref,
+		"copr_chroot":          nullIfEmpty(coprChroot),
 	}
 	err := r.db.WithContext(ctx).
 		Model(&models.RepositoryConfiguration{}).
 		Where("uuid = ?", repoConfigUUID).
 		UpdateColumns(updates).Error
 	if err != nil {
+		var pgError *pgconn.PgError
+		if errors.As(err, &pgError) && pgError.Code == "23505" {
+			return &ce.DaoError{AlreadyExists: true, Message: "another repository configuration already uses this Copr project and chroot", Err: err}
+		}
 		return RepositoryDBErrorToApi(err, &repoConfigUUID)
 	}
 	return nil
+}
+
+// nullIfEmpty returns nil for an empty string so GORM writes SQL NULL instead of "".
+func nullIfEmpty(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
 }

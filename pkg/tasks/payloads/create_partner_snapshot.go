@@ -10,6 +10,7 @@ type CreatePartnerSnapshotPayload struct {
 
 	// Copr metadata, the Copr repository href is read from the publication
 	CoprProjectID string
+	CoprChroot    string // e.g., "rhel-9-x86_64" or a custom chroot like "custom-1-x86_64"; empty for builds predating this field
 	CoprBuildID   string
 
 	// Resumability fields (for distribution creation)
