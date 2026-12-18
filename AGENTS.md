@@ -43,7 +43,15 @@ See [docs/architecture.md](docs/architecture.md) for a description of the servic
 
 ## Feature entitlement
 
-Lightwell endpoints must verify the caller's org has access to Lightwell features. The `RepositoryConfig.List` DAO method calls `GetEntitledFeatures` internally and filters repos by `feature_name`, so handlers that query through it (packages, package_versions) get entitlement checking implicitly. Handlers that query other tables directly (advisories, vulnerabilities) must add their own guard — either by checking `GetEntitledFeatures` or by confirming the org has visible Lightwell repos via `RepositoryConfig.List`. When adding a new Lightwell endpoint, verify it is guarded.
+Lightwell endpoints must verify the caller's org has access to Lightwell features. The `RepositoryConfig.List` DAO method calls `GetEntitledFeatures` internally and filters repos by `feature_name`, so handlers that resolve repos through it (`/repositories`, repo-scoped package endpoints via `fetchLightwellRepo`) get entitlement checking implicitly. Handlers that query other tables directly (packages, package_versions, advisories, remediations, vulnerabilities) must add their own guard — either by passing `GetEntitledFeatures` results to the query or by confirming the org has visible Lightwell repos via `RepositoryConfig.List`. When adding a new Lightwell endpoint, verify it is guarded.
+
+## Lightwell permissions
+
+Lightwell routes accept the legacy `content-sources:repositories:read` permission or `lightwell:*` permissions. The new permissions are checked only through Kessel, behind the `lightwell_rbac` feature; RBAC v1 keeps the legacy permission only.
+
+- Register Lightwell routes with `addLightwellRoute` (`/api/lightwell`) or `addLightwellRepoRoute` (content-sources routes that serve Lightwell content: `/lightwell/*`, `/coverage_reports/*`, `/repositories/:uuid/*_packages/...`) and pass the matching `rbac.Lightwell*` rule. Rules are keyed by API namespace, so a Lightwell rule on `/api/lightwell/.../repositories` never applies to the generic content-sources `/repositories/` endpoint, which stays legacy-only.
+- The middleware stores the caller's `rbac.LightwellAccess` in the request context. `RepositoryConfig.List` and the Lightwell sqlc list queries restrict results to the allowed security levels via `rbac.LightwellSecurityLevelFilter(ctx)` (nil means unrestricted). A new query that reads Lightwell repos by security level must apply the same filter.
+- Routes whose access is controlled outside RBAC register an `rbac.ServiceExemptions` entry; exempt requests skip permission checks on every backend. Clearinghouse `process` is always exempt (its handler enforces the CID-to-username mapping), and clearinghouse reads and Beacon routes are exempt for users in that mapping.
 
 ## Lint before push
 

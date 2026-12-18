@@ -398,18 +398,20 @@ WHERE r.origin = 'lightwell'
     AND ($2::text IS NULL OR p.name ILIKE '%' || $2::text || '%')
     AND ($3::text IS NULL OR lower(rc.name) = lower($3::text))
     AND ($4::text IS NULL OR lower(r.security_level) = lower($4::text))
-    AND ((rc.org_id = $5::text) = $6::bool)
+    -- allowed_security_levels is NULL when the caller is not restricted by Lightwell permissions
+    AND ($5::text[] IS NULL OR lower(r.security_level) = ANY($5::text[]))
+    AND ((rc.org_id = $6::text) = $7::bool)
     AND (
-        $7::text[] IS NULL
+        $8::text[] IS NULL
         OR EXISTS (
             SELECT 1
             FROM unnest(string_to_array(rc.feature_name, ',')) AS t(token)
-            WHERE btrim(t.token) = ANY($7::text[])
+            WHERE btrim(t.token) = ANY($8::text[])
         )
     )
     AND (
         -- Match an element of upstream. If this lookup gets slow, add a GIN index on lightwell_advisories.upstream.
-        $8::text IS NULL
+        $9::text IS NULL
         OR EXISTS (
             SELECT 1 FROM lightwell_advisories la
             WHERE la.repository_configuration_uuid = rc.uuid
@@ -421,13 +423,13 @@ WHERE r.origin = 'lightwell'
                         CASE WHEN p.package_group IN ('', '-') THEN p.name ELSE p.package_group || '/' || p.name END
                     ELSE la.package_name = p.name
                 END
-                AND $8::text = ANY(la.upstream)
+                AND $9::text = ANY(la.upstream)
                 AND pv.version = ANY(la.fixed_versions)
         )
     )
     AND (
         -- Match an element of upstream. If this lookup gets slow, add a GIN index on lightwell_advisories.upstream.
-        $9::text IS NULL
+        $10::text IS NULL
         OR (
             EXISTS (
                 SELECT 1 FROM lightwell_advisories la
@@ -440,7 +442,7 @@ WHERE r.origin = 'lightwell'
                             CASE WHEN p.package_group IN ('', '-') THEN p.name ELSE p.package_group || '/' || p.name END
                         ELSE la.package_name = p.name
                     END
-                    AND $9::text = ANY(la.upstream)
+                    AND $10::text = ANY(la.upstream)
             )
             AND NOT EXISTS (
                 SELECT 1 FROM lightwell_advisories la
@@ -453,27 +455,28 @@ WHERE r.origin = 'lightwell'
                             CASE WHEN p.package_group IN ('', '-') THEN p.name ELSE p.package_group || '/' || p.name END
                         ELSE la.package_name = p.name
                     END
-                    AND $9::text = ANY(la.upstream)
+                    AND $10::text = ANY(la.upstream)
                     AND pv.version = ANY(la.fixed_versions)
             )
         )
     )
 ORDER BY p.package_group, p.name, pv.version
-LIMIT $11 OFFSET $10
+LIMIT $12 OFFSET $11
 `
 
 type ListLightwellPackageVersionsParams struct {
-	Ecosystem         *string  `json:"ecosystem"`
-	Name              *string  `json:"name"`
-	Repository        *string  `json:"repository"`
-	SecurityLevel     *string  `json:"security_level"`
-	DemoOrg           string   `json:"demo_org"`
-	IsDemo            bool     `json:"is_demo"`
-	EntitledFeatures  []string `json:"entitled_features"`
-	ResolvesCveID     *string  `json:"resolves_cve_id"`
-	VulnerableToCveID *string  `json:"vulnerable_to_cve_id"`
-	PageOffset        int32    `json:"page_offset"`
-	PageLimit         int32    `json:"page_limit"`
+	Ecosystem             *string  `json:"ecosystem"`
+	Name                  *string  `json:"name"`
+	Repository            *string  `json:"repository"`
+	SecurityLevel         *string  `json:"security_level"`
+	AllowedSecurityLevels []string `json:"allowed_security_levels"`
+	DemoOrg               string   `json:"demo_org"`
+	IsDemo                bool     `json:"is_demo"`
+	EntitledFeatures      []string `json:"entitled_features"`
+	ResolvesCveID         *string  `json:"resolves_cve_id"`
+	VulnerableToCveID     *string  `json:"vulnerable_to_cve_id"`
+	PageOffset            int32    `json:"page_offset"`
+	PageLimit             int32    `json:"page_limit"`
 }
 
 type ListLightwellPackageVersionsRow struct {
@@ -497,6 +500,7 @@ func (q *Queries) ListLightwellPackageVersions(ctx context.Context, arg ListLigh
 		arg.Name,
 		arg.Repository,
 		arg.SecurityLevel,
+		arg.AllowedSecurityLevels,
 		arg.DemoOrg,
 		arg.IsDemo,
 		arg.EntitledFeatures,
@@ -564,42 +568,45 @@ WHERE r.origin = 'lightwell'
     )
     AND ($4::text IS NULL OR lower(rc.name) = lower($4::text))
     AND ($5::text IS NULL OR lower(r.security_level) = lower($5::text))
-    AND ((rc.org_id = $6::text) = $7::bool)
+    -- allowed_security_levels is NULL when the caller is not restricted by Lightwell permissions
+    AND ($6::text[] IS NULL OR lower(r.security_level) = ANY($6::text[]))
+    AND ((rc.org_id = $7::text) = $8::bool)
     AND (
-        $8::text[] IS NULL
+        $9::text[] IS NULL
         OR EXISTS (
             SELECT 1
             FROM unnest(string_to_array(rc.feature_name, ',')) AS t(token)
-            WHERE btrim(t.token) = ANY($8::text[])
+            WHERE btrim(t.token) = ANY($9::text[])
         )
     )
 GROUP BY p.uuid, p.repository_configuration_uuid, rc.name, r.content_type, p.name, p.package_group
 ORDER BY
-    CASE WHEN $9::text = 'group_name' AND $10::text = 'asc' THEN p.package_group END ASC,
-    CASE WHEN $9::text = 'group_name' AND $10::text = 'asc' THEN p.name END ASC,
-    CASE WHEN $9::text = 'group_name' AND $10::text = 'desc' THEN p.package_group END DESC,
-    CASE WHEN $9::text = 'group_name' AND $10::text = 'desc' THEN p.name END DESC,
-    CASE WHEN $9::text = 'name' AND $10::text = 'asc' THEN p.name END ASC,
-    CASE WHEN $9::text = 'name' AND $10::text = 'desc' THEN p.name END DESC,
-    CASE WHEN $9::text = 'last_publication' AND $10::text = 'asc' THEN MAX(pv.published_at) END ASC,
-    CASE WHEN $9::text = 'last_publication' AND $10::text = 'desc' THEN MAX(pv.published_at) END DESC,
+    CASE WHEN $10::text = 'group_name' AND $11::text = 'asc' THEN p.package_group END ASC,
+    CASE WHEN $10::text = 'group_name' AND $11::text = 'asc' THEN p.name END ASC,
+    CASE WHEN $10::text = 'group_name' AND $11::text = 'desc' THEN p.package_group END DESC,
+    CASE WHEN $10::text = 'group_name' AND $11::text = 'desc' THEN p.name END DESC,
+    CASE WHEN $10::text = 'name' AND $11::text = 'asc' THEN p.name END ASC,
+    CASE WHEN $10::text = 'name' AND $11::text = 'desc' THEN p.name END DESC,
+    CASE WHEN $10::text = 'last_publication' AND $11::text = 'asc' THEN MAX(pv.published_at) END ASC,
+    CASE WHEN $10::text = 'last_publication' AND $11::text = 'desc' THEN MAX(pv.published_at) END DESC,
     p.package_group, p.name
-LIMIT $12 OFFSET $11
+LIMIT $13 OFFSET $12
 `
 
 type ListLightwellPackagesParams struct {
-	Ecosystem        *string  `json:"ecosystem"`
-	Name             *string  `json:"name"`
-	Search           *string  `json:"search"`
-	Repository       *string  `json:"repository"`
-	SecurityLevel    *string  `json:"security_level"`
-	DemoOrg          string   `json:"demo_org"`
-	IsDemo           bool     `json:"is_demo"`
-	EntitledFeatures []string `json:"entitled_features"`
-	SortColumn       string   `json:"sort_column"`
-	SortDirection    string   `json:"sort_direction"`
-	PageOffset       int32    `json:"page_offset"`
-	PageLimit        int32    `json:"page_limit"`
+	Ecosystem             *string  `json:"ecosystem"`
+	Name                  *string  `json:"name"`
+	Search                *string  `json:"search"`
+	Repository            *string  `json:"repository"`
+	SecurityLevel         *string  `json:"security_level"`
+	AllowedSecurityLevels []string `json:"allowed_security_levels"`
+	DemoOrg               string   `json:"demo_org"`
+	IsDemo                bool     `json:"is_demo"`
+	EntitledFeatures      []string `json:"entitled_features"`
+	SortColumn            string   `json:"sort_column"`
+	SortDirection         string   `json:"sort_direction"`
+	PageOffset            int32    `json:"page_offset"`
+	PageLimit             int32    `json:"page_limit"`
 }
 
 type ListLightwellPackagesRow struct {
@@ -624,6 +631,7 @@ func (q *Queries) ListLightwellPackages(ctx context.Context, arg ListLightwellPa
 		arg.Search,
 		arg.Repository,
 		arg.SecurityLevel,
+		arg.AllowedSecurityLevels,
 		arg.DemoOrg,
 		arg.IsDemo,
 		arg.EntitledFeatures,

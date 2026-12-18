@@ -40,21 +40,21 @@ func RegisterLightwellPackageRoutes(engine *echo.Group, daoReg *dao.DaoRegistry,
 			ContentClient: contentClient,
 		},
 	}
-	addLightwellRoute(engine, http.MethodGet, "/packages", h.listPackages, rbac.RbacVerbRead, middleware...)
-	addLightwellRoute(engine, http.MethodGet, "/package_versions", h.listPackageVersions, rbac.RbacVerbRead, middleware...)
-	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/packages", h.listRepoPackages, rbac.RbacVerbRead, middleware...)
-	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/java_packages/:group/:name", h.listJavaPackageVersions, rbac.RbacVerbRead, middleware...)
-	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/java_packages/:group/:name/:version", h.getJavaPackageDetail, rbac.RbacVerbRead, middleware...)
-	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/java_packages/:group/:name/:version/files", h.listMavenPackageFiles, rbac.RbacVerbRead, middleware...)
-	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/java_packages/:group/:name/:version/files/:filename", h.downloadMavenPackageFile, rbac.RbacVerbRead, middleware...)
-	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/python_packages/:name/:version", h.getPythonPackageDetail, rbac.RbacVerbRead, middleware...)
-	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/python_packages/:name/:version/files", h.listPythonPackageFiles, rbac.RbacVerbRead, middleware...)
-	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/python_packages/:name/:version/files/:filename", h.downloadPythonPackageFile, rbac.RbacVerbRead, middleware...)
-	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/python_packages/:name", h.getPythonPackageVersions, rbac.RbacVerbRead, middleware...)
-	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/javascript_packages/:scope/:name/:version", h.getJsPackageDetail, rbac.RbacVerbRead, middleware...)
-	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/javascript_packages/:scope/:name/:version/files", h.listNpmPackageFiles, rbac.RbacVerbRead, middleware...)
-	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/javascript_packages/:scope/:name/:version/files/:filename", h.downloadNpmPackageFile, rbac.RbacVerbRead, middleware...)
-	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/javascript_packages/:scope/:name", h.getJsPackageVersions, rbac.RbacVerbRead, middleware...)
+	addLightwellRoute(engine, http.MethodGet, "/packages", h.listPackages, rbac.RbacVerbRead, rbac.LightwellPackagesAny, middleware...)
+	addLightwellRoute(engine, http.MethodGet, "/package_versions", h.listPackageVersions, rbac.RbacVerbRead, rbac.LightwellPackagesAny, middleware...)
+	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/packages", h.listRepoPackages, rbac.RbacVerbRead, rbac.LightwellPackagesAny, middleware...)
+	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/java_packages/:group/:name", h.listJavaPackageVersions, rbac.RbacVerbRead, rbac.LightwellPackagesAny, middleware...)
+	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/java_packages/:group/:name/:version", h.getJavaPackageDetail, rbac.RbacVerbRead, rbac.LightwellPackagesAny, middleware...)
+	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/java_packages/:group/:name/:version/files", h.listMavenPackageFiles, rbac.RbacVerbRead, rbac.LightwellPackagesAny, middleware...)
+	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/java_packages/:group/:name/:version/files/:filename", h.downloadMavenPackageFile, rbac.RbacVerbRead, rbac.LightwellPackagesAny, middleware...)
+	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/python_packages/:name/:version", h.getPythonPackageDetail, rbac.RbacVerbRead, rbac.LightwellPackagesAny, middleware...)
+	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/python_packages/:name/:version/files", h.listPythonPackageFiles, rbac.RbacVerbRead, rbac.LightwellPackagesAny, middleware...)
+	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/python_packages/:name/:version/files/:filename", h.downloadPythonPackageFile, rbac.RbacVerbRead, rbac.LightwellPackagesAny, middleware...)
+	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/python_packages/:name", h.getPythonPackageVersions, rbac.RbacVerbRead, rbac.LightwellPackagesAny, middleware...)
+	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/javascript_packages/:scope/:name/:version", h.getJsPackageDetail, rbac.RbacVerbRead, rbac.LightwellPackagesAny, middleware...)
+	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/javascript_packages/:scope/:name/:version/files", h.listNpmPackageFiles, rbac.RbacVerbRead, rbac.LightwellPackagesAny, middleware...)
+	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/javascript_packages/:scope/:name/:version/files/:filename", h.downloadNpmPackageFile, rbac.RbacVerbRead, rbac.LightwellPackagesAny, middleware...)
+	addLightwellRoute(engine, http.MethodGet, "/repositories/:uuid/javascript_packages/:scope/:name", h.getJsPackageVersions, rbac.RbacVerbRead, rbac.LightwellPackagesAny, middleware...)
 }
 
 // listPackages godoc

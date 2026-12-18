@@ -14,6 +14,7 @@ import (
 	"github.com/content-services/content-sources-backend/pkg/lightwell/db/store"
 	"github.com/content-services/content-sources-backend/pkg/lightwell/rhlw"
 	"github.com/content-services/content-sources-backend/pkg/models"
+	"github.com/content-services/content-sources-backend/pkg/rbac"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/lib/pq"
@@ -363,10 +364,12 @@ func (d lightwellAdvisoryDaoImpl) ListAdvisories(ctx context.Context, opts ListL
 		CveID:          opts.CveID,
 		AdvisoryID:     opts.AdvisoryID,
 		Name:           opts.Name,
-		DemoOrg:        config.LightwellDemoOrg,
-		IsDemo:         opts.Demo,
-		PageOffset:     opts.Offset,
-		PageLimit:      opts.Limit,
+		// nil unless the caller is restricted by Lightwell permissions
+		AllowedSecurityLevels: rbac.LightwellSecurityLevelFilter(ctx),
+		DemoOrg:               config.LightwellDemoOrg,
+		IsDemo:                opts.Demo,
+		PageOffset:            opts.Offset,
+		PageLimit:             opts.Limit,
 	}
 	if opts.LatestRelease {
 		params.LatestRelease = pgtype.Bool{Bool: true, Valid: true}

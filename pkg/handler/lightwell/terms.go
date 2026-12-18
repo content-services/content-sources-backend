@@ -28,7 +28,7 @@ func RegisterLightwellTermsRoutes(engine *echo.Group, tsClient *terms_service_cl
 			FeatureServiceClient: *fsClient,
 		},
 	}
-	addLightwellRoute(engine, http.MethodGet, "/terms/required", h.getTermsRequired, rbac.RbacVerbRead)
+	addLightwellRoute(engine, http.MethodGet, "/terms/required", h.getTermsRequired, rbac.RbacVerbRead, rbac.LightwellAny)
 }
 
 // getTermsRequired godoc

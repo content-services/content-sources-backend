@@ -125,6 +125,8 @@ type MockKessel struct {
 	UserReadWrite     []string `mapstructure:"user_read_write"`
 	UserRead          []string `mapstructure:"user_read"`
 	UserNoPermissions []string `mapstructure:"user_no_permissions"`
+	// UserPermissions grants lightwell_* Kessel relations per user, e.g. {"lw-user": ["lightwell_packages_novel_read"]}
+	UserPermissions map[string][]string `mapstructure:"user_permissions"`
 }
 type FeatureSet struct {
 	TangToZestRpmSearch                   Feature   `mapstructure:"tang_to_zest_rpm_search"`
@@ -142,6 +144,7 @@ type FeatureSet struct {
 	LightwellLens                         Feature `mapstructure:"lightwell_lens"`
 	LightwellStoreUploads                 Feature `mapstructure:"lightwell_store_uploads"`
 	LightwellTerms                        Feature `mapstructure:"lightwell_terms"`
+	LightwellRbac                         Feature `mapstructure:"lightwell_rbac"` // Accept lightwell:* permissions via Kessel
 	AdminJfrogUpload                      Feature `mapstructure:"admin_jfrog_upload"`
 	AdminSonatypeUpload                   Feature `mapstructure:"admin_sonatype_upload"`
 	AdminLensDemandSignals                Feature `mapstructure:"admin_lens_demand_signals"`
@@ -666,6 +669,10 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("features.lightwell_terms.accounts", nil)
 	v.SetDefault("features.lightwell_terms.organizations", nil)
 	v.SetDefault("features.lightwell_terms.users", nil)
+	v.SetDefault("features.lightwell_rbac.enabled", false)
+	v.SetDefault("features.lightwell_rbac.accounts", nil)
+	v.SetDefault("features.lightwell_rbac.organizations", nil)
+	v.SetDefault("features.lightwell_rbac.users", nil)
 	v.SetDefault("features.admin_jfrog_upload.enabled", false)
 	v.SetDefault("features.admin_jfrog_upload.accounts", nil)
 	v.SetDefault("features.admin_jfrog_upload.organizations", nil)

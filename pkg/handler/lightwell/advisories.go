@@ -28,7 +28,7 @@ func RegisterLightwellAdvisoryRoutes(engine *echo.Group, daoReg *dao.DaoRegistry
 			FeatureServiceClient: *fsClient,
 		},
 	}
-	addLightwellRoute(engine, http.MethodGet, "/advisories", h.listAdvisories, rbac.RbacVerbRead, middleware...)
+	addLightwellRoute(engine, http.MethodGet, "/advisories", h.listAdvisories, rbac.RbacVerbRead, rbac.LightwellPackagesAny, middleware...)
 }
 
 // listAdvisories godoc

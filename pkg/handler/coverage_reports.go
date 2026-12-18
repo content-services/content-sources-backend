@@ -76,11 +76,11 @@ func RegisterCoverageReportRoutes(engine *echo.Group, daoReg *dao.DaoRegistry, t
 		FeatureServiceClient: *fsClient,
 	}
 	routeMiddleware := append([]echo.MiddlewareFunc{checkLightwellLensAccessible(ch.FeatureServiceClient)}, middleware...)
-	addRepoRoute(engine, http.MethodPost, "/coverage_reports/", ch.createCoverageReport, rbac.RbacVerbRead, routeMiddleware...)
-	addRepoRoute(engine, http.MethodGet, "/coverage_reports/:uuid", ch.getCoverageReport, rbac.RbacVerbRead, routeMiddleware...)
-	addRepoRoute(engine, http.MethodGet, "/coverage_reports/:uuid/packages", ch.listCoverageReportPackages, rbac.RbacVerbRead, routeMiddleware...)
-	addRepoRoute(engine, http.MethodGet, "/coverage_reports/", ch.listCoverageReports, rbac.RbacVerbRead, routeMiddleware...)
-	addRepoRoute(engine, http.MethodDelete, "/coverage_reports/:uuid", ch.deleteCoverageReport, rbac.RbacVerbRead, routeMiddleware...)
+	addLightwellRepoRoute(engine, http.MethodPost, "/coverage_reports/", ch.createCoverageReport, rbac.RbacVerbRead, rbac.LightwellLens, routeMiddleware...)
+	addLightwellRepoRoute(engine, http.MethodGet, "/coverage_reports/:uuid", ch.getCoverageReport, rbac.RbacVerbRead, rbac.LightwellLens, routeMiddleware...)
+	addLightwellRepoRoute(engine, http.MethodGet, "/coverage_reports/:uuid/packages", ch.listCoverageReportPackages, rbac.RbacVerbRead, rbac.LightwellLens, routeMiddleware...)
+	addLightwellRepoRoute(engine, http.MethodGet, "/coverage_reports/", ch.listCoverageReports, rbac.RbacVerbRead, rbac.LightwellLens, routeMiddleware...)
+	addLightwellRepoRoute(engine, http.MethodDelete, "/coverage_reports/:uuid", ch.deleteCoverageReport, rbac.RbacVerbRead, rbac.LightwellLens, routeMiddleware...)
 }
 
 // CreateCoverageReport godoc

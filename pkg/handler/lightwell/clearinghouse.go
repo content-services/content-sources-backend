@@ -3,6 +3,7 @@ package lightwell
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -54,19 +55,35 @@ func checkLightwellClearinghouseAccessible() echo.MiddlewareFunc {
 func RegisterClearinghouseRoutes(engine *echo.Group, uploads dao.ClearinghouseUploadDao, s3Client s3_client.S3Client) {
 	h := ClearinghouseHandler{Uploads: uploads, S3: s3Client}
 	clearinghouse := checkLightwellClearinghouseAccessible()
-	addLightwellRoute(engine, http.MethodPost, "/clearinghouse/submissions/create", h.createSubmission, rbac.RbacVerbRead, clearinghouse)
-	addLightwellRoute(engine, http.MethodPost, "/clearinghouse/submissions/create/csv", h.createCSVSubmission, rbac.RbacVerbRead, clearinghouse)
-	addLightwellRoute(engine, http.MethodPost, "/clearinghouse/submissions/:uuid/files", h.addSubmissionFiles, rbac.RbacVerbRead, clearinghouse)
-	addLightwellRoute(engine, http.MethodDelete, "/clearinghouse/submissions/:uuid/files/:filename", h.deleteSubmissionFile, rbac.RbacVerbRead, clearinghouse)
-	addLightwellRoute(engine, http.MethodPost, "/clearinghouse/submissions/:uuid/submit", h.submitSubmission, rbac.RbacVerbRead, clearinghouse)
-	addLightwellRoute(engine, http.MethodPost, "/clearinghouse/submissions/:uuid/process", h.processSubmission, rbac.RbacVerbRead)
-	addLightwellRoute(engine, http.MethodGet, "/clearinghouse/submissions", h.listSubmissions, rbac.RbacVerbRead)
-	addLightwellRoute(engine, http.MethodGet, "/clearinghouse/submissions/:uuid", h.getSubmission, rbac.RbacVerbRead)
-	addLightwellRoute(engine, http.MethodGet, "/clearinghouse/submissions/:uuid/packages", h.listSubmissionPackages, rbac.RbacVerbRead)
-	addLightwellRoute(engine, http.MethodDelete, "/clearinghouse/submissions/:uuid", h.deleteSubmission, rbac.RbacVerbRead, clearinghouse)
-	addLightwellRoute(engine, http.MethodGet, "/clearinghouse/submissions/:uuid/submission", h.downloadSubmission, rbac.RbacVerbRead)
-	addLightwellRoute(engine, http.MethodGet, "/clearinghouse/submissions/:uuid/archive", h.downloadSubmissionArchive, rbac.RbacVerbRead)
-	addLightwellRoute(engine, http.MethodGet, "/clearinghouse/submissions/:uuid/files/:filename", h.downloadSubmissionFile, rbac.RbacVerbRead)
+	addLightwellRoute(engine, http.MethodPost, "/clearinghouse/submissions/create", h.createSubmission, rbac.RbacVerbRead, rbac.LightwellSubmissionUpload, clearinghouse)
+	addLightwellRoute(engine, http.MethodPost, "/clearinghouse/submissions/create/csv", h.createCSVSubmission, rbac.RbacVerbRead, rbac.LightwellSubmissionUpload, clearinghouse)
+	addLightwellRoute(engine, http.MethodPost, "/clearinghouse/submissions/:uuid/files", h.addSubmissionFiles, rbac.RbacVerbRead, rbac.LightwellSubmissionUpload, clearinghouse)
+	addLightwellRoute(engine, http.MethodDelete, "/clearinghouse/submissions/:uuid/files/:filename", h.deleteSubmissionFile, rbac.RbacVerbRead, rbac.LightwellSubmissionUpload, clearinghouse)
+	addLightwellRoute(engine, http.MethodPost, "/clearinghouse/submissions/:uuid/submit", h.submitSubmission, rbac.RbacVerbRead, rbac.LightwellSubmissionUpload, clearinghouse)
+	addLightwellRoute(engine, http.MethodPost, "/clearinghouse/submissions/:uuid/process", h.processSubmission, rbac.RbacVerbRead, nil)
+	addLightwellRoute(engine, http.MethodGet, "/clearinghouse/submissions", h.listSubmissions, rbac.RbacVerbRead, rbac.LightwellSubmissionRead)
+	addLightwellRoute(engine, http.MethodGet, "/clearinghouse/submissions/:uuid", h.getSubmission, rbac.RbacVerbRead, rbac.LightwellSubmissionRead)
+	addLightwellRoute(engine, http.MethodGet, "/clearinghouse/submissions/:uuid/packages", h.listSubmissionPackages, rbac.RbacVerbRead, rbac.LightwellSubmissionRead)
+	addLightwellRoute(engine, http.MethodDelete, "/clearinghouse/submissions/:uuid", h.deleteSubmission, rbac.RbacVerbRead, rbac.LightwellSubmissionUpload, clearinghouse)
+	addLightwellRoute(engine, http.MethodGet, "/clearinghouse/submissions/:uuid/submission", h.downloadSubmission, rbac.RbacVerbRead, rbac.LightwellSubmissionRead)
+	addLightwellRoute(engine, http.MethodGet, "/clearinghouse/submissions/:uuid/archive", h.downloadSubmissionArchive, rbac.RbacVerbRead, rbac.LightwellSubmissionRead)
+	addLightwellRoute(engine, http.MethodGet, "/clearinghouse/submissions/:uuid/files/:filename", h.downloadSubmissionFile, rbac.RbacVerbRead, rbac.LightwellSubmissionRead)
+
+	// Clearinghouse access for STAMS is controlled by the CID-to-username mapping, so mapped users
+	// need no permission to read submissions, and process needs none at all (its handler rejects
+	// callers outside the mapping). Users outside the mapping still need submission:read to read.
+	exemptions := rbac.ServiceExemptions
+	exemptions.Add(rbac.NamespaceLightwell, http.MethodPost, "/clearinghouse/submissions/:uuid/process", func(context.Context) bool { return true })
+	for _, path := range []string{
+		"/clearinghouse/submissions",
+		"/clearinghouse/submissions/:uuid",
+		"/clearinghouse/submissions/:uuid/packages",
+		"/clearinghouse/submissions/:uuid/submission",
+		"/clearinghouse/submissions/:uuid/archive",
+		"/clearinghouse/submissions/:uuid/files/:filename",
+	} {
+		exemptions.Add(rbac.NamespaceLightwell, http.MethodGet, path, isClearinghouseMappedUser)
+	}
 }
 
 // createSubmission godoc
@@ -1041,6 +1058,11 @@ func clearinghouseStoreError(err error, title string) error {
 		return ce.NewErrorResponse(http.StatusNotFound, title, "Submission not found")
 	}
 	return ce.NewErrorResponse(http.StatusInternalServerError, title, err.Error())
+}
+
+// isClearinghouseMappedUser reports whether the caller is listed on a CID in the clearinghouse mapping.
+func isClearinghouseMappedUser(ctx context.Context) bool {
+	return handler.CheckLightwellClearinghouseReadAccessible(ctx) == nil
 }
 
 func clearinghouseUsername(c echo.Context) (string, error) {

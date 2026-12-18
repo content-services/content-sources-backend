@@ -23,7 +23,7 @@ func RegisterLightwellFeaturesRoutes(engine *echo.Group, fsClient *feature_servi
 		panic("fsClient is nil")
 	}
 	h := LightwellFeaturesHandler{FeatureServiceClient: *fsClient}
-	addLightwellRoute(engine, http.MethodGet, "/features/", h.listFeatures, rbac.RbacVerbRead)
+	addLightwellRoute(engine, http.MethodGet, "/features/", h.listFeatures, rbac.RbacVerbRead, rbac.LightwellAny)
 }
 
 // listFeatures godoc
