@@ -710,7 +710,7 @@ func (sDao *snapshotDaoImpl) SetDetectedOSVersion(ctx context.Context, uuid stri
 		return "", nil
 	}
 
-	rpmDao := GetRpmDao(sDao.db, nil)
+	rpmDao := &rpmDaoImpl{db: sDao.db, pulpClient: sDao.pulpClient}
 	pkgs, _, err := rpmDao.ListSnapshotRpms(
 		ctx,
 		orgID,
