@@ -219,6 +219,72 @@ func TestSearchVersionPackageNamesEmptyInput(t *testing.T) {
 	}
 }
 
+func TestSearchVersionEnvironments(t *testing.T) {
+	versions := []string{
+		"/api/pulp/owner/api/v3/repositories/rpm/rpm/a/versions/1/",
+		"/api/pulp/redhat/api/v3/repositories/rpm/rpm/b/versions/2/",
+	}
+	for _, tc := range []struct {
+		name      string
+		search    string
+		limit     int
+		wantLimit int
+		wantError string
+	}{
+		{name: "forwards the substring search, limit and all versions in one request", search: "Web & co", limit: 500, wantLimit: 500},
+		{name: "caps an oversized limit and omits an empty search", limit: 1001, wantLimit: 1000},
+		{name: "returns the Pulp error", limit: 100, wantLimit: 100, wantError: "search failed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls++
+				query := r.URL.Query()
+				assert.Equal(t, "/api/pulp/owner/api/v3/rpm/content-search/environments/", r.URL.Path)
+				assert.Equal(t, versions, query["repository_version"])
+				assert.Equal(t, strconv.Itoa(tc.wantLimit), query.Get("limit"))
+				assert.False(t, query.Has("offset"))
+				assert.Equal(t, tc.search != "", query.Has("search"))
+				assert.Equal(t, tc.search, query.Get("search"))
+				if tc.wantError != "" {
+					http.Error(w, tc.wantError, http.StatusInternalServerError)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, err := w.Write([]byte(`{"count": 1, "results": [{"id": "web-env", "name": "Web Server", "description": "Serves the web",
+					"group_ids": ["core", "web"]}]}`))
+				assert.NoError(t, err)
+			}))
+			defer server.Close()
+			configurePackageTest(t, server.URL)
+
+			environments, err := GetPulpClientWithDomain("owner").SearchVersionEnvironments(context.Background(), versions, tc.search, tc.limit)
+
+			assert.Equal(t, 1, calls)
+			if tc.wantError != "" {
+				require.ErrorContains(t, err, tc.wantError)
+				assert.Nil(t, environments)
+				return
+			}
+			require.NoError(t, err)
+			require.Len(t, environments, 1)
+			assert.Equal(t, "web-env", environments[0].Id)
+			assert.Equal(t, "Web Server", environments[0].Name)
+			assert.Equal(t, "Serves the web", environments[0].Description)
+		})
+	}
+	t.Run("zero limit makes no request", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			t.Error("a zero limit should not make an HTTP request")
+		}))
+		defer server.Close()
+		configurePackageTest(t, server.URL)
+		environments, err := GetPulpClientWithDomain("owner").SearchVersionEnvironments(context.Background(), versions, "", 0)
+		require.NoError(t, err)
+		assert.Empty(t, environments)
+	})
+}
+
 func configurePackageTest(t *testing.T, serverURL string) {
 	t.Helper()
 	original := config.Get().Clients.Pulp
