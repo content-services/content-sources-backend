@@ -1,24 +1,36 @@
 package jfrog_bridge
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
-	"github.com/content-services/content-sources-backend/pkg/external_repos/vulnerability_parser"
 	"github.com/package-url/packageurl-go"
 )
 
 const (
-	remediatedArtifactBase = "https://packages.redhat.com/lightwell/java/remediated"
-	remediatedVEXBase      = "https://packages.redhat.com/lightwell/vex/java/remediated"
-	backfillActionsFile    = "backfill-actions.json"
+	remediatedArtifactBase    = "https://packages.redhat.com/lightwell/java/remediated"
+	remediatedVEXBase         = "https://packages.redhat.com/lightwell/vex/java/remediated"
+	backfillActionsFile       = "backfill-actions.json"
+	backfillRepositoryName    = "java-backport-landing"
+	mavenFlatCursorPagination = "cursor"
+	correctionsActionsFile    = "vex-sbom-actions.json"
+	correctionsGroupAFile     = "LWLP-6380-wrong-base-version/group-a/vex-sbom-actions.json"
+	withdrawnLog4jGAV         = "org.apache.logging.log4j:log4j:2.7.0.rhlw-00001"
 )
+
+// errBackfillGap means this version has no SBOM or no VEX after the merge.
+// The command skips that version.
+var errBackfillGap = errors.New("backfill gap")
 
 // sonatypeSource is the registry surface the backfill uses. SBOM reads return
 // the document only. This backfill does not download a signature or an OSV file.
@@ -50,10 +62,15 @@ type backfillActions struct {
 	} `json:"builds"`
 }
 
-// RunSonatypeBackfill sends every primary JAR in the remediated repository to
-// Sonatype. A local SBOM and VEX from dir replace the Pulp documents when the
-// release matches. apply false logs the object keys and does not open S3.
-func RunSonatypeBackfill(ctx context.Context, dir string, apply bool) error {
+// RunSonatypeBackfill sends the merged Sonatype batch. The batch starts from
+// the java-backport-landing flat list. A corrections file wins over a dir file,
+// and a dir file wins over Pulp. Each winning file is used whole. A colleague
+// version stays in the batch when the flat list does not contain it. A Pulp-only
+// version stays only when its own SBOM and a matching VEX both exist. A version
+// with no SBOM or no VEX is skipped. limit above zero stops after that many
+// versions. out writes each payload and does not open S3. apply false, with no
+// out, builds each zip, logs the object keys, and does not open S3.
+func RunSonatypeBackfill(ctx context.Context, dir, corrections, out string, apply bool, limit int) error {
 	cfg := loadSonatypeConfig()
 	cfg.RegistryURL = remediatedArtifactBase
 	cfg.RegistryVEXURL = remediatedVEXBase
@@ -62,7 +79,7 @@ func RunSonatypeBackfill(ctx context.Context, dir string, apply bool) error {
 	fmtPresence("registry password", cfg.RegistryPassword)
 	fmtPresence("s3 secret", cfg.S3SecretKey)
 
-	if err := refuseBackfillInputs(dir, cfg); err != nil {
+	if err := refuseBackfillInputs(dir, corrections, out, cfg); err != nil {
 		return err
 	}
 	if cfg.RegistryUsername == "" || cfg.RegistryPassword == "" {
@@ -73,13 +90,17 @@ func RunSonatypeBackfill(ctx context.Context, dir string, apply bool) error {
 	if err != nil {
 		return err
 	}
+	corrected, err := loadCorrectionReleases(corrections)
+	if err != nil {
+		return err
+	}
 	client := newRegistryClient(cfg.registryConfig)
 	src, ok := client.(sonatypeSource)
 	if !ok {
 		return fmt.Errorf("registry client cannot list the remediated repository")
 	}
 	openS3 := func() (S3Uploader, error) { return newS3Uploader(cfg) }
-	return runSonatypeBackfill(ctx, src, local, apply, openS3)
+	return runSonatypeBackfill(ctx, src, local, corrected, out, apply, limit, openS3)
 }
 
 func fmtPresence(label, value string) {
@@ -90,36 +111,47 @@ func fmtPresence(label, value string) {
 	fmt.Printf("%s: %s\n", label, state)
 }
 
-func runSonatypeBackfill(ctx context.Context, src sonatypeSource, local map[string]localRelease, apply bool, openS3 func() (S3Uploader, error)) error {
-	releases, err := src.listPrimaryJARs(ctx)
+func runSonatypeBackfill(ctx context.Context, src sonatypeSource, dirDocs, correctionDocs map[string]localRelease, out string, apply bool, limit int, openS3 func() (S3Uploader, error)) error {
+	if limit < 0 {
+		return fmt.Errorf("limit must be zero or greater")
+	}
+	listed, err := src.listPrimaryJARs(ctx)
 	if err != nil {
 		return err
 	}
-	if len(releases) == 0 {
-		return fmt.Errorf("remediated repository has no primary JARs")
+	releases, err := backfillCandidates(listed, dirDocs, correctionDocs)
+	if err != nil {
+		return err
 	}
-	sort.Slice(releases, func(i, j int) bool {
-		return gavKey(releases[i]) < gavKey(releases[j])
-	})
+	if limit > 0 && len(releases) > limit {
+		releases = releases[:limit]
+	}
 
 	var s3 S3Uploader
-	if apply {
+	if apply && out == "" {
 		s3, err = openS3()
 		if err != nil {
 			return err
 		}
 	}
 
-	matched := 0
+	dirMatched, correctionMatched := 0, 0
 	for _, rem := range releases {
-		if _, ok := local[gavKey(rem)]; ok {
-			matched++
+		key := gavKey(rem)
+		if _, ok := correctionDocs[key]; ok {
+			correctionMatched++
+			continue
+		}
+		if _, ok := dirDocs[key]; ok {
+			dirMatched++
 		}
 	}
 	logger := partnerLog(sonatypePartnerName)
 	logger.Info().
 		Int("releases", len(releases)).
-		Int("local", matched).
+		Int("limit", limit).
+		Int("local", dirMatched).
+		Int("corrections", correctionMatched).
 		Msg("backfill")
 
 	failed := 0
@@ -127,26 +159,145 @@ func runSonatypeBackfill(ctx context.Context, src sonatypeSource, local map[stri
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		var docs *localRelease
-		if hit, ok := local[gavKey(rem)]; ok {
-			docs = &hit
+		key := gavKey(rem)
+		if backfillWithdrawn(key) {
+			logBackfillRelease(key, "skipped", "", "LWLP-6964 withdrawal", nil)
+			continue
 		}
-		keys, err := deliverSonatypeBackfill(ctx, src, s3, rem, docs)
+		docs := backfillDocsFor(correctionDocs, dirDocs, key)
+		if docs == nil {
+			docs, err = resolvePulpBackfillDocs(ctx, src, rem)
+			if errors.Is(err, errBackfillGap) {
+				logBackfillRelease(key, "skipped", "", err.Error(), nil)
+				continue
+			}
+			if err != nil {
+				failed++
+				logBackfillRelease(key, "failed", "", err.Error(), nil)
+				continue
+			}
+		}
+		if err := incompleteBackfillDocs(docs); err != nil {
+			logBackfillRelease(key, "skipped", "", err.Error(), nil)
+			continue
+		}
+		keys, err := deliverSonatypeBackfill(ctx, src, s3, rem, docs, out)
 		if err != nil {
 			failed++
-			logBackfillRelease(gavKey(rem), "failed", "", err.Error(), nil)
+			logBackfillRelease(key, "failed", "", err.Error(), nil)
 			continue
 		}
-		if apply {
-			logBackfillRelease(gavKey(rem), "delivered", time.Now().UTC().Format(time.RFC3339Nano), "", keys)
-			continue
+		switch {
+		case out != "":
+			logBackfillRelease(key, "written", "", "", keys)
+		case apply:
+			logBackfillRelease(key, "delivered", time.Now().UTC().Format(time.RFC3339Nano), "", keys)
+		default:
+			logBackfillRelease(key, "dry-run", "", "", keys)
 		}
-		logBackfillRelease(gavKey(rem), "dry-run", "", "", keys)
 	}
 	if failed > 0 {
 		return fmt.Errorf("%d releases failed", failed)
 	}
 	return nil
+}
+
+func backfillWithdrawn(key string) bool {
+	return key == withdrawnLog4jGAV
+}
+
+// backfillDocsFor returns the winning whole document. Corrections win over dir.
+// A nil result means the version is not in either colleague list.
+func backfillDocsFor(correctionDocs, dirDocs map[string]localRelease, key string) *localRelease {
+	if hit, ok := correctionDocs[key]; ok {
+		return &hit
+	}
+	if hit, ok := dirDocs[key]; ok {
+		return &hit
+	}
+	return nil
+}
+
+func incompleteBackfillDocs(docs *localRelease) error {
+	if docs == nil || len(docs.sbom) == 0 {
+		return fmt.Errorf("%w: no SBOM", errBackfillGap)
+	}
+	if docs.vexName == "" || len(docs.vex) == 0 {
+		return fmt.Errorf("%w: no VEX", errBackfillGap)
+	}
+	return nil
+}
+
+func resolvePulpBackfillDocs(ctx context.Context, src sonatypeSource, rem Remediation) (*localRelease, error) {
+	sbom, err := src.fetchBOM(ctx, rem.GroupID, rem.ArtifactID, rem.Version)
+	if err != nil {
+		var statusErr *httpStatusError
+		if errors.As(err, &statusErr) && statusErr.StatusCode == http.StatusNotFound {
+			return nil, fmt.Errorf("%w: no SBOM", errBackfillGap)
+		}
+		return nil, err
+	}
+	if len(sbom) == 0 {
+		return nil, fmt.Errorf("%w: no SBOM", errBackfillGap)
+	}
+	name, vex, err := resolveBackfillVEX(ctx, src, rem, sbom, nil)
+	if err != nil {
+		if backfillVEXMissing(err) {
+			return nil, fmt.Errorf("%w: no VEX", errBackfillGap)
+		}
+		return nil, err
+	}
+	return &localRelease{sbom: sbom, vexName: name, vex: vex}, nil
+}
+
+func backfillVEXMissing(err error) bool {
+	msg := err.Error()
+	return strings.Contains(msg, "has no CVE ids") ||
+		strings.Contains(msg, "no VEX file") ||
+		strings.Contains(msg, "no document matches") ||
+		strings.Contains(msg, "no CVE IDs")
+}
+
+// backfillCandidates is the merged set: every colleague version, plus every
+// Pulp version. Pulp-only versions that have no SBOM or no VEX are removed
+// later, when the documents are resolved.
+func backfillCandidates(listed []Remediation, dirDocs, correctionDocs map[string]localRelease) ([]Remediation, error) {
+	byKey := make(map[string]Remediation, len(listed)+len(dirDocs)+len(correctionDocs))
+	for _, rem := range listed {
+		byKey[gavKey(rem)] = rem
+	}
+	for _, docs := range []map[string]localRelease{dirDocs, correctionDocs} {
+		for key := range docs {
+			if _, ok := byKey[key]; ok {
+				continue
+			}
+			rem, err := remediationFromGAVKey(key)
+			if err != nil {
+				return nil, err
+			}
+			byKey[key] = rem
+		}
+	}
+	if len(byKey) == 0 {
+		return nil, fmt.Errorf("remediated repository has no primary JARs")
+	}
+	out := make([]Remediation, 0, len(byKey))
+	for _, rem := range byKey {
+		out = append(out, rem)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return gavKey(out[i]) < gavKey(out[j])
+	})
+	return out, nil
+}
+
+func remediationFromGAVKey(key string) (Remediation, error) {
+	group, rest, ok := strings.Cut(key, ":")
+	artifact, version, ok2 := strings.Cut(rest, ":")
+	if !ok || !ok2 || group == "" || artifact == "" || version == "" {
+		return Remediation{}, fmt.Errorf("invalid gav %s", key)
+	}
+	return Remediation{GroupID: group, ArtifactID: artifact, Version: version}, nil
 }
 
 func logBackfillRelease(gav, status, deliveredAt, errText string, keys []string) {
@@ -164,7 +315,7 @@ func logBackfillRelease(gav, status, deliveredAt, errText string, keys []string)
 	ev.Msg("backfill")
 }
 
-func deliverSonatypeBackfill(ctx context.Context, src sonatypeSource, s3 S3Uploader, rem Remediation, local *localRelease) ([]string, error) {
+func deliverSonatypeBackfill(ctx context.Context, src sonatypeSource, s3 S3Uploader, rem Remediation, local *localRelease, out string) ([]string, error) {
 	sbom, err := resolveBackfillSBOM(ctx, src, rem, local)
 	if err != nil {
 		return nil, err
@@ -189,13 +340,18 @@ func deliverSonatypeBackfill(ctx context.Context, src sonatypeSource, s3 S3Uploa
 			return nil, fmt.Errorf("refusing object key %s", key)
 		}
 	}
-	if s3 == nil {
-		return keys, nil
-	}
-
 	zipData, err := fetchBackfillZip(ctx, src, rem)
 	if err != nil {
 		return nil, err
+	}
+	if out != "" {
+		if err := writeBackfillOut(out, rem, keys, zipData, vexData, sbom); err != nil {
+			return nil, err
+		}
+		return keys, nil
+	}
+	if s3 == nil {
+		return keys, nil
 	}
 	if err := s3.UploadFile(ctx, keys[0], zipData, "application/zip"); err != nil {
 		return nil, fmt.Errorf("upload bundle: %w", err)
@@ -284,7 +440,7 @@ func fetchBackfillZip(ctx context.Context, src sonatypeSource, rem Remediation) 
 func (c *httpRegistryClient) fetchBOM(ctx context.Context, groupID, artifactID, version string) ([]byte, error) {
 	bomURL := fmt.Sprintf("%s/%s/%s/%s/%s-%s.bom.json",
 		c.registryURL, groupPath(groupID), artifactID, version, artifactID, version)
-	data, err := c.getWithRetry(ctx, bomURL)
+	data, err := c.getOptionalWithRetry(ctx, bomURL)
 	if err != nil {
 		return nil, fmt.Errorf("fetch SBOM: %w", err)
 	}
@@ -292,53 +448,129 @@ func (c *httpRegistryClient) fetchBOM(ctx context.Context, groupID, artifactID, 
 }
 
 func (c *httpRegistryClient) listPrimaryJARs(ctx context.Context) ([]Remediation, error) {
-	data, err := c.getWithRetry(ctx, c.registryURL+"/PULP_MANIFEST")
+	base, err := url.Parse(c.registryURL)
+	if err != nil || base.Scheme == "" || base.Host == "" {
+		return nil, fmt.Errorf("invalid remediated registry url")
+	}
+	domain := strings.Split(strings.Trim(base.Path, "/"), "/")[0]
+	if domain == "" {
+		return nil, fmt.Errorf("remediated registry url has no domain")
+	}
+	repoURL := fmt.Sprintf("%s://%s/api/pulp/%s/api/v3/repositories/maven/maven/?name=%s&limit=20",
+		base.Scheme, base.Host, domain, url.QueryEscape(backfillRepositoryName))
+	data, err := c.getWithRetry(ctx, repoURL)
 	if err != nil {
-		return nil, fmt.Errorf("fetch remediated PULP_MANIFEST: %w", err)
+		return nil, fmt.Errorf("list maven repository %s: %w", backfillRepositoryName, err)
 	}
-	return remediationsFromManifest(data), nil
-}
-
-func remediationsFromManifest(data []byte) []Remediation {
-	seen := make(map[string]struct{})
+	href, err := mavenRepositoryHref(data, backfillRepositoryName)
+	if err != nil {
+		return nil, err
+	}
+	pageURL := fmt.Sprintf("%s://%s%s/packages/flat/?pagination=%s",
+		base.Scheme, base.Host, strings.TrimRight(href, "/"), mavenFlatCursorPagination)
+	seen := map[string]struct{}{}
+	seenPages := map[string]struct{}{}
 	var out []Remediation
-	for _, entry := range vulnerability_parser.ParseManifest(data) {
-		rem, ok := remediationFromJarPath(entry.Filename)
-		if !ok {
-			continue
+	for pageURL != "" {
+		if _, dup := seenPages[pageURL]; dup {
+			return nil, fmt.Errorf("maven flat packages cursor page repeated")
 		}
-		if refusedLocation(entry.Filename) {
-			continue
+		seenPages[pageURL] = struct{}{}
+		data, err = c.getWithRetry(ctx, pageURL)
+		if err != nil {
+			return nil, fmt.Errorf("list maven flat packages: %w", err)
 		}
-		key := gavKey(rem)
-		if _, dup := seen[key]; dup {
-			continue
+		page, next, err := remediationsFromFlatPage(data)
+		if err != nil {
+			return nil, err
 		}
-		seen[key] = struct{}{}
-		out = append(out, rem)
+		for _, rem := range page {
+			key := gavKey(rem)
+			if _, dup := seen[key]; dup {
+				continue
+			}
+			seen[key] = struct{}{}
+			out = append(out, rem)
+		}
+		pageURL, err = flatPageURL(base, next)
+		if err != nil {
+			return nil, err
+		}
 	}
-	return out
+	return out, nil
 }
 
-// remediationFromJarPath accepts a primary JAR path
-// {group}/{artifact}/{version}/{artifact}-{version}.jar.
-func remediationFromJarPath(path string) (Remediation, bool) {
-	path = strings.TrimPrefix(strings.TrimPrefix(path, "./"), "/")
-	parts := strings.Split(path, "/")
-	if len(parts) < 4 {
-		return Remediation{}, false
+func mavenRepositoryHref(data []byte, name string) (string, error) {
+	var page struct {
+		Results []struct {
+			Name string `json:"name"`
+			Href string `json:"pulp_href"`
+		} `json:"results"`
 	}
-	file := parts[len(parts)-1]
-	version := parts[len(parts)-2]
-	artifact := parts[len(parts)-3]
-	if file != artifact+"-"+version+".jar" {
-		return Remediation{}, false
+	if err := json.Unmarshal(data, &page); err != nil {
+		return "", fmt.Errorf("parse maven repository list: %w", err)
 	}
-	group := strings.Join(parts[:len(parts)-3], ".")
-	if group == "" || artifact == "" || version == "" {
-		return Remediation{}, false
+	var href string
+	matches := 0
+	for _, row := range page.Results {
+		if row.Name != name {
+			continue
+		}
+		matches++
+		href = row.Href
 	}
-	return Remediation{GroupID: group, ArtifactID: artifact, Version: version}, true
+	if matches != 1 || !strings.HasPrefix(href, "/") {
+		return "", fmt.Errorf("maven repository %s was not found", name)
+	}
+	return href, nil
+}
+
+func remediationsFromFlatPage(data []byte) ([]Remediation, string, error) {
+	var page struct {
+		Next    *string `json:"next"`
+		Results []struct {
+			GroupID    string `json:"group_id"`
+			ArtifactID string `json:"artifact_id"`
+			Version    string `json:"version"`
+		} `json:"results"`
+	}
+	if err := json.Unmarshal(data, &page); err != nil {
+		return nil, "", fmt.Errorf("parse maven flat packages: %w", err)
+	}
+	var out []Remediation
+	for _, row := range page.Results {
+		if row.GroupID == "" || row.ArtifactID == "" || row.Version == "" {
+			continue
+		}
+		if refusedLocation(row.GroupID) || refusedLocation(row.ArtifactID) || refusedLocation(row.Version) {
+			continue
+		}
+		out = append(out, Remediation{GroupID: row.GroupID, ArtifactID: row.ArtifactID, Version: row.Version})
+	}
+	next := ""
+	if page.Next != nil {
+		next = *page.Next
+	}
+	return out, next, nil
+}
+
+func flatPageURL(base *url.URL, next string) (string, error) {
+	if next == "" {
+		return "", nil
+	}
+	parsed, err := url.Parse(next)
+	if err != nil || (parsed.Path == "" && parsed.RawQuery == "" && parsed.Host == "") {
+		return "", fmt.Errorf("invalid maven flat packages page url")
+	}
+	if parsed.Host == "" {
+		parsed.Scheme = base.Scheme
+		parsed.Host = base.Host
+		return parsed.String(), nil
+	}
+	if parsed.Scheme != base.Scheme || parsed.Host != base.Host {
+		return "", fmt.Errorf("maven flat packages page url leaves the registry host")
+	}
+	return parsed.String(), nil
 }
 
 func loadLocalReleases(dir string) (map[string]localRelease, error) {
@@ -404,8 +636,294 @@ func withinDir(dir, rel string) (string, error) {
 	return full, nil
 }
 
-func refuseBackfillInputs(dir string, cfg sonatypeConfig) error {
-	checks := []string{dir, cfg.RegistryURL, cfg.RegistryVEXURL, cfg.S3URL}
+// writeBackfillOut stores each file at its bucket key. A copy of dir into the
+// bucket lands on the same paths --apply uploads.
+func writeBackfillOut(dir string, rem Remediation, keys []string, zipData, vexData, sbom []byte) error {
+	if len(keys) != 3 {
+		return fmt.Errorf("backfill output requires 3 object keys")
+	}
+	if err := writeOutFile(dir, keys[0], zipData); err != nil {
+		return err
+	}
+	if err := writeOutFile(dir, keys[2], sbom); err != nil {
+		return err
+	}
+	if err := writeOutFile(dir, keys[1], vexData); err != nil {
+		return err
+	}
+	return appendBackfillManifest(dir, gavKey(rem), keys[0], keys[2], keys[1])
+}
+
+func writeOutFile(dir, rel string, data []byte) error {
+	full, err := withinDir(dir, rel)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(full), 0o750); err != nil {
+		return err
+	}
+	return os.WriteFile(full, data, 0o600)
+}
+
+func appendBackfillManifest(dir, gav, zipRel, sbomRel, vexRel string) error {
+	full, err := withinDir(dir, "manifest.tsv")
+	if err != nil {
+		return err
+	}
+	file, err := os.OpenFile(full, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	if info.Size() == 0 {
+		if _, err := file.WriteString("gav\tzip\tsbom\tvex\n"); err != nil {
+			return err
+		}
+	}
+	line := strings.Join([]string{
+		gav,
+		filepath.ToSlash(zipRel),
+		filepath.ToSlash(sbomRel),
+		filepath.ToSlash(vexRel),
+	}, "\t")
+	_, err = fmt.Fprintln(file, line)
+	return err
+}
+
+type correctionBuild struct {
+	Build       string          `json:"build"`
+	Module      string          `json:"module"`
+	VexAdd      json.RawMessage `json:"vex_add"`
+	SBOMReplace json.RawMessage `json:"sbom_replace"`
+}
+
+type correctionVEX struct {
+	Path   string `json:"path"`
+	Module string `json:"module"`
+}
+
+type correctionSBOM struct {
+	Path string `json:"path"`
+}
+
+type correctionPair struct {
+	rem      Remediation
+	sbomPath string
+	vexPath  string
+}
+
+// loadCorrectionReleases reads the corrected SBOM and VEX named by the root
+// vex-sbom-actions.json and by the LWLP-6380 group A file. It does not read
+// original/, osv/, checksum sidecars, or .asc files.
+func loadCorrectionReleases(dir string) (map[string]localRelease, error) {
+	if dir == "" {
+		return nil, nil
+	}
+	out := map[string]localRelease{}
+	root := filepath.Join(dir, correctionsActionsFile)
+	if err := loadOneCorrectionFile(root, true, out); err != nil {
+		return nil, err
+	}
+	groupA := filepath.Join(dir, filepath.FromSlash(correctionsGroupAFile))
+	if err := loadOneCorrectionFile(groupA, false, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func loadOneCorrectionFile(path string, perBuild bool, out map[string]localRelease) error {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("read %s: %w", path, err)
+	}
+	var actions struct {
+		Builds []correctionBuild `json:"builds"`
+	}
+	if err := json.Unmarshal(raw, &actions); err != nil {
+		return fmt.Errorf("parse %s: %w", filepath.Base(path), err)
+	}
+	actionsDir := filepath.Dir(path)
+	for _, build := range actions.Builds {
+		vexes, err := decodeActionList[correctionVEX](build.VexAdd)
+		if err != nil {
+			return fmt.Errorf("parse vex_add in %s: %w", filepath.Base(path), err)
+		}
+		sboms, err := decodeActionList[correctionSBOM](build.SBOMReplace)
+		if err != nil {
+			return fmt.Errorf("parse sbom_replace in %s: %w", filepath.Base(path), err)
+		}
+		buildDir, err := correctionBuildDir(actionsDir, build.Build, perBuild)
+		if err != nil {
+			return err
+		}
+		pairs, err := correctionPairs(build, vexes, sboms, perBuild)
+		if err != nil {
+			return err
+		}
+		for _, pair := range pairs {
+			rel, err := readCorrectionPair(buildDir, pair)
+			if err != nil {
+				return err
+			}
+			key := gavKey(pair.rem)
+			if _, dup := out[key]; dup {
+				return fmt.Errorf("duplicate correction %s", key)
+			}
+			out[key] = rel
+		}
+	}
+	return nil
+}
+
+func decodeActionList[T any](raw json.RawMessage) ([]T, error) {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil, fmt.Errorf("actions entry is empty")
+	}
+	if raw[0] == '[' {
+		var items []T
+		if err := json.Unmarshal(raw, &items); err != nil {
+			return nil, err
+		}
+		return items, nil
+	}
+	var item T
+	if err := json.Unmarshal(raw, &item); err != nil {
+		return nil, err
+	}
+	return []T{item}, nil
+}
+
+func correctionBuildDir(actionsDir, build string, perBuild bool) (string, error) {
+	if !perBuild {
+		return actionsDir, nil
+	}
+	if build == "" || strings.Contains(build, "..") || strings.ContainsAny(build, `/\`) {
+		return "", fmt.Errorf("correction build %q is not a directory name", build)
+	}
+	return filepath.Join(actionsDir, build), nil
+}
+
+func correctionPairs(build correctionBuild, vexes []correctionVEX, sboms []correctionSBOM, perBuild bool) ([]correctionPair, error) {
+	if !perBuild {
+		if build.Module == "" {
+			return nil, fmt.Errorf("correction build has no module")
+		}
+		if len(vexes) != 1 || len(sboms) != 1 {
+			return nil, fmt.Errorf("correction module %s needs one SBOM and one VEX", build.Module)
+		}
+		rem, err := remediationFromColonModule(build.Module)
+		if err != nil {
+			return nil, err
+		}
+		return []correctionPair{{rem: rem, sbomPath: sboms[0].Path, vexPath: vexes[0].Path}}, nil
+	}
+	if len(vexes) == 0 || len(vexes) != len(sboms) {
+		return nil, fmt.Errorf("correction build %s SBOM and VEX counts differ", build.Build)
+	}
+	used := make([]bool, len(sboms))
+	pairs := make([]correctionPair, 0, len(vexes))
+	for _, vex := range vexes {
+		module := vex.Module
+		if module == "" {
+			module = build.Module
+		}
+		rem, err := remediationFromColonModule(module)
+		if err != nil {
+			return nil, err
+		}
+		idx := matchCorrectionSBOM(sboms, used, rem)
+		if idx < 0 {
+			return nil, fmt.Errorf("correction build %s has no SBOM for %s", build.Build, gavKey(rem))
+		}
+		used[idx] = true
+		pairs = append(pairs, correctionPair{rem: rem, sbomPath: sboms[idx].Path, vexPath: vex.Path})
+	}
+	return pairs, nil
+}
+
+func matchCorrectionSBOM(sboms []correctionSBOM, used []bool, rem Remediation) int {
+	suffix := "/" + rem.ArtifactID + "-" + rem.Version + ".bom.json"
+	for i, sbom := range sboms {
+		if used[i] || ignoredCorrectionPath(sbom.Path) {
+			continue
+		}
+		slash := filepath.ToSlash(sbom.Path)
+		if strings.HasSuffix(slash, suffix) {
+			return i
+		}
+	}
+	return -1
+}
+
+func remediationFromColonModule(module string) (Remediation, error) {
+	if strings.HasPrefix(module, "pkg:") {
+		return remediationFromModule(module)
+	}
+	name, version, ok := strings.Cut(module, "@")
+	group, artifact, ok2 := strings.Cut(name, ":")
+	if !ok || !ok2 || group == "" || artifact == "" || version == "" || strings.Contains(artifact, ":") {
+		return Remediation{}, fmt.Errorf("module %q is not a maven coordinate", module)
+	}
+	return Remediation{GroupID: group, ArtifactID: artifact, Version: version}, nil
+}
+
+func readCorrectionPair(buildDir string, pair correctionPair) (localRelease, error) {
+	if ignoredCorrectionPath(pair.sbomPath) || ignoredCorrectionPath(pair.vexPath) {
+		return localRelease{}, fmt.Errorf("refusing correction path for %s", gavKey(pair.rem))
+	}
+	_, sbom, err := readCorrectedFile(buildDir, "sbom", pair.sbomPath)
+	if err != nil {
+		return localRelease{}, err
+	}
+	vexPath, vex, err := readCorrectedFile(buildDir, "vex", pair.vexPath)
+	if err != nil {
+		return localRelease{}, err
+	}
+	return localRelease{sbom: sbom, vexName: filepath.Base(vexPath), vex: vex}, nil
+}
+
+func readCorrectedFile(buildDir, kind, pulpPath string) (string, []byte, error) {
+	base := filepath.Base(pulpPath)
+	if base == "." || base == ".." || strings.ContainsAny(base, `/\`) {
+		return "", nil, fmt.Errorf("correction file %q is not a file name", pulpPath)
+	}
+	full, err := withinDir(buildDir, filepath.Join("corrected", kind, base))
+	if err != nil {
+		return "", nil, err
+	}
+	data, err := os.ReadFile(full)
+	if err != nil {
+		return "", nil, fmt.Errorf("read corrected %s %s: %w", kind, base, err)
+	}
+	return full, data, nil
+}
+
+func ignoredCorrectionPath(rel string) bool {
+	slash := strings.ToLower(filepath.ToSlash(rel))
+	base := strings.ToLower(filepath.Base(slash))
+	if strings.HasSuffix(base, ".asc") {
+		return true
+	}
+	for _, ext := range []string{".md5", ".sha1", ".sha256", ".sha512"} {
+		if strings.HasSuffix(base, ext) {
+			return true
+		}
+	}
+	for _, seg := range strings.Split(slash, "/") {
+		if seg == "original" || seg == "osv" {
+			return true
+		}
+	}
+	return false
+}
+
+func refuseBackfillInputs(dir, corrections, out string, cfg sonatypeConfig) error {
+	checks := []string{dir, corrections, out, cfg.RegistryURL, cfg.RegistryVEXURL, cfg.S3URL}
 	for _, value := range checks {
 		if refusedLocation(value) {
 			return fmt.Errorf("refusing location %s", value)
