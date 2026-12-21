@@ -308,6 +308,28 @@ func TestS3Uploader_ExistingWithoutChecksumConflicts(t *testing.T) {
 	require.True(t, errors.As(err, &conflictErr))
 }
 
+func TestS3Uploader_ExistingObjectWithoutReadNamesTheKey(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodPut:
+			w.Header().Set("Content-Type", "application/xml")
+			w.WriteHeader(http.StatusPreconditionFailed)
+			_, _ = w.Write([]byte(`<Error><Code>PreconditionFailed</Code></Error>`))
+		case http.MethodHead:
+			w.WriteHeader(http.StatusForbidden)
+		default:
+			w.WriteHeader(http.StatusMethodNotAllowed)
+		}
+	}))
+	defer server.Close()
+
+	u := newTestS3Uploader(server)
+	err := u.UploadFile(context.Background(), "a.json", []byte("payload"), "application/json")
+	var present *ObjectPresentError
+	require.ErrorAs(t, err, &present)
+	assert.Equal(t, "a.json", present.Key)
+}
+
 func TestS3Uploader_ExistingUnverifiableConflicts(t *testing.T) {
 	server, _, _ := newExistingObjectServer(map[string]string{
 		"ETag": `"d41d8cd98f00b204e9800998ecf8427e-2"`,

@@ -184,7 +184,7 @@ func runSonatypeBackfill(ctx context.Context, src sonatypeSource, dirDocs, corre
 		keys, err := deliverSonatypeBackfill(ctx, src, s3, rem, docs, out)
 		if err != nil {
 			failed++
-			logBackfillRelease(key, "failed", "", err.Error(), nil)
+			logBackfillRelease(key, "failed", "", err.Error(), keys)
 			continue
 		}
 		switch {
@@ -353,16 +353,41 @@ func deliverSonatypeBackfill(ctx context.Context, src sonatypeSource, s3 S3Uploa
 	if s3 == nil {
 		return keys, nil
 	}
-	if err := s3.UploadFile(ctx, keys[0], zipData, "application/zip"); err != nil {
-		return nil, fmt.Errorf("upload bundle: %w", err)
+	uploaded, missed := uploadBackfillObjects(ctx, s3, keys, zipData, vexData, sbom)
+	if len(missed) > 0 {
+		return uploaded, fmt.Errorf("not uploaded: %s", strings.Join(missed, ", "))
 	}
-	if err := s3.UploadRootFile(ctx, keys[1], vexData, "application/json"); err != nil {
-		return nil, fmt.Errorf("upload VEX %s: %w", vexName, err)
+	return uploaded, nil
+}
+
+func uploadBackfillObjects(ctx context.Context, s3 S3Uploader, keys []string, zipData, vexData, sbom []byte) (uploaded, missed []string) {
+	items := []struct {
+		key  string
+		body []byte
+		root bool
+	}{
+		{keys[0], zipData, false},
+		{keys[1], vexData, true},
+		{keys[2], sbom, false},
 	}
-	if err := s3.UploadFile(ctx, keys[2], sbom, "application/json"); err != nil {
-		return nil, fmt.Errorf("upload SBOM: %w", err)
+	for _, item := range items {
+		var err error
+		if item.root {
+			err = s3.UploadRootFile(ctx, item.key, item.body, "application/json")
+		} else if item.key == keys[0] {
+			err = s3.UploadFile(ctx, item.key, item.body, "application/zip")
+		} else {
+			err = s3.UploadFile(ctx, item.key, item.body, "application/json")
+		}
+		if err != nil {
+			missed = append(missed, item.key)
+			logger := partnerLog(sonatypePartnerName)
+			logger.Info().Str("key", item.key).Str("error", err.Error()).Msg("backfill object not uploaded")
+			continue
+		}
+		uploaded = append(uploaded, item.key)
 	}
-	return keys, nil
+	return uploaded, missed
 }
 
 func sonatypeObjectKeys(coords bomCoordinates, vexName string) []string {

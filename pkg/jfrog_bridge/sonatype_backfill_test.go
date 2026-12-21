@@ -113,6 +113,25 @@ func TestDeliverSonatypeBackfill_ZipEntries(t *testing.T) {
 	assert.Zero(t, src.vexFetches)
 }
 
+func TestDeliverSonatypeBackfill_ExistingObjectDoesNotStopTheOthers(t *testing.T) {
+	src := newBackfillSource()
+	s3 := newFakeS3Uploader()
+	rem := springBackfillRemediation()
+	zipKey := "packages/maven/org.springframework/spring-core/5.3.18.rhlw-00003/spring-core-5.3.18.rhlw-00003.zip"
+	s3.failKeys = map[string]error{zipKey: &ObjectPresentError{Key: zipKey}}
+	local := &localRelease{sbom: testSBOMBody, vexName: "CVE-1.bom.json", vex: testVEXBody}
+
+	keys, err := deliverSonatypeBackfill(context.Background(), src, s3, rem, local, "")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), zipKey)
+	assert.NotContains(t, keys, zipKey)
+	assert.Equal(t, []string{
+		"vex/CVE-1.bom.json",
+		"packages/maven/org.springframework/spring-core/5.3.18.rhlw-00003/spring-core-5.3.18.rhlw-00003.bom.json",
+	}, keys)
+	assert.Equal(t, keys, s3.order)
+}
+
 func TestDeliverSonatypeBackfill_LocalReplacesPulp(t *testing.T) {
 	src := newBackfillSource()
 	src.bom = []byte(`{"components":[{"group":"org.springframework","name":"spring-core","version":"5.3.18.rhlw-00003","purl":"pkg:maven/org.springframework/spring-core@5.3.18.rhlw-00003","pedigree":{"patches":[{"resolves":[{"id":"CVE-2025-41249"}]}]}}]}`)

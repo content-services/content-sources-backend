@@ -43,6 +43,16 @@ func (e *ObjectConflictError) Error() string {
 	return fmt.Sprintf("object %s already exists with different content", e.Key)
 }
 
+// ObjectPresentError means the key is already in the bucket and this upload
+// did not replace it. The backfill logs the key and continues.
+type ObjectPresentError struct {
+	Key string
+}
+
+func (e *ObjectPresentError) Error() string {
+	return fmt.Sprintf("object %s already exists and was not replaced", e.Key)
+}
+
 // s3API is the subset of the S3 client used by the uploader.
 type s3API interface {
 	PutObject(ctx context.Context, params *s3.PutObjectInput, optFns ...func(*s3.Options)) (*s3.PutObjectOutput, error)
@@ -131,6 +141,9 @@ func (u *awsS3Uploader) putObject(ctx context.Context, objKey string, data []byt
 
 	same, err := u.sameContent(ctx, objKey, checksum)
 	if err != nil {
+		if isAccessDenied(err) {
+			return &ObjectPresentError{Key: objKey}
+		}
 		return fmt.Errorf("upload %s: %w", objKey, err)
 	}
 	if !same {
@@ -156,6 +169,9 @@ func (u *awsS3Uploader) sameContent(ctx context.Context, objKey, checksum string
 			Key:          aws.String(objKey),
 			ChecksumMode: types.ChecksumModeEnabled,
 		})
+		if isAccessDenied(err) {
+			return haltRetry{err}
+		}
 		return err
 	})
 	if err != nil {
@@ -171,6 +187,15 @@ func (u *awsS3Uploader) sameContent(ctx context.Context, objKey, checksum string
 func isPreconditionFailed(err error) bool {
 	var respErr *awshttp.ResponseError
 	return errors.As(err, &respErr) && respErr.HTTPStatusCode() == http.StatusPreconditionFailed
+}
+
+func isAccessDenied(err error) bool {
+	var respErr *awshttp.ResponseError
+	if !errors.As(err, &respErr) {
+		return false
+	}
+	code := respErr.HTTPStatusCode()
+	return code == http.StatusForbidden || code == http.StatusUnauthorized
 }
 
 func (u *awsS3Uploader) VerifyDelivery(ctx context.Context, key string) error {
