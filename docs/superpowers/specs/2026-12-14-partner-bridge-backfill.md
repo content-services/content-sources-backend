@@ -59,8 +59,8 @@ The job prints `set` or `unset` for each credential. It never prints the secret 
 
 | Input | Use |
 | --- | --- |
-| `LIGHTWELL_API_TOKEN` | Bearer token for the Lightwell API. The Lightwell service account must be a member of a User Access group that includes `lightwell-network`. An account outside that group authenticates and then receives an empty list |
-| `clients.lightwell` username and password | Basic auth for `packages.redhat.com` |
+| `LIGHTWELL_API_TOKEN` | Bearer token for the Lightwell API. The token's org needs `lightwell-network` |
+| `clients.lightwell` username and password | Basic auth for `packages.redhat.com`. The Pulp user must be in the group `Lightwell-ReadOnly` |
 | `sonatype_bridge.s3.*` | Required when the selected partner is Sonatype and apply is `true` |
 | `jfrog_bridge.catalog_token` | Required when the selected partner is JFrog and apply is `true` |
 
@@ -95,7 +95,7 @@ Demo repositories in `lightwell_demo_repos.json` use a remediated base path, so 
 
 After every API page, one row whose `repository` is not the selected name aborts the job before `Process`. The log line contains that repository name only. It does not contain the row body. The job fetches no registry bytes for that page.
 
-An empty first page of `package_versions` or of `advisories` is a credential failure. The job exits before `Process`. This includes a Lightwell service account that is not in a User Access group with `lightwell-network`. That account receives an empty list and HTTP 200.
+An empty first page of `package_versions` or of `advisories` is a credential failure. The job exits before `Process`. An org with no Lightwell feature receives an empty list and HTTP 200.
 
 ## Assemble
 
