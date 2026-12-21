@@ -4,7 +4,7 @@
 #
 #  https://github.com/quay/claircore/actions/workflows/golang-image.yml
 #  https://github.com/quay/claircore/blob/main/.github/workflows/golang-image.yml
-FROM registry.redhat.io/ubi9/go-toolset:9.9-1796920965 as builder
+FROM registry.redhat.io/ubi9/go-toolset:9.9-1797545153 as builder
 
 WORKDIR /go/src/app
 COPY . .
