@@ -2,7 +2,10 @@ package jfrog_bridge
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"path"
+	"strings"
 	"time"
 
 	"github.com/content-services/content-sources-backend/pkg/config"
@@ -17,12 +20,26 @@ const (
 var optionalClassifiers = []string{"sources", "javadoc"}
 
 var sonatypePartner = partner{
-	name:            sonatypePartnerName,
-	displayName:     "Sonatype",
-	enabled:         func() bool { return config.Get().SonatypeBridge.Enabled },
-	consumerGroupID: func() string { return config.Get().SonatypeBridge.ConsumerGroupID },
-	adminFeature:    func() config.Feature { return config.Get().Features.AdminSonatypeUpload },
+	name:             sonatypePartnerName,
+	displayName:      "Sonatype",
+	enabled:          func() bool { return config.Get().SonatypeBridge.Enabled },
+	consumerGroupID:  func() string { return config.Get().SonatypeBridge.ConsumerGroupID },
+	adminFeature:     func() config.Feature { return config.Get().Features.AdminSonatypeUpload },
+	supportsDelivery: true,
+	setRegistry: func(artifact, osv, vex string) {
+		cfg := config.Get()
+		cfg.SonatypeBridge.RegistryURL = artifact
+		cfg.SonatypeBridge.RegistryOSVURL = osv
+		cfg.SonatypeBridge.RegistryVEXURL = vex
+	},
 	newHandler: func() (PartnerHandler, error) {
+		if deliverOutDir != "" {
+			uploader, err := newDirUploader(deliverOutDir)
+			if err != nil {
+				return nil, err
+			}
+			return newSonatypeHandler(nil, uploader), nil
+		}
 		cfg := loadSonatypeConfig()
 		uploader, err := newS3Uploader(cfg)
 		if err != nil {
@@ -161,6 +178,113 @@ func (h *sonatypeHandler) Process(ctx context.Context, rem Remediation) error {
 	}
 
 	return nil
+}
+
+// Deliver uploads the resolved documents. The zip is flat. The VEX object is
+// next. The SBOM is last. No key ends in .asc and no OSV object is written.
+func (h *sonatypeHandler) Deliver(ctx context.Context, rel DeliveryRelease, docs DeliveryDocs) ([]string, error) {
+	if h.s3 == nil {
+		return nil, errors.New("partner client is not open")
+	}
+	files := make([]bundleFile, 0, len(docs.Files))
+	for _, f := range docs.Files {
+		if len(f.Data) == 0 || strings.HasSuffix(f.Name, ".asc") {
+			continue
+		}
+		files = append(files, bundleFile(f))
+	}
+	if len(files) == 0 {
+		return nil, errors.New("no artifact files")
+	}
+	rem := Remediation{GroupID: rel.GroupID, ArtifactID: rel.ArtifactID, Version: rel.Version}
+	coords, err := deliveryCoordinates(docs.SBOM, rel, rem)
+	if err != nil {
+		return nil, err
+	}
+	vexName := ""
+	if len(docs.VEX) > 0 {
+		vexName, err = deliveryVEXName(docs)
+		if err != nil {
+			return nil, err
+		}
+	}
+	zipData, err := buildBundleZip(files)
+	if err != nil {
+		return nil, fmt.Errorf("build bundle: %w", err)
+	}
+	keyBase := fmt.Sprintf("%s/%s-%s", bundleBasePath(coords), coords.Name, coords.Version)
+	zipPath := keyBase + ".zip"
+	var keys []string
+	logPartnerPipeline(h.Name(), rem, "uploading bundle to partner S3")
+	if err := h.s3.UploadFile(ctx, zipPath, zipData, "application/zip"); err != nil {
+		return nil, fmt.Errorf("upload bundle: %w", err)
+	}
+	keys = append(keys, zipPath)
+	if len(docs.VEX) > 0 {
+		vexPath := vexDir + "/" + vexName
+		logPartnerPipeline(h.Name(), rem, "uploading VEX to partner S3", pipelineLogStr("vex_name", vexName))
+		if err := h.s3.UploadRootFile(ctx, vexPath, docs.VEX, "application/json"); err != nil {
+			return nil, fmt.Errorf("upload VEX %s: %w", vexName, err)
+		}
+		keys = append(keys, vexPath)
+	}
+	if len(docs.SBOM) > 0 {
+		sbomPath := keyBase + ".bom.json"
+		logPartnerPipeline(h.Name(), rem, "uploading SBOM to partner S3")
+		if err := h.s3.UploadFile(ctx, sbomPath, docs.SBOM, "application/json"); err != nil {
+			return nil, fmt.Errorf("upload SBOM: %w", err)
+		}
+		keys = append(keys, sbomPath)
+	}
+	for _, key := range keys {
+		if strings.HasSuffix(key, ".asc") {
+			return nil, fmt.Errorf("refusing signature key %s", key)
+		}
+	}
+	return keys, nil
+}
+
+func deliveryCoordinates(sbom []byte, rel DeliveryRelease, rem Remediation) (bomCoordinates, error) {
+	if len(sbom) == 0 {
+		if rel.Ecosystem == "" || rel.ArtifactID == "" || rel.Version == "" {
+			return bomCoordinates{}, errors.New("release coordinates are incomplete")
+		}
+		return bomCoordinates{
+			Ecosystem: rel.Ecosystem,
+			Namespace: rel.GroupID,
+			Name:      rel.ArtifactID,
+			Version:   rel.Version,
+		}, nil
+	}
+	coords, err := parseBOMCoordinates(sbom, rem)
+	if err != nil {
+		return bomCoordinates{}, fmt.Errorf("SBOM coordinates: %w", err)
+	}
+	if err := validateCoordinates(coords, rem); err != nil {
+		return bomCoordinates{}, fmt.Errorf("SBOM coordinates: %w", err)
+	}
+	return coords, nil
+}
+
+func deliveryVEXName(docs DeliveryDocs) (string, error) {
+	if docs.VEXFromPulp {
+		return sonatypeVEXName(VEXDocument{
+			vexCandidate: vexCandidate{
+				Filename:  docs.VEXName,
+				Timestamp: docs.VEXTimestamp,
+				CVEID:     docs.VEXCVEID,
+			},
+			Data: docs.VEX,
+		})
+	}
+	name := path.Base(docs.VEXName)
+	if name == "" || name == "." || name == "/" {
+		return "", errors.New("vex name is empty")
+	}
+	if strings.HasSuffix(name, ".asc") {
+		return "", fmt.Errorf("refusing signature key %s", name)
+	}
+	return name, nil
 }
 
 func (h *sonatypeHandler) Status() map[string]interface{} {

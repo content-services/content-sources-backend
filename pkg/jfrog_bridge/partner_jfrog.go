@@ -17,6 +17,12 @@ var jfrogPartner = partner{
 	enabled:         func() bool { return config.Get().JFrogBridge.Enabled },
 	consumerGroupID: func() string { return config.Get().JFrogBridge.ConsumerGroupID },
 	adminFeature:    func() config.Feature { return config.Get().Features.AdminJfrogUpload },
+	setRegistry: func(artifact, osv, vex string) {
+		cfg := config.Get()
+		cfg.JFrogBridge.RegistryURL = artifact
+		cfg.JFrogBridge.RegistryOSVURL = osv
+		cfg.JFrogBridge.RegistryVEXURL = vex
+	},
 	newHandler: func() (PartnerHandler, error) {
 		cfg := loadJFrogConfig()
 		return newJFrogHandler(newRegistryClient(cfg.registryConfig), newJFrogClient(cfg), cfg.RegistryURL), nil

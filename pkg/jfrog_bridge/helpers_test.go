@@ -242,6 +242,14 @@ func (f *fakeRegistry) FetchSBOM(_ context.Context, _, _, _ string) ([]byte, []b
 	return f.sbom, f.asc, nil
 }
 
+func (f *fakeRegistry) FetchSBOMBody(_ context.Context, _, _, _ string) ([]byte, error) {
+	return f.sbom, nil
+}
+
+func (f *fakeRegistry) FetchJARSHA256(_ context.Context, _, _, _ string) (string, error) {
+	return "", nil
+}
+
 func (f *fakeRegistry) FetchOSVRecords(_ context.Context, _, _, _ string) ([]OSVRecord, error) {
 	return f.osv, nil
 }
