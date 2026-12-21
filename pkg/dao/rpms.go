@@ -907,6 +907,21 @@ func (r *rpmDaoImpl) ListSnapshotRpms(ctx context.Context, orgId string, snapsho
 	if res.Error != nil {
 		return response, 0, fmt.Errorf("failed to query the db for snapshots: %w", res.Error)
 	}
+	var total int
+	var err error
+	if config.FeatureAccessible(ctx, config.Get().Features.TangToZestRpmList) {
+		response, total, err = r.listVersionRpmsAPI(ctx, orgId, pulpHrefs, search, pageOpts)
+	} else {
+		response, total, err = listVersionRpmsTang(ctx, pulpHrefs, search, pageOpts)
+	}
+	if err != nil {
+		return []api.SnapshotRpm{}, 0, fmt.Errorf("error querying packages in snapshots: %w", err)
+	}
+	return response, total, nil
+}
+
+func listVersionRpmsTang(ctx context.Context, pulpHrefs []string, search string, pageOpts api.PaginationData) ([]api.SnapshotRpm, int, error) {
+	response := []api.SnapshotRpm{}
 	if config.Tang == nil {
 		return response, 0, fmt.Errorf("no tang configuration present")
 	}
@@ -921,7 +936,37 @@ func (r *rpmDaoImpl) ListSnapshotRpms(ctx context.Context, orgId string, snapsho
 	})
 
 	if err != nil {
-		return response, 0, fmt.Errorf("error querying packages in snapshots: %w", err)
+		return response, 0, err
+	}
+	for _, pkg := range pkgs {
+		response = append(response, api.SnapshotRpm{
+			Name:    pkg.Name,
+			Arch:    pkg.Arch,
+			Version: pkg.Version,
+			Release: pkg.Release,
+			Epoch:   pkg.Epoch,
+			Summary: pkg.Summary,
+		})
+	}
+	return response, total, nil
+}
+
+func (r *rpmDaoImpl) listVersionRpmsAPI(ctx context.Context, orgID string, pulpHrefs []string, search string, pageOpts api.PaginationData) ([]api.SnapshotRpm, int, error) {
+	response := []api.SnapshotRpm{}
+	if len(pulpHrefs) == 0 {
+		return response, 0, nil
+	}
+	// List through the caller's domain; version hrefs may span other readable domains.
+	domainName, err := (domainDaoImpl{db: r.db}).FetchOrCreateDomain(ctx, orgID)
+	if err != nil {
+		return response, 0, err
+	}
+	if _, err := r.pulpClient.LookupOrCreateDomain(ctx, domainName); err != nil {
+		return response, 0, err
+	}
+	pkgs, total, err := r.pulpClient.WithDomain(domainName).ListContentSearchPackages(ctx, pulpHrefs, search, pageOpts.Offset, pageOpts.Limit)
+	if err != nil {
+		return response, 0, err
 	}
 	for _, pkg := range pkgs {
 		response = append(response, api.SnapshotRpm{
@@ -1019,31 +1064,14 @@ func (r *rpmDaoImpl) ListTemplateRpms(ctx context.Context, orgId string, templat
 		pulpHrefs = append(pulpHrefs, snapshot.VersionHref)
 	}
 
-	if config.Tang == nil {
-		return response, 0, fmt.Errorf("no tang configuration present")
+	var total int
+	if config.FeatureAccessible(ctx, config.Get().Features.TangToZestRpmList) {
+		response, total, err = r.listVersionRpmsAPI(ctx, orgId, pulpHrefs, search, pageOpts)
+	} else {
+		response, total, err = listVersionRpmsTang(ctx, pulpHrefs, search, pageOpts)
 	}
-
-	if len(pulpHrefs) == 0 {
-		return response, 0, nil
-	}
-
-	pkgs, total, err := (*config.Tang).RpmRepositoryVersionPackageList(ctx, pulpHrefs, tangy.RpmListFilters{Name: search}, tangy.PageOptions{
-		Offset: pageOpts.Offset,
-		Limit:  pageOpts.Limit,
-	})
-
 	if err != nil {
-		return response, 0, fmt.Errorf("error querying packages in templates: %w", err)
-	}
-	for _, pkg := range pkgs {
-		response = append(response, api.SnapshotRpm{
-			Name:    pkg.Name,
-			Arch:    pkg.Arch,
-			Version: pkg.Version,
-			Release: pkg.Release,
-			Epoch:   pkg.Epoch,
-			Summary: pkg.Summary,
-		})
+		return []api.SnapshotRpm{}, 0, fmt.Errorf("error querying packages in templates: %w", err)
 	}
 	return response, total, nil
 }
