@@ -528,12 +528,6 @@ objects:
                 value: ${BRIDGE_BACKFILL_LIMIT}
               - name: BRIDGE_BACKFILL_APPLY
                 value: ${BRIDGE_BACKFILL_APPLY}
-              - name: LIGHTWELL_API_TOKEN
-                valueFrom:
-                  secretKeyRef:
-                    name: lightwell-api-token
-                    key: token
-                    optional: true
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -1047,12 +1041,6 @@ objects:
                 value: ${BRIDGE_BACKFILL_LIMIT}
               - name: BRIDGE_BACKFILL_APPLY
                 value: ${BRIDGE_BACKFILL_APPLY}
-              - name: LIGHTWELL_API_TOKEN
-                valueFrom:
-                  secretKeyRef:
-                    name: lightwell-api-token
-                    key: token
-                    optional: true
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -1532,12 +1520,6 @@ objects:
                 value: ${BRIDGE_BACKFILL_LIMIT}
               - name: BRIDGE_BACKFILL_APPLY
                 value: ${BRIDGE_BACKFILL_APPLY}
-              - name: LIGHTWELL_API_TOKEN
-                valueFrom:
-                  secretKeyRef:
-                    name: lightwell-api-token
-                    key: token
-                    optional: true
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -2005,12 +1987,6 @@ objects:
                 value: ${BRIDGE_BACKFILL_LIMIT}
               - name: BRIDGE_BACKFILL_APPLY
                 value: ${BRIDGE_BACKFILL_APPLY}
-              - name: LIGHTWELL_API_TOKEN
-                valueFrom:
-                  secretKeyRef:
-                    name: lightwell-api-token
-                    key: token
-                    optional: true
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -2481,12 +2457,6 @@ objects:
                 value: ${BRIDGE_BACKFILL_LIMIT}
               - name: BRIDGE_BACKFILL_APPLY
                 value: ${BRIDGE_BACKFILL_APPLY}
-              - name: LIGHTWELL_API_TOKEN
-                valueFrom:
-                  secretKeyRef:
-                    name: lightwell-api-token
-                    key: token
-                    optional: true
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -2958,12 +2928,6 @@ objects:
                 value: ${BRIDGE_BACKFILL_LIMIT}
               - name: BRIDGE_BACKFILL_APPLY
                 value: ${BRIDGE_BACKFILL_APPLY}
-              - name: LIGHTWELL_API_TOKEN
-                valueFrom:
-                  secretKeyRef:
-                    name: lightwell-api-token
-                    key: token
-                    optional: true
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -3437,12 +3401,6 @@ objects:
                 value: ${BRIDGE_BACKFILL_LIMIT}
               - name: BRIDGE_BACKFILL_APPLY
                 value: ${BRIDGE_BACKFILL_APPLY}
-              - name: LIGHTWELL_API_TOKEN
-                valueFrom:
-                  secretKeyRef:
-                    name: lightwell-api-token
-                    key: token
-                    optional: true
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -3914,12 +3872,6 @@ objects:
                 value: ${BRIDGE_BACKFILL_LIMIT}
               - name: BRIDGE_BACKFILL_APPLY
                 value: ${BRIDGE_BACKFILL_APPLY}
-              - name: LIGHTWELL_API_TOKEN
-                valueFrom:
-                  secretKeyRef:
-                    name: lightwell-api-token
-                    key: token
-                    optional: true
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -4388,12 +4340,6 @@ objects:
                 value: ${BRIDGE_BACKFILL_LIMIT}
               - name: BRIDGE_BACKFILL_APPLY
                 value: ${BRIDGE_BACKFILL_APPLY}
-              - name: LIGHTWELL_API_TOKEN
-                valueFrom:
-                  secretKeyRef:
-                    name: lightwell-api-token
-                    key: token
-                    optional: true
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -4860,12 +4806,6 @@ objects:
                 value: ${BRIDGE_BACKFILL_LIMIT}
               - name: BRIDGE_BACKFILL_APPLY
                 value: ${BRIDGE_BACKFILL_APPLY}
-              - name: LIGHTWELL_API_TOKEN
-                valueFrom:
-                  secretKeyRef:
-                    name: lightwell-api-token
-                    key: token
-                    optional: true
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -5332,12 +5272,6 @@ objects:
                 value: ${BRIDGE_BACKFILL_LIMIT}
               - name: BRIDGE_BACKFILL_APPLY
                 value: ${BRIDGE_BACKFILL_APPLY}
-              - name: LIGHTWELL_API_TOKEN
-                valueFrom:
-                  secretKeyRef:
-                    name: lightwell-api-token
-                    key: token
-                    optional: true
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -5806,12 +5740,6 @@ objects:
                 value: ${BRIDGE_BACKFILL_LIMIT}
               - name: BRIDGE_BACKFILL_APPLY
                 value: ${BRIDGE_BACKFILL_APPLY}
-              - name: LIGHTWELL_API_TOKEN
-                valueFrom:
-                  secretKeyRef:
-                    name: lightwell-api-token
-                    key: token
-                    optional: true
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -6280,12 +6208,6 @@ objects:
                 value: ${BRIDGE_BACKFILL_LIMIT}
               - name: BRIDGE_BACKFILL_APPLY
                 value: ${BRIDGE_BACKFILL_APPLY}
-              - name: LIGHTWELL_API_TOKEN
-                valueFrom:
-                  secretKeyRef:
-                    name: lightwell-api-token
-                    key: token
-                    optional: true
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -6754,12 +6676,6 @@ objects:
                 value: ${BRIDGE_BACKFILL_LIMIT}
               - name: BRIDGE_BACKFILL_APPLY
                 value: ${BRIDGE_BACKFILL_APPLY}
-              - name: LIGHTWELL_API_TOKEN
-                valueFrom:
-                  secretKeyRef:
-                    name: lightwell-api-token
-                    key: token
-                    optional: true
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -7228,12 +7144,6 @@ objects:
                 value: ${BRIDGE_BACKFILL_LIMIT}
               - name: BRIDGE_BACKFILL_APPLY
                 value: ${BRIDGE_BACKFILL_APPLY}
-              - name: LIGHTWELL_API_TOKEN
-                valueFrom:
-                  secretKeyRef:
-                    name: lightwell-api-token
-                    key: token
-                    optional: true
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -7725,12 +7635,6 @@ objects:
                 value: ${BRIDGE_BACKFILL_LIMIT}
               - name: BRIDGE_BACKFILL_APPLY
                 value: ${BRIDGE_BACKFILL_APPLY}
-              - name: LIGHTWELL_API_TOKEN
-                valueFrom:
-                  secretKeyRef:
-                    name: lightwell-api-token
-                    key: token
-                    optional: true
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -8200,12 +8104,6 @@ objects:
                 value: ${BRIDGE_BACKFILL_LIMIT}
               - name: BRIDGE_BACKFILL_APPLY
                 value: ${BRIDGE_BACKFILL_APPLY}
-              - name: LIGHTWELL_API_TOKEN
-                valueFrom:
-                  secretKeyRef:
-                    name: lightwell-api-token
-                    key: token
-                    optional: true
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -8692,12 +8590,6 @@ objects:
                 value: ${BRIDGE_BACKFILL_LIMIT}
               - name: BRIDGE_BACKFILL_APPLY
                 value: ${BRIDGE_BACKFILL_APPLY}
-              - name: LIGHTWELL_API_TOKEN
-                valueFrom:
-                  secretKeyRef:
-                    name: lightwell-api-token
-                    key: token
-                    optional: true
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -9163,12 +9055,6 @@ objects:
                 value: ${BRIDGE_BACKFILL_LIMIT}
               - name: BRIDGE_BACKFILL_APPLY
                 value: ${BRIDGE_BACKFILL_APPLY}
-              - name: LIGHTWELL_API_TOKEN
-                valueFrom:
-                  secretKeyRef:
-                    name: lightwell-api-token
-                    key: token
-                    optional: true
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -9634,12 +9520,6 @@ objects:
                 value: ${BRIDGE_BACKFILL_LIMIT}
               - name: BRIDGE_BACKFILL_APPLY
                 value: ${BRIDGE_BACKFILL_APPLY}
-              - name: LIGHTWELL_API_TOKEN
-                valueFrom:
-                  secretKeyRef:
-                    name: lightwell-api-token
-                    key: token
-                    optional: true
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -10105,12 +9985,6 @@ objects:
                 value: ${BRIDGE_BACKFILL_LIMIT}
               - name: BRIDGE_BACKFILL_APPLY
                 value: ${BRIDGE_BACKFILL_APPLY}
-              - name: LIGHTWELL_API_TOKEN
-                valueFrom:
-                  secretKeyRef:
-                    name: lightwell-api-token
-                    key: token
-                    optional: true
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -10576,12 +10450,6 @@ objects:
                 value: ${BRIDGE_BACKFILL_LIMIT}
               - name: BRIDGE_BACKFILL_APPLY
                 value: ${BRIDGE_BACKFILL_APPLY}
-              - name: LIGHTWELL_API_TOKEN
-                valueFrom:
-                  secretKeyRef:
-                    name: lightwell-api-token
-                    key: token
-                    optional: true
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -11047,12 +10915,6 @@ objects:
                 value: ${BRIDGE_BACKFILL_LIMIT}
               - name: BRIDGE_BACKFILL_APPLY
                 value: ${BRIDGE_BACKFILL_APPLY}
-              - name: LIGHTWELL_API_TOKEN
-                valueFrom:
-                  secretKeyRef:
-                    name: lightwell-api-token
-                    key: token
-                    optional: true
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -11518,12 +11380,6 @@ objects:
                 value: ${BRIDGE_BACKFILL_LIMIT}
               - name: BRIDGE_BACKFILL_APPLY
                 value: ${BRIDGE_BACKFILL_APPLY}
-              - name: LIGHTWELL_API_TOKEN
-                valueFrom:
-                  secretKeyRef:
-                    name: lightwell-api-token
-                    key: token
-                    optional: true
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -11989,12 +11845,6 @@ objects:
                 value: ${BRIDGE_BACKFILL_LIMIT}
               - name: BRIDGE_BACKFILL_APPLY
                 value: ${BRIDGE_BACKFILL_APPLY}
-              - name: LIGHTWELL_API_TOKEN
-                valueFrom:
-                  secretKeyRef:
-                    name: lightwell-api-token
-                    key: token
-                    optional: true
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -12460,12 +12310,6 @@ objects:
                 value: ${BRIDGE_BACKFILL_LIMIT}
               - name: BRIDGE_BACKFILL_APPLY
                 value: ${BRIDGE_BACKFILL_APPLY}
-              - name: LIGHTWELL_API_TOKEN
-                valueFrom:
-                  secretKeyRef:
-                    name: lightwell-api-token
-                    key: token
-                    optional: true
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -12931,12 +12775,6 @@ objects:
                 value: ${BRIDGE_BACKFILL_LIMIT}
               - name: BRIDGE_BACKFILL_APPLY
                 value: ${BRIDGE_BACKFILL_APPLY}
-              - name: LIGHTWELL_API_TOKEN
-                valueFrom:
-                  secretKeyRef:
-                    name: lightwell-api-token
-                    key: token
-                    optional: true
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -13402,12 +13240,6 @@ objects:
                 value: ${BRIDGE_BACKFILL_LIMIT}
               - name: BRIDGE_BACKFILL_APPLY
                 value: ${BRIDGE_BACKFILL_APPLY}
-              - name: LIGHTWELL_API_TOKEN
-                valueFrom:
-                  secretKeyRef:
-                    name: lightwell-api-token
-                    key: token
-                    optional: true
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -13873,12 +13705,6 @@ objects:
                 value: ${BRIDGE_BACKFILL_LIMIT}
               - name: BRIDGE_BACKFILL_APPLY
                 value: ${BRIDGE_BACKFILL_APPLY}
-              - name: LIGHTWELL_API_TOKEN
-                valueFrom:
-                  secretKeyRef:
-                    name: lightwell-api-token
-                    key: token
-                    optional: true
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -14344,12 +14170,6 @@ objects:
                 value: ${BRIDGE_BACKFILL_LIMIT}
               - name: BRIDGE_BACKFILL_APPLY
                 value: ${BRIDGE_BACKFILL_APPLY}
-              - name: LIGHTWELL_API_TOKEN
-                valueFrom:
-                  secretKeyRef:
-                    name: lightwell-api-token
-                    key: token
-                    optional: true
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER

@@ -138,7 +138,18 @@ func loopServices(versions []versionRow, advisories []advisoryRow, local localIn
 		},
 		loadLocal:   func(string, string) (localIndex, error) { return local, nil },
 		now:         func() time.Time { return time.Date(2026, 12, 21, 17, 0, 0, 0, time.UTC) },
-		credentials: func(string) {},
+		credentials: func() {},
+	}
+}
+
+func readyToken() *tokenSource {
+	now := time.Date(2026, 12, 22, 15, 0, 0, 0, time.UTC)
+	return &tokenSource{
+		clientID:     "client-id",
+		clientSecret: "client-secret",
+		access:       "access-1",
+		expiry:       now.Add(time.Hour),
+		now:          func() time.Time { return now },
 	}
 }
 
@@ -247,7 +258,7 @@ func TestStartupRefusals(t *testing.T) {
 					t.Fatal("local files read")
 					return localIndex{}, nil
 				},
-				credentials: func(string) { t.Fatal("credentials logged") },
+				credentials: func() { t.Fatal("credentials logged") },
 				now:         time.Now,
 			}
 			err := execute(context.Background(), tc.in, svc)
@@ -261,7 +272,7 @@ func TestDemoFalseIsAllowed(t *testing.T) {
 	svc := services{
 		deliveryEnabled: jfrog_bridge.DeliveryEnabled,
 		applyRegistry:   func(string, string, string, string) error { return nil },
-		credentials:     func(string) {},
+		credentials:     func() {},
 		loadLocal:       func(string, string) (localIndex, error) { return localIndex{}, nil },
 		fetchVersions: func(context.Context, Input, catalogRow, zerolog.Logger) ([]versionRow, error) {
 			called = true
@@ -298,6 +309,7 @@ func TestForeignRepositoryAbortsBeforeDeliver(t *testing.T) {
 
 	in := remediatedInput()
 	in.APIURL = srv.URL
+	in.tokens = readyToken()
 	svc := loopServices(nil, nil, localIndex{}, &recordingEco{}, &recordingPartner{})
 	svc.fetchVersions = fetchVersions
 	svc.fetchAdvisories = fetchAdvisories
@@ -326,6 +338,7 @@ func TestEmptyFirstPageIsCredentialFailure(t *testing.T) {
 	t.Cleanup(srv.Close)
 	in := remediatedInput()
 	in.APIURL = srv.URL
+	in.tokens = readyToken()
 	svc := loopServices(nil, nil, localIndex{}, &recordingEco{}, &recordingPartner{})
 	svc.fetchVersions = fetchVersions
 	svc.fetchAdvisories = fetchAdvisories
@@ -670,7 +683,6 @@ func TestParseInputFlags(t *testing.T) {
 	t.Setenv("BRIDGE_BACKFILL_API_URL", "")
 	t.Setenv("BRIDGE_BACKFILL_LIMIT", "")
 	t.Setenv("BRIDGE_BACKFILL_APPLY", "")
-	t.Setenv("LIGHTWELL_API_TOKEN", "secret-token")
 	in, err := ParseInput([]string{
 		"--partner", "sonatype",
 		"--repository", "lightwell/java/remediated",
@@ -690,7 +702,6 @@ func TestParseInputFlags(t *testing.T) {
 	assert.Equal(t, 1, in.Limit)
 	assert.True(t, in.Apply)
 	assert.Equal(t, "keys", in.Out)
-	assert.Equal(t, "secret-token", in.Token)
 }
 
 func TestDirFlagsAreNotCloudEnv(t *testing.T) {
