@@ -1,12 +1,21 @@
 package backfill
 
-import "strings"
+import (
+	"errors"
+	"strings"
+
+	"github.com/content-services/content-sources-backend/pkg/jfrog_bridge"
+)
 
 const failureStopCount = 20
 
 func failureClass(err error) string {
 	if err == nil {
 		return ""
+	}
+	var present *jfrog_bridge.ObjectPresentError
+	if errors.As(err, &present) {
+		return "other"
 	}
 	msg := strings.ToLower(err.Error())
 	if strings.Contains(msg, "timeout") || strings.Contains(msg, "deadline exceeded") {

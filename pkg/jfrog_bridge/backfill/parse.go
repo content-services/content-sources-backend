@@ -48,8 +48,11 @@ func ParseInput(args []string) (Input, error) {
 	partner := fs.String("partner", os.Getenv("BRIDGE_BACKFILL_PARTNER"), "partner name")
 	repository := fs.String("repository", os.Getenv("BRIDGE_BACKFILL_REPOSITORY"), "catalog repository")
 	apiURL := fs.String("api-url", apiDefault, "Lightwell API base URL")
-	dir := fs.String("dir", "", "directory of backfill-actions.json")
-	corrections := fs.String("corrections", "", "directory of vex-sbom-actions.json")
+	// dir and corrections are local-command flags. The cloud job does not
+	// set them and does not mount a drop. cmd/jobs connects to the database
+	// before this command runs. Run file drops with the local command.
+	dir := fs.String("dir", "", "local directory of backfill-actions.json")
+	corrections := fs.String("corrections", "", "local directory of vex-sbom-actions.json")
 	limit := fs.Int("limit", limitDefault, "maximum Deliver calls; 0 means the whole list")
 	apply := fs.Bool("apply", applyDefault, "upload when true")
 	out := fs.String("out", "", "write partner object keys here and do not open the partner client")

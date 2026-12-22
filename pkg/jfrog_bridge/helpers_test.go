@@ -293,6 +293,7 @@ type fakeS3Uploader struct {
 	verified  []string
 	uploadErr error
 	verifyErr error
+	present   map[string]error
 }
 
 func newFakeS3Uploader() *fakeS3Uploader {
@@ -306,6 +307,11 @@ func (f *fakeS3Uploader) UploadFile(_ context.Context, key string, data []byte, 
 	defer f.mu.Unlock()
 	if f.uploadErr != nil {
 		return f.uploadErr
+	}
+	if f.present != nil {
+		if err, ok := f.present[key]; ok {
+			return err
+		}
 	}
 	f.order = append(f.order, key)
 	if existing, ok := f.objects[key]; ok {

@@ -214,34 +214,99 @@ func (h *sonatypeHandler) Deliver(ctx context.Context, rel DeliveryRelease, docs
 	}
 	keyBase := fmt.Sprintf("%s/%s-%s", bundleBasePath(coords), coords.Name, coords.Version)
 	zipPath := keyBase + ".zip"
+	var vexPath string
+	if vexName != "" {
+		vexPath = vexDir + "/" + vexName
+	}
+	sbomPath := ""
+	if len(docs.SBOM) > 0 {
+		sbomPath = keyBase + ".bom.json"
+	}
+	return h.uploadDeliverObjects(ctx, rem, zipPath, zipData, vexPath, docs.VEX, sbomPath, docs.SBOM)
+}
+
+// uploadDeliverObjects writes the zip, then the VEX, then the SBOM.
+// The SBOM is written only when the zip and any VEX were stored or matched.
+// A present object is logged and does not stop the later releases.
+func (h *sonatypeHandler) uploadDeliverObjects(ctx context.Context, rem Remediation, zipPath string, zipData []byte, vexPath string, vexData []byte, sbomPath string, sbom []byte) ([]string, error) {
 	var keys []string
+	var missed []string
 	logPartnerPipeline(h.Name(), rem, "uploading bundle to partner S3")
-	if err := h.s3.UploadFile(ctx, zipPath, zipData, "application/zip"); err != nil {
+	zipOK, err := h.putDeliverObject(ctx, zipPath, zipData, "application/zip", false)
+	if err != nil {
 		return nil, fmt.Errorf("upload bundle: %w", err)
 	}
-	keys = append(keys, zipPath)
-	if len(docs.VEX) > 0 {
-		vexPath := vexDir + "/" + vexName
-		logPartnerPipeline(h.Name(), rem, "uploading VEX to partner S3", pipelineLogStr("vex_name", vexName))
-		if err := h.s3.UploadRootFile(ctx, vexPath, docs.VEX, "application/json"); err != nil {
-			return nil, fmt.Errorf("upload VEX %s: %w", vexName, err)
-		}
-		keys = append(keys, vexPath)
+	if zipOK {
+		keys = append(keys, zipPath)
+	} else {
+		missed = append(missed, zipPath)
 	}
-	if len(docs.SBOM) > 0 {
-		sbomPath := keyBase + ".bom.json"
+	vexOK := true
+	if len(vexData) > 0 {
+		vexOK = false
+		logPartnerPipeline(h.Name(), rem, "uploading VEX to partner S3", pipelineLogStr("vex_name", path.Base(vexPath)))
+		ok, err := h.putDeliverObject(ctx, vexPath, vexData, "application/json", true)
+		if err != nil {
+			return keys, fmt.Errorf("upload VEX %s: %w", path.Base(vexPath), err)
+		}
+		if ok {
+			keys = append(keys, vexPath)
+			vexOK = true
+		} else {
+			missed = append(missed, vexPath)
+		}
+	}
+	if sbomPath != "" && zipOK && vexOK {
 		logPartnerPipeline(h.Name(), rem, "uploading SBOM to partner S3")
-		if err := h.s3.UploadFile(ctx, sbomPath, docs.SBOM, "application/json"); err != nil {
-			return nil, fmt.Errorf("upload SBOM: %w", err)
+		ok, err := h.putDeliverObject(ctx, sbomPath, sbom, "application/json", false)
+		if err != nil {
+			return keys, fmt.Errorf("upload SBOM: %w", err)
 		}
-		keys = append(keys, sbomPath)
+		if ok {
+			keys = append(keys, sbomPath)
+		} else {
+			missed = append(missed, sbomPath)
+		}
+	} else if sbomPath != "" {
+		missed = append(missed, sbomPath)
 	}
-	for _, key := range keys {
-		if strings.HasSuffix(key, ".asc") {
-			return nil, fmt.Errorf("refusing signature key %s", key)
-		}
+	if err := refuseSignatureKeys(keys); err != nil {
+		return nil, err
+	}
+	if len(missed) > 0 {
+		return keys, fmt.Errorf("not uploaded: %s", strings.Join(missed, ", "))
 	}
 	return keys, nil
+}
+
+// putDeliverObject reports whether the key was stored or matched.
+// A present key returns false and a nil error. Any other error is returned.
+func (h *sonatypeHandler) putDeliverObject(ctx context.Context, key string, data []byte, contentType string, root bool) (bool, error) {
+	var err error
+	if root {
+		err = h.s3.UploadRootFile(ctx, key, data, contentType)
+	} else {
+		err = h.s3.UploadFile(ctx, key, data, contentType)
+	}
+	if err == nil {
+		return true, nil
+	}
+	var present *ObjectPresentError
+	if errors.As(err, &present) {
+		logger := partnerLog(h.Name())
+		logger.Info().Str("key", key).Msg("object already exists and was not replaced")
+		return false, nil
+	}
+	return false, err
+}
+
+func refuseSignatureKeys(keys []string) error {
+	for _, key := range keys {
+		if strings.HasSuffix(key, ".asc") {
+			return fmt.Errorf("refusing signature key %s", key)
+		}
+	}
+	return nil
 }
 
 func deliveryCoordinates(sbom []byte, rel DeliveryRelease, rem Remediation) (bomCoordinates, error) {
