@@ -18,7 +18,8 @@ type Input struct {
 	Out         string
 	Limit       int
 	Apply       bool
-	Token       string
+	// tokens is set by tests. The command leaves it nil and reads clients.lightwell_api.
+	tokens *tokenSource
 }
 
 func (in Input) upload() bool {
@@ -74,7 +75,6 @@ func ParseInput(args []string) (Input, error) {
 		Out:         *out,
 		Limit:       *limit,
 		Apply:       *apply,
-		Token:       os.Getenv("LIGHTWELL_API_TOKEN"),
 	}, nil
 }
 

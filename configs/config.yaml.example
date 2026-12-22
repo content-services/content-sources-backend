@@ -189,6 +189,10 @@ clients:
     # mapping object from vault app-interface/lightwell-stams/<env>/cid-user-mapping, key mapping.
     # {"CID-00000": ["content7", "mmarusak-et"]}
     cid_user_mapping: ''
+  # Console API service account. The backfill exchanges this pair for a bearer token.
+  lightwell_api:
+    client_id:
+    client_secret:
   pulp_log_parser:
     cloudwatch:
       key:

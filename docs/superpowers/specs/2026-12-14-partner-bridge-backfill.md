@@ -99,7 +99,7 @@ The run prints `set` or `unset` for each credential. It never prints the secret 
 
 | Input | Use |
 | --- | --- |
-| `LIGHTWELL_API_TOKEN` | Bearer token for the Lightwell API. The token's org needs `lightwell-network` |
+| `clients.lightwell_api` client id and client secret | Service account for the Lightwell API. The module exchanges this pair for a bearer token. The account's org needs `lightwell-network` |
 | `clients.lightwell` username and password | Basic auth for `packages.redhat.com` |
 | `sonatype_bridge.s3.*` | Required when the selected partner is Sonatype and apply is `true` and `Out` is empty |
 | `jfrog_bridge.catalog_token` | Required when the selected partner is JFrog and apply is `true` |

@@ -21,7 +21,7 @@ type services struct {
 	fetchAdvisories func(context.Context, Input, catalogRow, zerolog.Logger) ([]advisoryRow, error)
 	loadLocal       func(dir, corrections string) (localIndex, error)
 	now             func() time.Time
-	credentials     func(token string)
+	credentials     func()
 }
 
 func defaultServices(in Input) services {
@@ -74,7 +74,7 @@ func execute(ctx context.Context, in Input, svc services) error {
 	if !ok {
 		return fmt.Errorf("%s is not enabled", row.Channel)
 	}
-	svc.credentials(in.Token)
+	svc.credentials()
 	if err := svc.applyRegistry(in.Partner, row.artifactBase(), row.osvBase(), row.vexBase()); err != nil {
 		return err
 	}
@@ -369,12 +369,15 @@ func nonPublicVEXID(data []byte) (string, error) {
 	return "", nil
 }
 
-func logCredentials(token string) {
-	logState("LIGHTWELL_API_TOKEN", token)
+func logCredentials() {
 	if !config.LoadedConfig.Loaded {
+		logState("clients.lightwell_api.client_id", "")
+		logState("clients.lightwell_api.client_secret", "")
 		return
 	}
 	cfg := config.Get()
+	logState("clients.lightwell_api.client_id", cfg.Clients.LightwellAPI.ClientID)
+	logState("clients.lightwell_api.client_secret", cfg.Clients.LightwellAPI.ClientSecret)
 	logState("clients.lightwell.username", cfg.Clients.Lightwell.Username)
 	logState("clients.lightwell.password", cfg.Clients.Lightwell.Password)
 	logState("sonatype_bridge.s3.url", cfg.SonatypeBridge.S3.URL)

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/content-services/content-sources-backend/pkg/api"
+	"github.com/content-services/content-sources-backend/pkg/config"
 	"github.com/content-services/content-sources-backend/pkg/jfrog_bridge"
 	"github.com/content-services/content-sources-backend/pkg/lightwell/rhlw"
 	"github.com/rs/zerolog"
@@ -54,16 +55,21 @@ type Release struct {
 }
 
 type apiClient struct {
-	base  string
-	token string
-	http  *http.Client
+	base   string
+	tokens *tokenSource
+	http   *http.Client
 }
 
 func newAPIClient(in Input) *apiClient {
+	tokens := in.tokens
+	if tokens == nil {
+		account := config.Get().Clients.LightwellAPI
+		tokens = newTokenSource(account.ClientID, account.ClientSecret)
+	}
 	return &apiClient{
-		base:  in.APIURL,
-		token: in.Token,
-		http:  &http.Client{Timeout: 60 * time.Second},
+		base:   in.APIURL,
+		tokens: tokens,
+		http:   &http.Client{Timeout: 60 * time.Second},
 	}
 }
 
@@ -175,9 +181,14 @@ func (c *apiClient) get(ctx context.Context, resource string, q url.Values) ([]b
 	if err != nil {
 		return nil, err
 	}
-	if c.token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.token)
+	if c.tokens == nil {
+		return nil, errors.New("clients.lightwell_api.client_id is unset")
 	}
+	token, err := c.tokens.accessToken(ctx)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return nil, err
