@@ -26,6 +26,7 @@ var sonatypePartner = partner{
 	consumerGroupID:  func() string { return config.Get().SonatypeBridge.ConsumerGroupID },
 	adminFeature:     func() config.Feature { return config.Get().Features.AdminSonatypeUpload },
 	supportsDelivery: true,
+	assemble:         assembleSonatype,
 	setRegistry: func(artifact, osv, vex string) {
 		cfg := config.Get()
 		cfg.SonatypeBridge.RegistryURL = artifact
@@ -180,12 +181,9 @@ func (h *sonatypeHandler) Process(ctx context.Context, rem Remediation) error {
 	return nil
 }
 
-// Deliver uploads the resolved documents. The zip is flat. The VEX object is
-// next. The SBOM is last. No key ends in .asc and no OSV object is written.
-func (h *sonatypeHandler) Deliver(ctx context.Context, rel DeliveryRelease, docs DeliveryDocs) ([]string, error) {
-	if h.s3 == nil {
-		return nil, errors.New("partner client is not open")
-	}
+// assembleSonatype builds the flat zip, then the VEX object, then the SBOM.
+// It does not upload. No key ends in .asc and no OSV object is written.
+func assembleSonatype(_ context.Context, rel DeliveryRelease, docs DeliveryDocs) ([]AssembledFile, error) {
 	files := make([]bundleFile, 0, len(docs.Files))
 	for _, f := range docs.Files {
 		if len(f.Data) == 0 || strings.HasSuffix(f.Name, ".asc") {
@@ -213,16 +211,61 @@ func (h *sonatypeHandler) Deliver(ctx context.Context, rel DeliveryRelease, docs
 		return nil, fmt.Errorf("build bundle: %w", err)
 	}
 	keyBase := fmt.Sprintf("%s/%s-%s", bundleBasePath(coords), coords.Name, coords.Version)
-	zipPath := keyBase + ".zip"
-	var vexPath string
+	out := []AssembledFile{{
+		Key:         keyBase + ".zip",
+		Data:        zipData,
+		ContentType: "application/zip",
+	}}
 	if vexName != "" {
-		vexPath = vexDir + "/" + vexName
+		out = append(out, AssembledFile{
+			Key:         vexDir + "/" + vexName,
+			Data:        docs.VEX,
+			ContentType: "application/json",
+		})
 	}
-	sbomPath := ""
 	if len(docs.SBOM) > 0 {
-		sbomPath = keyBase + ".bom.json"
+		out = append(out, AssembledFile{
+			Key:         keyBase + ".bom.json",
+			Data:        docs.SBOM,
+			ContentType: "application/json",
+		})
 	}
-	return h.uploadDeliverObjects(ctx, rem, zipPath, zipData, vexPath, docs.VEX, sbomPath, docs.SBOM)
+	return out, nil
+}
+
+// Deliver uploads the assembled zip, VEX, and SBOM. The SBOM is last.
+// No key ends in .asc and no OSV object is written.
+func (h *sonatypeHandler) Deliver(ctx context.Context, rel DeliveryRelease, docs DeliveryDocs) ([]string, error) {
+	if h.s3 == nil {
+		return nil, errors.New("partner client is not open")
+	}
+	files, err := Assemble(h.Name(), ctx, rel, docs)
+	if err != nil {
+		return nil, err
+	}
+	rem := Remediation{GroupID: rel.GroupID, ArtifactID: rel.ArtifactID, Version: rel.Version}
+	zipPath, zipData, vexPath, vexData, sbomPath, sbom := sonatypeUploadParts(files)
+	return h.uploadDeliverObjects(ctx, rem, zipPath, zipData, vexPath, vexData, sbomPath, sbom)
+}
+
+// sonatypeUploadParts keeps the upload order: zip, then VEX, then SBOM.
+func sonatypeUploadParts(files []AssembledFile) (zipPath string, zipData []byte, vexPath string, vexData []byte, sbomPath string, sbom []byte) {
+	if len(files) == 0 {
+		return "", nil, "", nil, "", nil
+	}
+	zipPath = files[0].Key
+	zipData = files[0].Data
+	rest := files[1:]
+	if len(rest) > 0 && strings.HasPrefix(rest[0].Key, vexDir+"/") {
+		vexPath = rest[0].Key
+		vexData = rest[0].Data
+		rest = rest[1:]
+	}
+	if len(rest) > 0 {
+		sbomPath = rest[0].Key
+		sbom = rest[0].Data
+	}
+	return zipPath, zipData, vexPath, vexData, sbomPath, sbom
 }
 
 // uploadDeliverObjects writes the zip, then the VEX, then the SBOM.

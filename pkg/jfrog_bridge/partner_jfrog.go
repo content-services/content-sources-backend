@@ -3,7 +3,10 @@ package jfrog_bridge
 import (
 	"context"
 	"encoding/xml"
+	"errors"
 	"fmt"
+	"path"
+	"strings"
 	"time"
 
 	"github.com/content-services/content-sources-backend/pkg/config"
@@ -12,11 +15,13 @@ import (
 const jfrogPartnerName = "jfrog"
 
 var jfrogPartner = partner{
-	name:            jfrogPartnerName,
-	displayName:     "JFrog",
-	enabled:         func() bool { return config.Get().JFrogBridge.Enabled },
-	consumerGroupID: func() string { return config.Get().JFrogBridge.ConsumerGroupID },
-	adminFeature:    func() config.Feature { return config.Get().Features.AdminJfrogUpload },
+	name:             jfrogPartnerName,
+	displayName:      "JFrog",
+	enabled:          func() bool { return config.Get().JFrogBridge.Enabled },
+	consumerGroupID:  func() string { return config.Get().JFrogBridge.ConsumerGroupID },
+	adminFeature:     func() config.Feature { return config.Get().Features.AdminJfrogUpload },
+	supportsDelivery: true,
+	assemble:         assembleJFrog,
 	setRegistry: func(artifact, osv, vex string) {
 		cfg := config.Get()
 		cfg.JFrogBridge.RegistryURL = artifact
@@ -159,6 +164,132 @@ func (h *jfrogHandler) Process(ctx context.Context, rem Remediation) error {
 		return fmt.Errorf("verify delivery: %w", err)
 	}
 
+	return nil
+}
+
+// Deliver uploads the assembled files, sets catalog properties on the JAR,
+// and verifies the JAR. It does not build a zip.
+func (h *jfrogHandler) Deliver(ctx context.Context, rel DeliveryRelease, docs DeliveryDocs) ([]string, error) {
+	if h.jfrog == nil {
+		return nil, errors.New("partner client is not open")
+	}
+	files, err := Assemble(h.Name(), ctx, rel, docs)
+	if err != nil {
+		return nil, err
+	}
+	rem := Remediation{
+		GroupID:     rel.GroupID,
+		ArtifactID:  rel.ArtifactID,
+		Version:     rel.Version,
+		BaseVersion: rel.BaseVersion,
+		CVEsFixed:   rel.CVEsFixed,
+		Checksums:   rel.Checksums,
+	}
+	jarName := fmt.Sprintf("%s-%s.jar", rel.ArtifactID, rel.Version)
+	keys := make([]string, 0, len(files))
+	jarPath := ""
+	for _, f := range files {
+		logPartnerPipeline(h.Name(), rem, "uploading file to partner", pipelineLogStr("key", f.Key))
+		if err := h.jfrog.UploadFile(ctx, f.Key, f.Data, f.ContentType); err != nil {
+			return nil, err
+		}
+		keys = append(keys, f.Key)
+		if path.Base(f.Key) == jarName {
+			jarPath = f.Key
+		}
+	}
+	if jarPath == "" {
+		return nil, errors.New("missing JAR")
+	}
+	regURL := h.registryURL
+	if regURL == "" {
+		regURL = loadJFrogConfig().RegistryURL
+	}
+	props := map[string]string{
+		"catalog.name":                   fmt.Sprintf("%s:%s", rel.GroupID, rel.ArtifactID),
+		"catalog.version":                rel.Version,
+		"catalog.compatible_with":        rel.BaseVersion,
+		"catalog.vendor_remote_repo_url": regURL,
+		"license":                        "Apache-2.0",
+	}
+	logPartnerPipeline(h.Name(), rem, "setting catalog properties on JAR")
+	if err := h.jfrog.SetProperties(ctx, jarPath, props); err != nil {
+		return nil, err
+	}
+	logPartnerPipeline(h.Name(), rem, "verifying delivery")
+	if err := h.jfrog.VerifyDelivery(ctx, jarPath); err != nil {
+		return nil, err
+	}
+	return keys, nil
+}
+
+// assembleJFrog builds the Artifactory objects for one Maven release.
+// The relative keys match Process. It does not upload.
+// A document set with no signature bytes omits the SBOM .asc file.
+func assembleJFrog(_ context.Context, rel DeliveryRelease, docs DeliveryDocs) ([]AssembledFile, error) {
+	if rel.GroupID == "" || rel.ArtifactID == "" || rel.Version == "" {
+		return nil, errors.New("release coordinates are incomplete")
+	}
+	jarName := fmt.Sprintf("%s-%s.jar", rel.ArtifactID, rel.Version)
+	pomName := fmt.Sprintf("%s-%s.pom", rel.ArtifactID, rel.Version)
+	jarData := namedArtifact(docs.Files, jarName)
+	pomData := namedArtifact(docs.Files, pomName)
+	if len(jarData) == 0 {
+		return nil, errors.New("missing JAR")
+	}
+	if len(pomData) == 0 {
+		return nil, errors.New("missing POM")
+	}
+	if len(docs.SBOM) == 0 {
+		return nil, errors.New("missing SBOM")
+	}
+	if len(docs.VEX) == 0 {
+		return nil, errors.New("missing VEX")
+	}
+	gp := groupPath(rel.GroupID)
+	deployBase := fmt.Sprintf("%s/%s/%s", gp, rel.ArtifactID, rel.Version)
+	jarPath := fmt.Sprintf("%s/%s", deployBase, jarName)
+	pomPath := fmt.Sprintf("%s/%s", deployBase, pomName)
+	sbomPath := fmt.Sprintf("%s/sbom/%s-%s.bom.json", deployBase, rel.ArtifactID, rel.Version)
+	vexPath := fmt.Sprintf("%s/vex/%s-%s.bom.json", deployBase, rel.ArtifactID, rel.Version)
+	metadataPath := fmt.Sprintf("%s/%s/maven-metadata.xml", gp, rel.ArtifactID)
+	files := []AssembledFile{
+		{Key: jarPath, Data: jarData, ContentType: "application/java-archive"},
+		{Key: pomPath, Data: pomData, ContentType: "application/xml"},
+		{Key: sbomPath, Data: docs.SBOM, ContentType: "application/json"},
+	}
+	if sig := sbomSignatureBytes(docs); len(sig) > 0 {
+		files = append(files, AssembledFile{
+			Key: sbomPath + ".asc", Data: sig, ContentType: "application/pgp-signature",
+		})
+	}
+	files = append(files,
+		AssembledFile{Key: vexPath, Data: docs.VEX, ContentType: "application/json"},
+		AssembledFile{
+			Key:         metadataPath,
+			Data:        generateMavenMetadata(rel.GroupID, rel.ArtifactID, rel.Version),
+			ContentType: "application/xml",
+		},
+	)
+	return files, nil
+}
+
+func namedArtifact(files []ArtifactFile, name string) []byte {
+	for _, f := range files {
+		if path.Base(f.Name) == name {
+			return f.Data
+		}
+	}
+	return nil
+}
+
+func sbomSignatureBytes(docs DeliveryDocs) []byte {
+	for _, f := range docs.Files {
+		if len(f.Data) == 0 || !strings.HasSuffix(path.Base(f.Name), ".asc") {
+			continue
+		}
+		return f.Data
+	}
 	return nil
 }
 

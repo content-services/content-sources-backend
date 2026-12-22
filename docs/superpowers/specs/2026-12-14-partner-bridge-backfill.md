@@ -71,7 +71,7 @@ One runner. The local command and the cloud job set the same inputs.
 | Dir | Optional directory of local SBOM and VEX files. Empty means this layer is off |
 | Corrections | Optional corrections directory. Empty means this layer is off |
 | Limit | Cap on how many releases to deliver. Empty or `0` means the whole list |
-| Apply | `true` calls `Deliver`. Any other value resolves the list and does not upload |
+| Apply | `true` calls `Deliver`. Apply unset assembles through `Assemble` and does not transmit |
 | Out | Optional directory. Write the partner object keys here and do not open the partner client |
 
 The cloud job uses environment variables: `BRIDGE_BACKFILL_PARTNER`, `BRIDGE_BACKFILL_REPOSITORY`, `BRIDGE_BACKFILL_API_URL`, `BRIDGE_BACKFILL_LIMIT`, `BRIDGE_BACKFILL_APPLY`. The cloud job leaves the local directories empty. A local command passes `--dir` and `--corrections`.
@@ -201,7 +201,7 @@ Run these checks before `Deliver` writes any object for that release.
 
 ## Push
 
-When apply is `true` and `Out` is empty, call `Deliver` for each release that was not skipped, up to the limit. When `Out` is set, `Deliver` writes the object keys under that directory and does not open the partner client. When apply is not `true` and `Out` is empty, log the release count, the package count, the CVE count, and the count of releases with an empty `CVEsFixed`. Do not call `Deliver`.
+When apply is `true` and `Out` is empty, call `Deliver` for each release that was not skipped, up to the limit. When `Out` is set, `Deliver` writes the object keys under that directory and does not open the partner client. When apply is not `true` and `Out` is empty, log the release count, the package count, the CVE count, and the count of releases with an empty `CVEsFixed`. Apply unset assembles through `Assemble` and does not transmit.
 
 `Deliver` errors are logged. The job continues with the next release. The job does not delete partner objects.
 
@@ -250,11 +250,11 @@ Colocate tests with the backfill package.
 - A VEX id that is not a public CVE is `failed`. No object for that release is uploaded.
 - Apply calls `Deliver` once per delivered release and writes one Info line. A `Deliver` error is `failed` and the loop continues.
 - Twenty auth failures stop the loop. The twenty-first release is not sent.
-- Apply unset, with `Out` empty, does not call `Deliver`.
+- Apply unset, with `Out` empty, assembles through `Assemble` and does not transmit.
 
 ## First run
 
-Select partner `sonatype` and repository `lightwell/java/remediated`. Leave apply unset and leave `Dir` empty. Confirm the log shows the release count and that `Deliver` was not called. Then set apply and limit `1` for one coordinate that `TestLivePublish_SonatypeSpringCore` can already fetch. Then clear the limit.
+Select partner `sonatype` and repository `lightwell/java/remediated`. Leave apply unset and leave `Dir` empty. Confirm the log shows the release count. Apply unset assembles through `Assemble` and does not transmit. Then set apply and limit `1` for one coordinate that `TestLivePublish_SonatypeSpringCore` can already fetch. Then clear the limit.
 
 A local overlay run sets `Dir` or `Corrections` only after that Pulp-only check. The directory must name releases from `lightwell/java/remediated` only.
 

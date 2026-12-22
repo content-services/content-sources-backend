@@ -29,6 +29,7 @@ type partner struct {
 	adminFeature     func() config.Feature
 	newHandler       func() (PartnerHandler, error)
 	supportsDelivery bool
+	assemble         func(context.Context, DeliveryRelease, DeliveryDocs) ([]AssembledFile, error)
 	setRegistry      func(artifact, osv, vex string)
 }
 

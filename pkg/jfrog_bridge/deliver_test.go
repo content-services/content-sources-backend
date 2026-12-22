@@ -194,10 +194,158 @@ func TestSonatypeDeliver_WritesKeysWithoutPartnerClient(t *testing.T) {
 }
 
 func TestHandlerWithoutDeliver(t *testing.T) {
-	_, err := Handler("jfrog")
+	_, err := Handler("sonarsource")
 	require.ErrorContains(t, err, "partner delivery is not enabled")
 	err = DeliveryEnabled("sonarsource")
 	require.ErrorContains(t, err, "partner delivery is not enabled")
+	require.NoError(t, DeliveryEnabled("jfrog"))
+}
+
+func TestAssembleJFrog_MavenKeys(t *testing.T) {
+	rel, docs := jfrogMavenDelivery()
+	files, err := Assemble("jfrog", context.Background(), rel, docs)
+	require.NoError(t, err)
+
+	const (
+		base    = "org/springframework/spring-core/5.3.18.rhlw-00003"
+		jarKey  = base + "/spring-core-5.3.18.rhlw-00003.jar"
+		pomKey  = base + "/spring-core-5.3.18.rhlw-00003.pom"
+		sbomKey = base + "/sbom/spring-core-5.3.18.rhlw-00003.bom.json"
+		vexKey  = base + "/vex/spring-core-5.3.18.rhlw-00003.bom.json"
+		metaKey = "org/springframework/spring-core/maven-metadata.xml"
+	)
+	keys := assembledKeys(files)
+	assert.Equal(t, []string{jarKey, pomKey, sbomKey, vexKey, metaKey}, keys)
+	for _, key := range keys {
+		assert.False(t, strings.HasSuffix(key, ".zip"), key)
+		assert.False(t, strings.HasSuffix(key, ".asc"), key)
+	}
+	byKey := assembledByKey(files)
+	assert.Equal(t, []byte("jar-bytes"), byKey[jarKey].Data)
+	assert.Equal(t, "application/java-archive", byKey[jarKey].ContentType)
+	assert.Equal(t, []byte("<project/>"), byKey[pomKey].Data)
+	assert.Equal(t, "application/xml", byKey[pomKey].ContentType)
+	assert.Equal(t, docs.SBOM, byKey[sbomKey].Data)
+	assert.Equal(t, "application/json", byKey[sbomKey].ContentType)
+	assert.Contains(t, sbomKey, "/sbom/")
+	assert.Equal(t, docs.VEX, byKey[vexKey].Data)
+	assert.Contains(t, vexKey, "/vex/")
+	assert.Equal(t, "application/xml", byKey[metaKey].ContentType)
+	assert.Contains(t, string(byKey[metaKey].Data), "<artifactId>spring-core</artifactId>")
+	assert.NotContains(t, keys, base+"/spring-core-5.3.18.rhlw-00003-sources.jar")
+}
+
+func TestAssembleJFrog_IncludesSignatureWhenPresent(t *testing.T) {
+	rel, docs := jfrogMavenDelivery()
+	docs.Files = append(docs.Files, ArtifactFile{
+		Name: "spring-core-5.3.18.rhlw-00003.bom.json.asc",
+		Data: []byte("sig-bytes"),
+	})
+	files, err := Assemble("jfrog", context.Background(), rel, docs)
+	require.NoError(t, err)
+	const sbomAsc = "org/springframework/spring-core/5.3.18.rhlw-00003/sbom/spring-core-5.3.18.rhlw-00003.bom.json.asc"
+	got := assembledByKey(files)[sbomAsc]
+	assert.Equal(t, []byte("sig-bytes"), got.Data)
+	assert.Equal(t, "application/pgp-signature", got.ContentType)
+	for _, f := range files {
+		assert.False(t, strings.HasSuffix(f.Key, ".zip"))
+	}
+}
+
+func TestAssembleDisabledPartner(t *testing.T) {
+	_, err := Assemble("sonarsource", context.Background(), DeliveryRelease{}, DeliveryDocs{})
+	require.ErrorContains(t, err, "partner delivery is not enabled")
+}
+
+func TestJFrogDeliver_UploadsAssembledKeys(t *testing.T) {
+	jfrog := newFakeJFrogClient()
+	h := newJFrogHandler(nil, jfrog, "https://registry.example/java")
+	rel, docs := jfrogMavenDelivery()
+	keys, err := h.Deliver(context.Background(), rel, docs)
+	require.NoError(t, err)
+
+	const (
+		base    = "org/springframework/spring-core/5.3.18.rhlw-00003"
+		jarKey  = base + "/spring-core-5.3.18.rhlw-00003.jar"
+		pomKey  = base + "/spring-core-5.3.18.rhlw-00003.pom"
+		sbomKey = base + "/sbom/spring-core-5.3.18.rhlw-00003.bom.json"
+		vexKey  = base + "/vex/spring-core-5.3.18.rhlw-00003.bom.json"
+		metaKey = "org/springframework/spring-core/maven-metadata.xml"
+	)
+	want := []string{jarKey, pomKey, sbomKey, vexKey, metaKey}
+	assert.Equal(t, want, keys)
+	assert.Equal(t, want, jfrog.order)
+	for _, key := range jfrog.order {
+		assert.False(t, strings.HasSuffix(key, ".zip"), key)
+		assert.NotEqual(t, "application/zip", jfrog.objects[key].contentType)
+	}
+	assert.Equal(t, []byte("jar-bytes"), jfrog.objects[jarKey].data)
+	assert.Equal(t, "application/java-archive", jfrog.objects[jarKey].contentType)
+	assert.Equal(t, []byte("<project/>"), jfrog.objects[pomKey].data)
+	assert.Equal(t, docs.SBOM, jfrog.objects[sbomKey].data)
+	assert.Equal(t, docs.VEX, jfrog.objects[vexKey].data)
+	assert.Equal(t, "application/xml", jfrog.objects[metaKey].contentType)
+	assert.Equal(t, map[string]map[string]string{
+		jarKey: {
+			"catalog.name":                   "org.springframework:spring-core",
+			"catalog.version":                "5.3.18.rhlw-00003",
+			"catalog.compatible_with":        "5.3.18",
+			"catalog.vendor_remote_repo_url": "https://registry.example/java",
+			"license":                        "Apache-2.0",
+		},
+	}, jfrog.properties)
+	assert.Equal(t, []string{jarKey}, jfrog.verified)
+}
+
+func TestJFrogDeliver_ReturnsClientError(t *testing.T) {
+	jfrog := newFakeJFrogClient()
+	jfrog.uploadErr = errors.New("artifactory unavailable")
+	h := newJFrogHandler(nil, jfrog, "https://registry.example/java")
+	rel, docs := jfrogMavenDelivery()
+	_, err := h.Deliver(context.Background(), rel, docs)
+	require.ErrorContains(t, err, "artifactory unavailable")
+	assert.Empty(t, jfrog.properties)
+	assert.Empty(t, jfrog.verified)
+	for _, key := range jfrog.order {
+		assert.False(t, strings.HasSuffix(key, ".zip"), key)
+	}
+}
+
+func jfrogMavenDelivery() (DeliveryRelease, DeliveryDocs) {
+	rel := DeliveryRelease{
+		GroupID:     "org.springframework",
+		ArtifactID:  "spring-core",
+		Version:     "5.3.18.rhlw-00003",
+		BaseVersion: "5.3.18",
+		Ecosystem:   "maven",
+	}
+	docs := DeliveryDocs{
+		Files: []ArtifactFile{
+			{Name: "spring-core-5.3.18.rhlw-00003.jar", Data: []byte("jar-bytes")},
+			{Name: "spring-core-5.3.18.rhlw-00003.pom", Data: []byte("<project/>")},
+			{Name: "spring-core-5.3.18.rhlw-00003-sources.jar", Data: []byte("src")},
+		},
+		SBOM:    []byte(`{"bomFormat":"CycloneDX"}`),
+		VEX:     []byte(`{"vulnerabilities":[{"id":"CVE-2025-41249"}]}`),
+		VEXName: "local-vex.bom.json",
+	}
+	return rel, docs
+}
+
+func assembledKeys(files []AssembledFile) []string {
+	keys := make([]string, 0, len(files))
+	for _, f := range files {
+		keys = append(keys, f.Key)
+	}
+	return keys
+}
+
+func assembledByKey(files []AssembledFile) map[string]AssembledFile {
+	out := make(map[string]AssembledFile, len(files))
+	for _, f := range files {
+		out[f.Key] = f
+	}
+	return out
 }
 
 func TestUseCatalogRegistryWritesEmptyBases(t *testing.T) {
