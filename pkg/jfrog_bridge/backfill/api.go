@@ -10,12 +10,14 @@ import (
 	"net/url"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/content-services/content-sources-backend/pkg/api"
 	"github.com/content-services/content-sources-backend/pkg/config"
 	"github.com/content-services/content-sources-backend/pkg/jfrog_bridge"
 	"github.com/content-services/content-sources-backend/pkg/lightwell/rhlw"
+	"github.com/package-url/packageurl-go"
 	"github.com/rs/zerolog"
 )
 
@@ -91,12 +93,16 @@ func fetchVersions(ctx context.Context, in Input, row catalogRow, logger zerolog
 		if err := guardRepository(logger, row.Repository, v.Repository); err != nil {
 			return nil, err
 		}
+		build, err := fullBuildVersion(v)
+		if err != nil {
+			return nil, err
+		}
 		out = append(out, versionRow{
 			Repository: v.Repository,
 			Ecosystem:  row.Ecosystem,
 			Group:      v.Group,
 			Name:       v.Name,
-			Version:    v.Version,
+			Version:    build,
 		})
 	}
 	return out, nil
@@ -202,6 +208,41 @@ func (c *apiClient) get(ctx context.Context, resource string, q url.Values) ([]b
 		return nil, fmt.Errorf("lightwell api: HTTP %d", resp.StatusCode)
 	}
 	return body, nil
+}
+
+// fullBuildVersion is the Maven path version. The API version field is the
+// upstream version when release is set. The purl keeps the full build, including
+// the separator before the release. version and release cannot be joined safely.
+func fullBuildVersion(v api.LightwellPackageVersionResponse) (string, error) {
+	if v.Purl != "" {
+		parsed, err := packageurl.FromString(v.Purl)
+		if err == nil && versionHasRelease(parsed.Version, v.Release) {
+			return parsed.Version, nil
+		}
+	}
+	if v.Release == "" && v.Version != "" {
+		return v.Version, nil
+	}
+	return "", fmt.Errorf("package_versions: full version is not in the purl for %s:%s", v.Group, v.Name)
+}
+
+func versionHasRelease(version, release string) bool {
+	if version == "" {
+		return false
+	}
+	if release == "" {
+		return true
+	}
+	idx := strings.LastIndex(version, release)
+	if idx <= 0 || idx+len(release) != len(version) {
+		return false
+	}
+	switch version[idx-1] {
+	case '.', '-', '+':
+		return true
+	default:
+		return false
+	}
 }
 
 func guardRepository(logger zerolog.Logger, selected, got string) error {
