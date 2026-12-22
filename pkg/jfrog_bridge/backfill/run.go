@@ -112,9 +112,16 @@ func execute(ctx context.Context, in Input, svc services) error {
 	}
 	if !in.upload() {
 		logCounts(logger, releases)
+		problems := 0
 		for _, rel := range releases {
-			status, errText := previewStatus(rel, rule, local.winning(rel.Purl))
+			status, errText := documentStatus(ctx, source, rel, rule, local.winning(rel.Purl))
 			logRelease(logger, in, rel, status, errText, nil, time.Time{})
+			if documentProblem(status, errText) {
+				problems++
+			}
+		}
+		if problems > 0 {
+			return fmt.Errorf("%d releases have a missing document or a non-public VEX id", problems)
 		}
 		return nil
 	}
@@ -252,11 +259,55 @@ func skipKnown(rel Release, rule channelRule, local *localDoc) (string, string) 
 	return "", ""
 }
 
-func previewStatus(rel Release, rule channelRule, local *localDoc) (string, string) {
+// documentStatus reads the SBOM and the VEX only. It does not fetch JARs,
+// build a zip, or open a partner client. Limit does not apply here.
+func documentStatus(ctx context.Context, source ecosystem, rel Release, rule channelRule, local *localDoc) (string, string) {
 	if status, why := skipKnown(rel, rule, local); status != "" {
 		return status, why
 	}
+	var sbom, vex []byte
+	if local != nil {
+		sbom = local.sbom
+		if rule.ReadVEX || rule.RequireVEX {
+			vex = local.vex
+		}
+	} else {
+		var err error
+		sbom, err = source.SBOM(ctx, rel)
+		if err != nil {
+			return "failed", err.Error()
+		}
+		if rule.ReadVEX {
+			got, err := source.VEX(ctx, rel, sbom)
+			if err != nil {
+				return "failed", err.Error()
+			}
+			vex = got.Data
+		}
+	}
+	if rule.RequireSBOM && len(sbom) == 0 {
+		return "skipped", "missing SBOM"
+	}
+	if rule.RequireVEX && len(vex) == 0 {
+		return "skipped", "missing VEX"
+	}
+	if len(vex) > 0 {
+		bad, err := nonPublicVEXID(vex)
+		if err != nil {
+			return "failed", err.Error()
+		}
+		if bad != "" {
+			return "failed", fmt.Sprintf("vex id %s is not a public CVE", bad)
+		}
+	}
 	return "dry-run", ""
+}
+
+func documentProblem(status, why string) bool {
+	if status == "failed" {
+		return true
+	}
+	return status == "skipped" && (why == "missing SBOM" || why == "missing VEX")
 }
 
 func logCounts(logger zerolog.Logger, releases []Release) {

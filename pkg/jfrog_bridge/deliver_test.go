@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -66,6 +67,74 @@ func TestSonatypeDeliver_ObjectLayout(t *testing.T) {
 	_, err = h.Deliver(context.Background(), rel, docs)
 	var conflict *ObjectConflictError
 	require.ErrorAs(t, err, &conflict)
+}
+
+func TestSonatypeDeliver_PresentZipDoesNotWriteSBOM(t *testing.T) {
+	const (
+		zipKey  = "packages/maven/org.example/demo/1.0.0/demo-1.0.0.zip"
+		vexKey  = "vex/local.vex.json"
+		sbomKey = "packages/maven/org.example/demo/1.0.0/demo-1.0.0.bom.json"
+	)
+	s3 := newFakeS3Uploader()
+	s3.present = map[string]error{zipKey: &ObjectPresentError{Key: zipKey}}
+	h := newSonatypeHandler(nil, s3)
+	keys, err := h.Deliver(context.Background(), DeliveryRelease{
+		GroupID: "org.example", ArtifactID: "demo", Version: "1.0.0", Ecosystem: "maven",
+	}, DeliveryDocs{
+		Files: []ArtifactFile{
+			{Name: "demo-1.0.0.jar", Data: []byte("jar")},
+			{Name: "demo-1.0.0.pom", Data: []byte("pom")},
+		},
+		SBOM:    []byte(`{"components":[{"name":"demo","version":"1.0.0","purl":"pkg:maven/org.example/demo@1.0.0","group":"org.example"}]}`),
+		VEX:     []byte(`{"vulnerabilities":[{"id":"CVE-2024-11111"}]}`),
+		VEXName: "local.vex.json",
+	})
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "403")
+	assert.Contains(t, err.Error(), zipKey)
+	assert.Contains(t, s3.order, vexKey)
+	assert.NotContains(t, s3.order, sbomKey)
+	assert.Equal(t, []string{vexKey}, keys)
+}
+
+func TestSonatypeDeliver_ConflictStopsBeforeSBOM(t *testing.T) {
+	const zipKey = "packages/maven/org.example/demo/1.0.0/demo-1.0.0.zip"
+	s3 := newFakeS3Uploader()
+	s3.present = map[string]error{zipKey: &ObjectConflictError{Key: zipKey}}
+	h := newSonatypeHandler(nil, s3)
+	_, err := h.Deliver(context.Background(), DeliveryRelease{
+		GroupID: "org.example", ArtifactID: "demo", Version: "1.0.0", Ecosystem: "maven",
+	}, DeliveryDocs{
+		Files: []ArtifactFile{
+			{Name: "demo-1.0.0.jar", Data: []byte("jar")},
+			{Name: "demo-1.0.0.pom", Data: []byte("pom")},
+		},
+		SBOM:    []byte(`{"components":[{"name":"demo","version":"1.0.0","purl":"pkg:maven/org.example/demo@1.0.0","group":"org.example"}]}`),
+		VEX:     []byte(`{"vulnerabilities":[{"id":"CVE-2024-11111"}]}`),
+		VEXName: "local.vex.json",
+	})
+	var conflict *ObjectConflictError
+	require.ErrorAs(t, err, &conflict)
+	assert.Empty(t, s3.order)
+}
+
+func TestSonatypeDeliver_PutAuthDoesNotWriteSBOM(t *testing.T) {
+	s3 := newFakeS3Uploader()
+	s3.uploadErr = errors.New("StatusCode: 403")
+	h := newSonatypeHandler(nil, s3)
+	_, err := h.Deliver(context.Background(), DeliveryRelease{
+		GroupID: "org.example", ArtifactID: "demo", Version: "1.0.0", Ecosystem: "maven",
+	}, DeliveryDocs{
+		Files: []ArtifactFile{
+			{Name: "demo-1.0.0.jar", Data: []byte("jar")},
+			{Name: "demo-1.0.0.pom", Data: []byte("pom")},
+		},
+		SBOM:    []byte(`{"components":[{"name":"demo","version":"1.0.0","purl":"pkg:maven/org.example/demo@1.0.0","group":"org.example"}]}`),
+		VEX:     []byte(`{"vulnerabilities":[{"id":"CVE-2024-11111"}]}`),
+		VEXName: "local.vex.json",
+	})
+	require.ErrorContains(t, err, "403")
+	assert.Empty(t, s3.order)
 }
 
 func TestSonatypeDeliver_OmitsEmptyClassifier(t *testing.T) {

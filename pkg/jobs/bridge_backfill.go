@@ -8,6 +8,9 @@ import (
 )
 
 // BridgeBackfill delivers one partner repository through the shared backfill runner.
+// The cloud job passes partner, repository, API URL, limit, and apply. It does
+// not pass --dir or --corrections and it does not mount a file drop. Run those
+// flags on the local command. cmd/jobs connects to the database before this runs.
 func BridgeBackfill(args []string) {
 	in, err := backfill.ParseInput(args)
 	if err != nil {
