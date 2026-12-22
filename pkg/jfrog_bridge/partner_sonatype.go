@@ -2,7 +2,10 @@ package jfrog_bridge
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"path"
+	"strings"
 	"time"
 
 	"github.com/content-services/content-sources-backend/pkg/config"
@@ -17,12 +20,27 @@ const (
 var optionalClassifiers = []string{"sources", "javadoc"}
 
 var sonatypePartner = partner{
-	name:            sonatypePartnerName,
-	displayName:     "Sonatype",
-	enabled:         func() bool { return config.Get().SonatypeBridge.Enabled },
-	consumerGroupID: func() string { return config.Get().SonatypeBridge.ConsumerGroupID },
-	adminFeature:    func() config.Feature { return config.Get().Features.AdminSonatypeUpload },
+	name:             sonatypePartnerName,
+	displayName:      "Sonatype",
+	enabled:          func() bool { return config.Get().SonatypeBridge.Enabled },
+	consumerGroupID:  func() string { return config.Get().SonatypeBridge.ConsumerGroupID },
+	adminFeature:     func() config.Feature { return config.Get().Features.AdminSonatypeUpload },
+	supportsDelivery: true,
+	assemble:         assembleSonatype,
+	setRegistry: func(artifact, osv, vex string) {
+		cfg := config.Get()
+		cfg.SonatypeBridge.RegistryURL = artifact
+		cfg.SonatypeBridge.RegistryOSVURL = osv
+		cfg.SonatypeBridge.RegistryVEXURL = vex
+	},
 	newHandler: func() (PartnerHandler, error) {
+		if deliverOutDir != "" {
+			uploader, err := newDirUploader(deliverOutDir)
+			if err != nil {
+				return nil, err
+			}
+			return newSonatypeHandler(nil, uploader), nil
+		}
 		cfg := loadSonatypeConfig()
 		uploader, err := newS3Uploader(cfg)
 		if err != nil {
@@ -161,6 +179,220 @@ func (h *sonatypeHandler) Process(ctx context.Context, rem Remediation) error {
 	}
 
 	return nil
+}
+
+// assembleSonatype builds the flat zip, then the VEX object, then the SBOM.
+// It does not upload. No key ends in .asc and no OSV object is written.
+func assembleSonatype(_ context.Context, rel DeliveryRelease, docs DeliveryDocs) ([]AssembledFile, error) {
+	files := make([]bundleFile, 0, len(docs.Files))
+	for _, f := range docs.Files {
+		if len(f.Data) == 0 || strings.HasSuffix(f.Name, ".asc") {
+			continue
+		}
+		files = append(files, bundleFile(f))
+	}
+	if len(files) == 0 {
+		return nil, errors.New("no artifact files")
+	}
+	rem := Remediation{GroupID: rel.GroupID, ArtifactID: rel.ArtifactID, Version: rel.Version}
+	coords, err := deliveryCoordinates(docs.SBOM, rel, rem)
+	if err != nil {
+		return nil, err
+	}
+	vexName := ""
+	if len(docs.VEX) > 0 {
+		vexName, err = deliveryVEXName(docs)
+		if err != nil {
+			return nil, err
+		}
+	}
+	zipData, err := buildBundleZip(files)
+	if err != nil {
+		return nil, fmt.Errorf("build bundle: %w", err)
+	}
+	keyBase := fmt.Sprintf("%s/%s-%s", bundleBasePath(coords), coords.Name, coords.Version)
+	out := []AssembledFile{{
+		Key:         keyBase + ".zip",
+		Data:        zipData,
+		ContentType: "application/zip",
+	}}
+	if vexName != "" {
+		out = append(out, AssembledFile{
+			Key:         vexDir + "/" + vexName,
+			Data:        docs.VEX,
+			ContentType: "application/json",
+		})
+	}
+	if len(docs.SBOM) > 0 {
+		out = append(out, AssembledFile{
+			Key:         keyBase + ".bom.json",
+			Data:        docs.SBOM,
+			ContentType: "application/json",
+		})
+	}
+	return out, nil
+}
+
+// Deliver uploads the assembled zip, VEX, and SBOM. The SBOM is last.
+// No key ends in .asc and no OSV object is written.
+func (h *sonatypeHandler) Deliver(ctx context.Context, rel DeliveryRelease, docs DeliveryDocs) ([]string, error) {
+	if h.s3 == nil {
+		return nil, errors.New("partner client is not open")
+	}
+	files, err := Assemble(h.Name(), ctx, rel, docs)
+	if err != nil {
+		return nil, err
+	}
+	rem := Remediation{GroupID: rel.GroupID, ArtifactID: rel.ArtifactID, Version: rel.Version}
+	zipPath, zipData, vexPath, vexData, sbomPath, sbom := sonatypeUploadParts(files)
+	return h.uploadDeliverObjects(ctx, rem, zipPath, zipData, vexPath, vexData, sbomPath, sbom)
+}
+
+// sonatypeUploadParts keeps the upload order: zip, then VEX, then SBOM.
+func sonatypeUploadParts(files []AssembledFile) (zipPath string, zipData []byte, vexPath string, vexData []byte, sbomPath string, sbom []byte) {
+	if len(files) == 0 {
+		return "", nil, "", nil, "", nil
+	}
+	zipPath = files[0].Key
+	zipData = files[0].Data
+	rest := files[1:]
+	if len(rest) > 0 && strings.HasPrefix(rest[0].Key, vexDir+"/") {
+		vexPath = rest[0].Key
+		vexData = rest[0].Data
+		rest = rest[1:]
+	}
+	if len(rest) > 0 {
+		sbomPath = rest[0].Key
+		sbom = rest[0].Data
+	}
+	return zipPath, zipData, vexPath, vexData, sbomPath, sbom
+}
+
+// uploadDeliverObjects writes the zip, then the VEX, then the SBOM.
+// The SBOM is written only when the zip and any VEX were stored or matched.
+// A present object is logged and does not stop the later releases.
+func (h *sonatypeHandler) uploadDeliverObjects(ctx context.Context, rem Remediation, zipPath string, zipData []byte, vexPath string, vexData []byte, sbomPath string, sbom []byte) ([]string, error) {
+	var keys []string
+	var missed []string
+	logPartnerPipeline(h.Name(), rem, "uploading bundle to partner S3")
+	zipOK, err := h.putDeliverObject(ctx, zipPath, zipData, "application/zip", false)
+	if err != nil {
+		return nil, fmt.Errorf("upload bundle: %w", err)
+	}
+	if zipOK {
+		keys = append(keys, zipPath)
+	} else {
+		missed = append(missed, zipPath)
+	}
+	vexOK := true
+	if len(vexData) > 0 {
+		vexOK = false
+		logPartnerPipeline(h.Name(), rem, "uploading VEX to partner S3", pipelineLogStr("vex_name", path.Base(vexPath)))
+		ok, err := h.putDeliverObject(ctx, vexPath, vexData, "application/json", true)
+		if err != nil {
+			return keys, fmt.Errorf("upload VEX %s: %w", path.Base(vexPath), err)
+		}
+		if ok {
+			keys = append(keys, vexPath)
+			vexOK = true
+		} else {
+			missed = append(missed, vexPath)
+		}
+	}
+	if sbomPath != "" && zipOK && vexOK {
+		logPartnerPipeline(h.Name(), rem, "uploading SBOM to partner S3")
+		ok, err := h.putDeliverObject(ctx, sbomPath, sbom, "application/json", false)
+		if err != nil {
+			return keys, fmt.Errorf("upload SBOM: %w", err)
+		}
+		if ok {
+			keys = append(keys, sbomPath)
+		} else {
+			missed = append(missed, sbomPath)
+		}
+	} else if sbomPath != "" {
+		missed = append(missed, sbomPath)
+	}
+	if err := refuseSignatureKeys(keys); err != nil {
+		return nil, err
+	}
+	if len(missed) > 0 {
+		return keys, fmt.Errorf("not uploaded: %s", strings.Join(missed, ", "))
+	}
+	return keys, nil
+}
+
+// putDeliverObject reports whether the key was stored or matched.
+// A present key returns false and a nil error. Any other error is returned.
+func (h *sonatypeHandler) putDeliverObject(ctx context.Context, key string, data []byte, contentType string, root bool) (bool, error) {
+	var err error
+	if root {
+		err = h.s3.UploadRootFile(ctx, key, data, contentType)
+	} else {
+		err = h.s3.UploadFile(ctx, key, data, contentType)
+	}
+	if err == nil {
+		return true, nil
+	}
+	var present *ObjectPresentError
+	if errors.As(err, &present) {
+		logger := partnerLog(h.Name())
+		logger.Info().Str("key", key).Msg("object already exists and was not replaced")
+		return false, nil
+	}
+	return false, err
+}
+
+func refuseSignatureKeys(keys []string) error {
+	for _, key := range keys {
+		if strings.HasSuffix(key, ".asc") {
+			return fmt.Errorf("refusing signature key %s", key)
+		}
+	}
+	return nil
+}
+
+func deliveryCoordinates(sbom []byte, rel DeliveryRelease, rem Remediation) (bomCoordinates, error) {
+	if len(sbom) == 0 {
+		if rel.Ecosystem == "" || rel.ArtifactID == "" || rel.Version == "" {
+			return bomCoordinates{}, errors.New("release coordinates are incomplete")
+		}
+		return bomCoordinates{
+			Ecosystem: rel.Ecosystem,
+			Namespace: rel.GroupID,
+			Name:      rel.ArtifactID,
+			Version:   rel.Version,
+		}, nil
+	}
+	coords, err := parseBOMCoordinates(sbom, rem)
+	if err != nil {
+		return bomCoordinates{}, fmt.Errorf("SBOM coordinates: %w", err)
+	}
+	if err := validateCoordinates(coords, rem); err != nil {
+		return bomCoordinates{}, fmt.Errorf("SBOM coordinates: %w", err)
+	}
+	return coords, nil
+}
+
+func deliveryVEXName(docs DeliveryDocs) (string, error) {
+	if docs.VEXFromPulp {
+		return sonatypeVEXName(VEXDocument{
+			vexCandidate: vexCandidate{
+				Filename:  docs.VEXName,
+				Timestamp: docs.VEXTimestamp,
+				CVEID:     docs.VEXCVEID,
+			},
+			Data: docs.VEX,
+		})
+	}
+	name := path.Base(docs.VEXName)
+	if name == "" || name == "." || name == "/" {
+		return "", errors.New("vex name is empty")
+	}
+	if strings.HasSuffix(name, ".asc") {
+		return "", fmt.Errorf("refusing signature key %s", name)
+	}
+	return name, nil
 }
 
 func (h *sonatypeHandler) Status() map[string]interface{} {

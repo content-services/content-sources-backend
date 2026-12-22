@@ -444,6 +444,19 @@ env:
   - name: OPTIONS_LIGHTWELL_IGNORE_REPOS
     value: ${OPTIONS_LIGHTWELL_IGNORE_REPOS}
 
+# Only for the bridge-backfill job. The generator appends this list to the shared env for that job.
+env_bridge_backfill:
+  - name: BRIDGE_BACKFILL_PARTNER
+    value: ${BRIDGE_BACKFILL_PARTNER}
+  - name: BRIDGE_BACKFILL_REPOSITORY
+    value: ${BRIDGE_BACKFILL_REPOSITORY}
+  - name: BRIDGE_BACKFILL_API_URL
+    value: ${BRIDGE_BACKFILL_API_URL}
+  - name: BRIDGE_BACKFILL_LIMIT
+    value: ${BRIDGE_BACKFILL_LIMIT}
+  - name: BRIDGE_BACKFILL_APPLY
+    value: ${BRIDGE_BACKFILL_APPLY}
+
 # Only for transform-pulp-logs and hotfix-transform-pulp-logs-fix (reference floorist-bucket secret).
 env_transform_pulp_logs:
   - name: CLIENTS_PULP_LOG_PARSER_S3_NAME
@@ -855,6 +868,21 @@ parameters:
   - name: SONATYPE_BRIDGE_ENABLED
     description: Whether the Sonatype bridge Kafka consumer (uploads to the partner S3 bucket) should be enabled
     value: 'false'
+  - name: BRIDGE_BACKFILL_PARTNER
+    description: Partner name for the unscheduled bridge-backfill job
+    value: ''
+  - name: BRIDGE_BACKFILL_REPOSITORY
+    description: Catalog repository for the unscheduled bridge-backfill job
+    value: ''
+  - name: BRIDGE_BACKFILL_API_URL
+    description: Lightwell API base URL for the unscheduled bridge-backfill job
+    value: 'https://console.redhat.com/api/lightwell/v0.1'
+  - name: BRIDGE_BACKFILL_LIMIT
+    description: Maximum deliveries for the unscheduled bridge-backfill job. Empty or 0 delivers the whole list
+    value: ''
+  - name: BRIDGE_BACKFILL_APPLY
+    description: true uploads. Any other value resolves the list and does not upload
+    value: ''
   - name: COPR_INGEST_ENABLED
     description: Whether the Copr build end Kafka consumer should be enabled
     value: 'false'
