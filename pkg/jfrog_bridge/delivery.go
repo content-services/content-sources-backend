@@ -133,7 +133,7 @@ func UseCatalogRegistry(partnerName, artifact, osv, vex string) error {
 // clients.lightwell basic auth.
 func OpenRegistry(registryURL, osvURL, vexURL string) RegistryClient {
 	retries := 3
-	timeout := 60
+	timeout := 100
 	var user, pass string
 	if config.LoadedConfig.Loaded {
 		cfg := config.Get()

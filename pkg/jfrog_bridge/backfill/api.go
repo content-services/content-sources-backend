@@ -71,7 +71,7 @@ func newAPIClient(in Input) *apiClient {
 	return &apiClient{
 		base:   in.APIURL,
 		tokens: tokens,
-		http:   &http.Client{Timeout: 60 * time.Second},
+		http:   &http.Client{Timeout: 100 * time.Second},
 	}
 }
 
