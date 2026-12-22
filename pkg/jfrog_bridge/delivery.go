@@ -20,6 +20,13 @@ type ArtifactFile struct {
 	Data []byte
 }
 
+// AssembledFile is one object a partner delivery uploads.
+type AssembledFile struct {
+	Key         string
+	Data        []byte
+	ContentType string
+}
+
 // DeliveryRelease is one release the backfill asks a partner to deliver.
 type DeliveryRelease struct {
 	Purl        string
@@ -67,6 +74,19 @@ func Handler(name string) (PartnerHandler, error) {
 		return nil, errors.New("partner delivery is not enabled")
 	}
 	return h, nil
+}
+
+// Assemble returns the objects for one partner delivery.
+// A partner with no assemble function returns "partner delivery is not enabled".
+func Assemble(name string, ctx context.Context, rel DeliveryRelease, docs DeliveryDocs) ([]AssembledFile, error) {
+	p, ok := lookupPartner(name)
+	if !ok {
+		return nil, fmt.Errorf("unknown partner %q", name)
+	}
+	if p.assemble == nil {
+		return nil, errors.New("partner delivery is not enabled")
+	}
+	return p.assemble(ctx, rel, docs)
 }
 
 // DeliveryEnabled reports whether the named partner implements Deliver.

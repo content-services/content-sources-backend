@@ -110,29 +110,19 @@ func execute(ctx context.Context, in Input, svc services) error {
 			return fmt.Errorf("local purl is not on the release list")
 		}
 	}
-	if !in.upload() {
+	var deliverer jfrog_bridge.Deliverer
+	if in.upload() {
+		handler, err := svc.openHandler(in.Partner)
+		if err != nil {
+			return err
+		}
+		var ok bool
+		deliverer, ok = handler.(jfrog_bridge.Deliverer)
+		if !ok {
+			return fmt.Errorf("partner delivery is not enabled")
+		}
+	} else {
 		logCounts(logger, releases)
-		problems := 0
-		for _, rel := range releases {
-			status, errText := documentStatus(ctx, source, rel, rule, local.winning(rel.Purl))
-			logRelease(logger, in, rel, status, errText, nil, time.Time{})
-			if documentProblem(status, errText) {
-				problems++
-			}
-		}
-		if problems > 0 {
-			return fmt.Errorf("%d releases have a missing document or a non-public VEX id", problems)
-		}
-		return nil
-	}
-
-	handler, err := svc.openHandler(in.Partner)
-	if err != nil {
-		return err
-	}
-	deliverer, ok := handler.(jfrog_bridge.Deliverer)
-	if !ok {
-		return fmt.Errorf("partner delivery is not enabled")
 	}
 	calls := 0
 	var classes []string
@@ -160,12 +150,12 @@ func execute(ctx context.Context, in Input, svc services) error {
 			CVEsFixed:   rel.CVEsFixed,
 			Checksums:   rel.Checksums,
 		}
-		keys, derr := deliverer.Deliver(ctx, drel, docs)
+		keys, callErr := assembleOrDeliver(ctx, in, deliverer, drel, docs)
 		calls++
-		if derr != nil {
-			logRelease(logger, in, rel, "failed", derr.Error(), nil, time.Time{})
+		if callErr != nil {
+			logRelease(logger, in, rel, "failed", callErr.Error(), nil, time.Time{})
 			if !successSeen {
-				classes = append(classes, failureClass(derr))
+				classes = append(classes, failureClass(callErr))
 				if class, stop := stopClass(classes); stop {
 					return fmt.Errorf("stopped after 20 %s failures", class)
 				}
@@ -173,15 +163,36 @@ func execute(ctx context.Context, in Input, svc services) error {
 			continue
 		}
 		successSeen = true
-		status = "delivered"
-		at := svc.now().UTC()
-		if in.Out != "" {
-			status = "written"
-			at = time.Time{}
+		status = "dry-run"
+		at := time.Time{}
+		if in.upload() {
+			status = "delivered"
+			at = svc.now().UTC()
+			if in.Out != "" {
+				status = "written"
+				at = time.Time{}
+			}
 		}
 		logRelease(logger, in, rel, status, "", keys, at)
 	}
 	return nil
+}
+
+// assembleOrDeliver builds the partner payload. Apply and Out send it.
+// A dry run returns the object keys and does not open a partner client.
+func assembleOrDeliver(ctx context.Context, in Input, deliverer jfrog_bridge.Deliverer, rel jfrog_bridge.DeliveryRelease, docs jfrog_bridge.DeliveryDocs) ([]string, error) {
+	if !in.upload() {
+		files, err := jfrog_bridge.Assemble(in.Partner, ctx, rel, docs)
+		if err != nil {
+			return nil, err
+		}
+		keys := make([]string, 0, len(files))
+		for _, file := range files {
+			keys = append(keys, file.Key)
+		}
+		return keys, nil
+	}
+	return deliverer.Deliver(ctx, rel, docs)
 }
 
 func prepare(ctx context.Context, source ecosystem, rel Release, rule channelRule, local *localDoc) (jfrog_bridge.DeliveryDocs, string, string, error) {
@@ -257,57 +268,6 @@ func skipKnown(rel Release, rule channelRule, local *localDoc) (string, string) 
 		return "skipped", "missing VEX"
 	}
 	return "", ""
-}
-
-// documentStatus reads the SBOM and the VEX only. It does not fetch JARs,
-// build a zip, or open a partner client. Limit does not apply here.
-func documentStatus(ctx context.Context, source ecosystem, rel Release, rule channelRule, local *localDoc) (string, string) {
-	if status, why := skipKnown(rel, rule, local); status != "" {
-		return status, why
-	}
-	var sbom, vex []byte
-	if local != nil {
-		sbom = local.sbom
-		if rule.ReadVEX || rule.RequireVEX {
-			vex = local.vex
-		}
-	} else {
-		var err error
-		sbom, err = source.SBOM(ctx, rel)
-		if err != nil {
-			return "failed", err.Error()
-		}
-		if rule.ReadVEX {
-			got, err := source.VEX(ctx, rel, sbom)
-			if err != nil {
-				return "failed", err.Error()
-			}
-			vex = got.Data
-		}
-	}
-	if rule.RequireSBOM && len(sbom) == 0 {
-		return "skipped", "missing SBOM"
-	}
-	if rule.RequireVEX && len(vex) == 0 {
-		return "skipped", "missing VEX"
-	}
-	if len(vex) > 0 {
-		bad, err := nonPublicVEXID(vex)
-		if err != nil {
-			return "failed", err.Error()
-		}
-		if bad != "" {
-			return "failed", fmt.Sprintf("vex id %s is not a public CVE", bad)
-		}
-	}
-	return "dry-run", ""
-}
-
-func documentProblem(status, why string) bool {
-	if status == "failed" {
-		return true
-	}
-	return status == "skipped" && (why == "missing SBOM" || why == "missing VEX")
 }
 
 func logCounts(logger zerolog.Logger, releases []Release) {

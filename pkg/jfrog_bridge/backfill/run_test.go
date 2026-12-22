@@ -103,6 +103,22 @@ func publicVEX(id string) []byte {
 	return []byte(fmt.Sprintf(`{"vulnerabilities":[{"id":%q}]}`, id))
 }
 
+func demoSBOM(version string) []byte {
+	return []byte(fmt.Sprintf(
+		`{"components":[{"name":"demo","version":%q,"purl":"pkg:maven/org.example/demo@%s","group":"org.example"}]}`,
+		version, version,
+	))
+}
+
+func pulpVEX(id string) vexFile {
+	return vexFile{
+		Name:      "v.json",
+		Data:      publicVEX(id),
+		CVEID:     id,
+		Timestamp: "2026-01-02T03:04:05Z",
+	}
+}
+
 func version(group, name, version string) versionRow {
 	return versionRow{
 		Repository: "lightwell/java/remediated",
@@ -206,7 +222,7 @@ func TestStartupRefusals(t *testing.T) {
 		},
 		{
 			name: "partner",
-			in:   Input{Partner: "jfrog", Repository: "lightwell/java/remediated", APIURL: defaultAPIURL},
+			in:   Input{Partner: "sonarsource", Repository: "lightwell/java/remediated", APIURL: defaultAPIURL},
 			text: "partner delivery is not enabled",
 		},
 		{
@@ -591,8 +607,17 @@ func TestApplyUnsetDoesNotDeliver(t *testing.T) {
 	buf := captureLog(t)
 	versions := []versionRow{version("org.example", "demo", "1.0.0")}
 	advisories := []advisoryRow{advisory("org.example:demo", []string{"1.0.0"}, []string{"CVE-2024-11111"})}
+	const jarBody = "JAR-BYTES-NOT-FOR-LOG"
+	const pomBody = "POM-BYTES-NOT-FOR-LOG"
 	partner := &recordingPartner{}
-	eco := &recordingEco{sbom: []byte("sbom"), vex: vexFile{Data: publicVEX("CVE-2024-11111"), Name: "v.json"}}
+	eco := &recordingEco{
+		sbom: demoSBOM("1.0.0"),
+		vex:  pulpVEX("CVE-2024-11111"),
+		files: []jfrog_bridge.ArtifactFile{
+			{Name: "demo-1.0.0.jar", Data: []byte(jarBody)},
+			{Name: "demo-1.0.0.pom", Data: []byte(pomBody)},
+		},
+	}
 	in := remediatedInput()
 	in.Apply = false
 	in.Limit = 1
@@ -606,10 +631,72 @@ func TestApplyUnsetDoesNotDeliver(t *testing.T) {
 	assert.Empty(t, partner.calls)
 	assert.Equal(t, 1, eco.sbomCalls)
 	assert.Equal(t, 1, eco.vexCalls)
-	assert.Equal(t, 0, eco.artifactCalls)
-	assert.Equal(t, 0, eco.checksumCalls)
+	assert.Equal(t, 1, eco.artifactCalls)
+	assert.Equal(t, 1, eco.checksumCalls)
 	assert.Contains(t, buf.String(), `"release_count":1`)
 	assert.Contains(t, buf.String(), `"status":"dry-run"`)
+	assert.NotContains(t, buf.String(), jarBody)
+	assert.NotContains(t, buf.String(), pomBody)
+	var line map[string]any
+	for _, raw := range bytes.Split(bytes.TrimSpace(buf.Bytes()), []byte("\n")) {
+		var fields map[string]any
+		require.NoError(t, json.Unmarshal(raw, &fields))
+		if fields["status"] == "dry-run" {
+			line = fields
+		}
+	}
+	require.NotNil(t, line)
+	assert.Equal(t, []any{
+		"packages/maven/org.example/demo/1.0.0/demo-1.0.0.zip",
+		"vex/CVE-2024-11111-2026-01-02T03:04:05Z.bom.json",
+		"packages/maven/org.example/demo/1.0.0/demo-1.0.0.bom.json",
+	}, line["keys"])
+}
+
+func TestJFrogDryRunAssemblesArtifactoryKeys(t *testing.T) {
+	buf := captureLog(t)
+	versions := []versionRow{version("org.example", "demo", "1.0.0")}
+	advisories := []advisoryRow{advisory("org.example:demo", []string{"1.0.0"}, []string{"CVE-2024-11111"})}
+	partner := &recordingPartner{}
+	eco := &recordingEco{
+		sbom: demoSBOM("1.0.0"),
+		vex:  pulpVEX("CVE-2024-11111"),
+		files: []jfrog_bridge.ArtifactFile{
+			{Name: "demo-1.0.0.jar", Data: []byte("jar")},
+			{Name: "demo-1.0.0.pom", Data: []byte("pom")},
+		},
+	}
+	in := remediatedInput()
+	in.Partner = "jfrog"
+	in.Apply = false
+	in.Limit = 1
+	svc := loopServices(versions, advisories, localIndex{}, eco, partner)
+	svc.openHandler = func(string) (jfrog_bridge.PartnerHandler, error) {
+		t.Fatal("handler opened")
+		return nil, nil
+	}
+	err := execute(context.Background(), in, svc)
+	require.NoError(t, err)
+	assert.Empty(t, partner.calls)
+	assert.Equal(t, 1, eco.artifactCalls)
+	assert.Equal(t, 1, eco.checksumCalls)
+	assert.Contains(t, buf.String(), `"status":"dry-run"`)
+	var line map[string]any
+	for _, raw := range bytes.Split(bytes.TrimSpace(buf.Bytes()), []byte("\n")) {
+		var fields map[string]any
+		require.NoError(t, json.Unmarshal(raw, &fields))
+		if fields["status"] == "dry-run" {
+			line = fields
+		}
+	}
+	require.NotNil(t, line)
+	assert.Equal(t, []any{
+		"org/example/demo/1.0.0/demo-1.0.0.jar",
+		"org/example/demo/1.0.0/demo-1.0.0.pom",
+		"org/example/demo/1.0.0/sbom/demo-1.0.0.bom.json",
+		"org/example/demo/1.0.0/vex/demo-1.0.0.bom.json",
+		"org/example/demo/maven-metadata.xml",
+	}, line["keys"])
 }
 
 func TestValidatedDoesNotReadVEX(t *testing.T) {
@@ -718,14 +805,14 @@ func TestDirFlagsAreNotCloudEnv(t *testing.T) {
 	assert.Empty(t, in.Corrections)
 }
 
-func TestDocumentCheckReadsDocumentsOnly(t *testing.T) {
+func TestDryRunLimitCapsAssembledReleases(t *testing.T) {
 	versions := []versionRow{
 		version("org.example", "demo", "1.0.0"),
 		version("org.example", "demo", "2.0.0"),
 	}
 	advisories := []advisoryRow{advisory("org.example:demo", []string{"1.0.0", "2.0.0"}, []string{"CVE-2024-11111"})}
 	partner := &recordingPartner{}
-	eco := &recordingEco{sbom: []byte("sbom"), vex: vexFile{Data: publicVEX("CVE-2024-11111"), Name: "v.json"}}
+	eco := &recordingEco{sbom: demoSBOM("1.0.0"), vex: pulpVEX("CVE-2024-11111")}
 	in := remediatedInput()
 	in.Apply = false
 	in.Limit = 1
@@ -736,23 +823,34 @@ func TestDocumentCheckReadsDocumentsOnly(t *testing.T) {
 	}
 	err := execute(context.Background(), in, svc)
 	require.NoError(t, err)
-	assert.Equal(t, 2, eco.sbomCalls)
-	assert.Equal(t, 2, eco.vexCalls)
-	assert.Equal(t, 0, eco.artifactCalls)
-	assert.Equal(t, 0, eco.checksumCalls)
+	assert.Equal(t, 1, eco.sbomCalls)
+	assert.Equal(t, 1, eco.vexCalls)
+	assert.Equal(t, 1, eco.artifactCalls)
+	assert.Equal(t, 1, eco.checksumCalls)
 	assert.Empty(t, partner.calls)
 }
 
-func TestDocumentCheckMissingSBOMFails(t *testing.T) {
+func TestDryRunMissingSBOMSkipsAfterArtifactRead(t *testing.T) {
+	buf := captureLog(t)
 	versions := []versionRow{version("org.example", "demo", "1.0.0")}
 	advisories := []advisoryRow{advisory("org.example:demo", []string{"1.0.0"}, []string{"CVE-2024-11111"})}
-	eco := &recordingEco{vex: vexFile{Data: publicVEX("CVE-2024-11111"), Name: "v.json"}}
+	eco := &recordingEco{vex: pulpVEX("CVE-2024-11111")}
 	in := remediatedInput()
 	in.Apply = false
-	err := execute(context.Background(), in, loopServices(versions, advisories, localIndex{}, eco, &recordingPartner{}))
-	require.ErrorContains(t, err, "missing document")
-	assert.Equal(t, 0, eco.artifactCalls)
+	svc := loopServices(versions, advisories, localIndex{}, eco, &recordingPartner{})
+	svc.openHandler = func(string) (jfrog_bridge.PartnerHandler, error) {
+		t.Fatal("handler opened")
+		return nil, nil
+	}
+	err := execute(context.Background(), in, svc)
+	require.NoError(t, err)
+	assert.Equal(t, 1, eco.artifactCalls)
+	assert.Equal(t, 1, eco.checksumCalls)
 	assert.Equal(t, 1, eco.sbomCalls)
+	assert.Equal(t, 0, eco.vexCalls)
+	assert.Contains(t, buf.String(), `"status":"skipped"`)
+	assert.Contains(t, buf.String(), "missing SBOM")
+	assert.NotContains(t, buf.String(), `"status":"dry-run"`)
 }
 
 func TestDocumentCheckLocalMissDoesNotReadPulp(t *testing.T) {
@@ -765,21 +863,42 @@ func TestDocumentCheckLocalMissDoesNotReadPulp(t *testing.T) {
 	eco := &recordingEco{sbom: []byte("pulp-sbom"), vex: vexFile{Data: publicVEX("CVE-2024-11111"), Name: "pulp.json"}}
 	in := remediatedInput()
 	in.Apply = false
-	err := execute(context.Background(), in, loopServices(versions, advisories, local, eco, &recordingPartner{}))
-	require.ErrorContains(t, err, "missing document")
+	buf := captureLog(t)
+	svc := loopServices(versions, advisories, local, eco, &recordingPartner{})
+	svc.openHandler = func(string) (jfrog_bridge.PartnerHandler, error) {
+		t.Fatal("handler opened")
+		return nil, nil
+	}
+	err := execute(context.Background(), in, svc)
+	require.NoError(t, err)
 	assert.Equal(t, 0, eco.sbomCalls)
 	assert.Equal(t, 0, eco.vexCalls)
+	assert.Equal(t, 0, eco.artifactCalls)
+	assert.Equal(t, 0, eco.checksumCalls)
+	assert.Contains(t, buf.String(), `"status":"skipped"`)
+	assert.Contains(t, buf.String(), "missing VEX")
 }
 
-func TestDocumentCheckRejectsNonPublicVEX(t *testing.T) {
+func TestDryRunNonPublicVEXFailsAndContinues(t *testing.T) {
+	buf := captureLog(t)
 	versions := []versionRow{version("org.example", "demo", "1.0.0")}
 	advisories := []advisoryRow{advisory("org.example:demo", []string{"1.0.0"}, []string{"CVE-2024-11111"})}
 	eco := &recordingEco{sbom: []byte("sbom"), vex: vexFile{Data: publicVEX("LTWL-0001"), Name: "v.json"}}
 	in := remediatedInput()
 	in.Apply = false
-	err := execute(context.Background(), in, loopServices(versions, advisories, localIndex{}, eco, &recordingPartner{}))
-	require.ErrorContains(t, err, "non-public VEX id")
-	assert.Equal(t, 0, eco.artifactCalls)
+	svc := loopServices(versions, advisories, localIndex{}, eco, &recordingPartner{})
+	svc.openHandler = func(string) (jfrog_bridge.PartnerHandler, error) {
+		t.Fatal("handler opened")
+		return nil, nil
+	}
+	err := execute(context.Background(), in, svc)
+	require.NoError(t, err)
+	assert.Equal(t, 1, eco.artifactCalls)
+	assert.Equal(t, 1, eco.checksumCalls)
+	assert.Contains(t, buf.String(), `"status":"failed"`)
+	assert.Contains(t, buf.String(), "LTWL-0001")
+	assert.NotContains(t, buf.String(), `"status":"dry-run"`)
+	assert.NotContains(t, buf.String(), "parse SBOM")
 }
 
 func TestPresentObjectDoesNotStop(t *testing.T) {
