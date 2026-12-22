@@ -429,16 +429,6 @@ env:
         name: jira-ltwl-ui-bot-token
         key: token
         optional: true
-  - name: BRIDGE_BACKFILL_PARTNER
-    value: ${BRIDGE_BACKFILL_PARTNER}
-  - name: BRIDGE_BACKFILL_REPOSITORY
-    value: ${BRIDGE_BACKFILL_REPOSITORY}
-  - name: BRIDGE_BACKFILL_API_URL
-    value: ${BRIDGE_BACKFILL_API_URL}
-  - name: BRIDGE_BACKFILL_LIMIT
-    value: ${BRIDGE_BACKFILL_LIMIT}
-  - name: BRIDGE_BACKFILL_APPLY
-    value: ${BRIDGE_BACKFILL_APPLY}
   - name: EPEL_ORG_ID_SKIP
     value: ${EPEL_ORG_ID_SKIP}
   - name: OPTIONS_INTERNAL_USER
@@ -453,6 +443,19 @@ env:
     value: ${OPTIONS_LIGHTWELL_PACKAGE_IMPORT_FORCE_AT}
   - name: OPTIONS_LIGHTWELL_IGNORE_REPOS
     value: ${OPTIONS_LIGHTWELL_IGNORE_REPOS}
+
+# Only for the bridge-backfill job. The generator appends this list to the shared env for that job.
+env_bridge_backfill:
+  - name: BRIDGE_BACKFILL_PARTNER
+    value: ${BRIDGE_BACKFILL_PARTNER}
+  - name: BRIDGE_BACKFILL_REPOSITORY
+    value: ${BRIDGE_BACKFILL_REPOSITORY}
+  - name: BRIDGE_BACKFILL_API_URL
+    value: ${BRIDGE_BACKFILL_API_URL}
+  - name: BRIDGE_BACKFILL_LIMIT
+    value: ${BRIDGE_BACKFILL_LIMIT}
+  - name: BRIDGE_BACKFILL_APPLY
+    value: ${BRIDGE_BACKFILL_APPLY}
 
 # Only for transform-pulp-logs and hotfix-transform-pulp-logs-fix (reference floorist-bucket secret).
 env_transform_pulp_logs:

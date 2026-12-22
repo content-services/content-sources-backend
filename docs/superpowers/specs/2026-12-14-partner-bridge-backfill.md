@@ -74,7 +74,7 @@ One runner. The local command and the cloud job set the same inputs.
 | Apply | `true` calls `Deliver`. Apply unset assembles through `Assemble` and does not transmit |
 | Out | Optional directory. Write the partner object keys here and do not open the partner client |
 
-The cloud job uses environment variables: `BRIDGE_BACKFILL_PARTNER`, `BRIDGE_BACKFILL_REPOSITORY`, `BRIDGE_BACKFILL_API_URL`, `BRIDGE_BACKFILL_LIMIT`, `BRIDGE_BACKFILL_APPLY`. The cloud job leaves the local directories empty. A local command passes `--dir` and `--corrections`.
+The cloud job uses environment variables: `BRIDGE_BACKFILL_PARTNER`, `BRIDGE_BACKFILL_REPOSITORY`, `BRIDGE_BACKFILL_API_URL`, `BRIDGE_BACKFILL_LIMIT`, `BRIDGE_BACKFILL_APPLY`. Those five variables are in `env_bridge_backfill`. The generator adds them only to this job. The cloud job leaves the local directories empty. A local command passes `--dir` and `--corrections`.
 
 Add an unscheduled job to `deployments/build/deployment.template.yaml`, the same shape as `sync-lightwell-advisories-force`. Then run `make deployment-generate`.
 
@@ -90,7 +90,7 @@ Add an unscheduled job to `deployments/build/deployment.template.yaml`, the same
     command:
       - /jobs
       - bridge-backfill
-    env:{{ENV_VARS}}
+    env:{{ENV_JOB_BRIDGE_BACKFILL}}
 ```
 
 No cron. A person starts the job from the cloud console. `Forbid` keeps two runs from overlapping. `/jobs` already loads config, logging, and the database. This job does not query the database.

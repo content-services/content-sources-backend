@@ -3,8 +3,10 @@
 Template processor for content-sources-backend deployment.yaml.
 
 Reads deployment.template.yaml and env-variables.yaml.
-Replaces {{ENV_VARS}} with the main env list; {{ENV_JOB_TRANSFORM_PULP_LOGS}} with env + env_transform_pulp_logs
-(used only for transform-pulp-logs and hotfix-transform-pulp-logs-fix). Writes deployment.yaml.
+Replaces {{ENV_VARS}} with the main env list.
+{{ENV_JOB_BRIDGE_BACKFILL}} is that list plus env_bridge_backfill, for the bridge-backfill job.
+{{ENV_JOB_TRANSFORM_PULP_LOGS}} is that list plus env_transform_pulp_logs, for the pulp log jobs.
+Writes deployment.yaml.
 """
 
 import os
@@ -40,12 +42,17 @@ def format_env_vars(indent_levels, env_vars: List[Dict[str, Any]]) -> str:
 
 
 def process_template(template_content: str, env_data: Dict[str, Any]) -> str:
-    """Replace {{ENV_VARS}} with env list; {{ENV_JOB_TRANSFORM_PULP_LOGS}} with env + env_transform_pulp_logs."""
+    """Replace env placeholders. Job placeholders append that job's extra list to the shared env list."""
     env_list = env_data.get("env") or []
+    backfill_extra = env_data.get("env_bridge_backfill") or []
     transform_extra = env_data.get("env_transform_pulp_logs") or []
     param_list = env_data.get("parameters")
     result = template_content
     result = result.replace("{{ENV_VARS}}", "\n" + format_env_vars(7, env_list) if env_list else "")
+    result = result.replace(
+        "{{ENV_JOB_BRIDGE_BACKFILL}}",
+        "\n" + format_env_vars(7, env_list + backfill_extra) if (env_list or backfill_extra) else "",
+    )
     result = result.replace(
         "{{ENV_JOB_TRANSFORM_PULP_LOGS}}",
         "\n" + format_env_vars(7, env_list + transform_extra) if (env_list or transform_extra) else "",

@@ -298,7 +298,7 @@ objects:
             command:
               - /jobs
               - bridge-backfill
-            env:{{ENV_VARS}}
+            env:{{ENV_JOB_BRIDGE_BACKFILL}}
 
         - name: import-lightwell-packages
           schedule: ${IMPORT_LIGHTWELL_PACKAGES_CRON_JOB}

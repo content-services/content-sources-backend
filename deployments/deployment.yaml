@@ -518,16 +518,6 @@ objects:
                     name: jira-ltwl-ui-bot-token
                     key: token
                     optional: true
-              - name: BRIDGE_BACKFILL_PARTNER
-                value: ${BRIDGE_BACKFILL_PARTNER}
-              - name: BRIDGE_BACKFILL_REPOSITORY
-                value: ${BRIDGE_BACKFILL_REPOSITORY}
-              - name: BRIDGE_BACKFILL_API_URL
-                value: ${BRIDGE_BACKFILL_API_URL}
-              - name: BRIDGE_BACKFILL_LIMIT
-                value: ${BRIDGE_BACKFILL_LIMIT}
-              - name: BRIDGE_BACKFILL_APPLY
-                value: ${BRIDGE_BACKFILL_APPLY}
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -1031,16 +1021,6 @@ objects:
                     name: jira-ltwl-ui-bot-token
                     key: token
                     optional: true
-              - name: BRIDGE_BACKFILL_PARTNER
-                value: ${BRIDGE_BACKFILL_PARTNER}
-              - name: BRIDGE_BACKFILL_REPOSITORY
-                value: ${BRIDGE_BACKFILL_REPOSITORY}
-              - name: BRIDGE_BACKFILL_API_URL
-                value: ${BRIDGE_BACKFILL_API_URL}
-              - name: BRIDGE_BACKFILL_LIMIT
-                value: ${BRIDGE_BACKFILL_LIMIT}
-              - name: BRIDGE_BACKFILL_APPLY
-                value: ${BRIDGE_BACKFILL_APPLY}
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -1510,16 +1490,6 @@ objects:
                     name: jira-ltwl-ui-bot-token
                     key: token
                     optional: true
-              - name: BRIDGE_BACKFILL_PARTNER
-                value: ${BRIDGE_BACKFILL_PARTNER}
-              - name: BRIDGE_BACKFILL_REPOSITORY
-                value: ${BRIDGE_BACKFILL_REPOSITORY}
-              - name: BRIDGE_BACKFILL_API_URL
-                value: ${BRIDGE_BACKFILL_API_URL}
-              - name: BRIDGE_BACKFILL_LIMIT
-                value: ${BRIDGE_BACKFILL_LIMIT}
-              - name: BRIDGE_BACKFILL_APPLY
-                value: ${BRIDGE_BACKFILL_APPLY}
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -1977,16 +1947,6 @@ objects:
                     name: jira-ltwl-ui-bot-token
                     key: token
                     optional: true
-              - name: BRIDGE_BACKFILL_PARTNER
-                value: ${BRIDGE_BACKFILL_PARTNER}
-              - name: BRIDGE_BACKFILL_REPOSITORY
-                value: ${BRIDGE_BACKFILL_REPOSITORY}
-              - name: BRIDGE_BACKFILL_API_URL
-                value: ${BRIDGE_BACKFILL_API_URL}
-              - name: BRIDGE_BACKFILL_LIMIT
-                value: ${BRIDGE_BACKFILL_LIMIT}
-              - name: BRIDGE_BACKFILL_APPLY
-                value: ${BRIDGE_BACKFILL_APPLY}
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -2447,16 +2407,6 @@ objects:
                     name: jira-ltwl-ui-bot-token
                     key: token
                     optional: true
-              - name: BRIDGE_BACKFILL_PARTNER
-                value: ${BRIDGE_BACKFILL_PARTNER}
-              - name: BRIDGE_BACKFILL_REPOSITORY
-                value: ${BRIDGE_BACKFILL_REPOSITORY}
-              - name: BRIDGE_BACKFILL_API_URL
-                value: ${BRIDGE_BACKFILL_API_URL}
-              - name: BRIDGE_BACKFILL_LIMIT
-                value: ${BRIDGE_BACKFILL_LIMIT}
-              - name: BRIDGE_BACKFILL_APPLY
-                value: ${BRIDGE_BACKFILL_APPLY}
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -2918,16 +2868,6 @@ objects:
                     name: jira-ltwl-ui-bot-token
                     key: token
                     optional: true
-              - name: BRIDGE_BACKFILL_PARTNER
-                value: ${BRIDGE_BACKFILL_PARTNER}
-              - name: BRIDGE_BACKFILL_REPOSITORY
-                value: ${BRIDGE_BACKFILL_REPOSITORY}
-              - name: BRIDGE_BACKFILL_API_URL
-                value: ${BRIDGE_BACKFILL_API_URL}
-              - name: BRIDGE_BACKFILL_LIMIT
-                value: ${BRIDGE_BACKFILL_LIMIT}
-              - name: BRIDGE_BACKFILL_APPLY
-                value: ${BRIDGE_BACKFILL_APPLY}
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -3391,16 +3331,6 @@ objects:
                     name: jira-ltwl-ui-bot-token
                     key: token
                     optional: true
-              - name: BRIDGE_BACKFILL_PARTNER
-                value: ${BRIDGE_BACKFILL_PARTNER}
-              - name: BRIDGE_BACKFILL_REPOSITORY
-                value: ${BRIDGE_BACKFILL_REPOSITORY}
-              - name: BRIDGE_BACKFILL_API_URL
-                value: ${BRIDGE_BACKFILL_API_URL}
-              - name: BRIDGE_BACKFILL_LIMIT
-                value: ${BRIDGE_BACKFILL_LIMIT}
-              - name: BRIDGE_BACKFILL_APPLY
-                value: ${BRIDGE_BACKFILL_APPLY}
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -3862,16 +3792,6 @@ objects:
                     name: jira-ltwl-ui-bot-token
                     key: token
                     optional: true
-              - name: BRIDGE_BACKFILL_PARTNER
-                value: ${BRIDGE_BACKFILL_PARTNER}
-              - name: BRIDGE_BACKFILL_REPOSITORY
-                value: ${BRIDGE_BACKFILL_REPOSITORY}
-              - name: BRIDGE_BACKFILL_API_URL
-                value: ${BRIDGE_BACKFILL_API_URL}
-              - name: BRIDGE_BACKFILL_LIMIT
-                value: ${BRIDGE_BACKFILL_LIMIT}
-              - name: BRIDGE_BACKFILL_APPLY
-                value: ${BRIDGE_BACKFILL_APPLY}
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -4330,16 +4250,6 @@ objects:
                     name: jira-ltwl-ui-bot-token
                     key: token
                     optional: true
-              - name: BRIDGE_BACKFILL_PARTNER
-                value: ${BRIDGE_BACKFILL_PARTNER}
-              - name: BRIDGE_BACKFILL_REPOSITORY
-                value: ${BRIDGE_BACKFILL_REPOSITORY}
-              - name: BRIDGE_BACKFILL_API_URL
-                value: ${BRIDGE_BACKFILL_API_URL}
-              - name: BRIDGE_BACKFILL_LIMIT
-                value: ${BRIDGE_BACKFILL_LIMIT}
-              - name: BRIDGE_BACKFILL_APPLY
-                value: ${BRIDGE_BACKFILL_APPLY}
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -4796,16 +4706,6 @@ objects:
                     name: jira-ltwl-ui-bot-token
                     key: token
                     optional: true
-              - name: BRIDGE_BACKFILL_PARTNER
-                value: ${BRIDGE_BACKFILL_PARTNER}
-              - name: BRIDGE_BACKFILL_REPOSITORY
-                value: ${BRIDGE_BACKFILL_REPOSITORY}
-              - name: BRIDGE_BACKFILL_API_URL
-                value: ${BRIDGE_BACKFILL_API_URL}
-              - name: BRIDGE_BACKFILL_LIMIT
-                value: ${BRIDGE_BACKFILL_LIMIT}
-              - name: BRIDGE_BACKFILL_APPLY
-                value: ${BRIDGE_BACKFILL_APPLY}
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -5262,16 +5162,6 @@ objects:
                     name: jira-ltwl-ui-bot-token
                     key: token
                     optional: true
-              - name: BRIDGE_BACKFILL_PARTNER
-                value: ${BRIDGE_BACKFILL_PARTNER}
-              - name: BRIDGE_BACKFILL_REPOSITORY
-                value: ${BRIDGE_BACKFILL_REPOSITORY}
-              - name: BRIDGE_BACKFILL_API_URL
-                value: ${BRIDGE_BACKFILL_API_URL}
-              - name: BRIDGE_BACKFILL_LIMIT
-                value: ${BRIDGE_BACKFILL_LIMIT}
-              - name: BRIDGE_BACKFILL_APPLY
-                value: ${BRIDGE_BACKFILL_APPLY}
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -5286,6 +5176,16 @@ objects:
                 value: ${OPTIONS_LIGHTWELL_PACKAGE_IMPORT_FORCE_AT}
               - name: OPTIONS_LIGHTWELL_IGNORE_REPOS
                 value: ${OPTIONS_LIGHTWELL_IGNORE_REPOS}
+              - name: BRIDGE_BACKFILL_PARTNER
+                value: ${BRIDGE_BACKFILL_PARTNER}
+              - name: BRIDGE_BACKFILL_REPOSITORY
+                value: ${BRIDGE_BACKFILL_REPOSITORY}
+              - name: BRIDGE_BACKFILL_API_URL
+                value: ${BRIDGE_BACKFILL_API_URL}
+              - name: BRIDGE_BACKFILL_LIMIT
+                value: ${BRIDGE_BACKFILL_LIMIT}
+              - name: BRIDGE_BACKFILL_APPLY
+                value: ${BRIDGE_BACKFILL_APPLY}
 
         - name: import-lightwell-packages
           schedule: ${IMPORT_LIGHTWELL_PACKAGES_CRON_JOB}
@@ -5730,16 +5630,6 @@ objects:
                     name: jira-ltwl-ui-bot-token
                     key: token
                     optional: true
-              - name: BRIDGE_BACKFILL_PARTNER
-                value: ${BRIDGE_BACKFILL_PARTNER}
-              - name: BRIDGE_BACKFILL_REPOSITORY
-                value: ${BRIDGE_BACKFILL_REPOSITORY}
-              - name: BRIDGE_BACKFILL_API_URL
-                value: ${BRIDGE_BACKFILL_API_URL}
-              - name: BRIDGE_BACKFILL_LIMIT
-                value: ${BRIDGE_BACKFILL_LIMIT}
-              - name: BRIDGE_BACKFILL_APPLY
-                value: ${BRIDGE_BACKFILL_APPLY}
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -6198,16 +6088,6 @@ objects:
                     name: jira-ltwl-ui-bot-token
                     key: token
                     optional: true
-              - name: BRIDGE_BACKFILL_PARTNER
-                value: ${BRIDGE_BACKFILL_PARTNER}
-              - name: BRIDGE_BACKFILL_REPOSITORY
-                value: ${BRIDGE_BACKFILL_REPOSITORY}
-              - name: BRIDGE_BACKFILL_API_URL
-                value: ${BRIDGE_BACKFILL_API_URL}
-              - name: BRIDGE_BACKFILL_LIMIT
-                value: ${BRIDGE_BACKFILL_LIMIT}
-              - name: BRIDGE_BACKFILL_APPLY
-                value: ${BRIDGE_BACKFILL_APPLY}
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -6666,16 +6546,6 @@ objects:
                     name: jira-ltwl-ui-bot-token
                     key: token
                     optional: true
-              - name: BRIDGE_BACKFILL_PARTNER
-                value: ${BRIDGE_BACKFILL_PARTNER}
-              - name: BRIDGE_BACKFILL_REPOSITORY
-                value: ${BRIDGE_BACKFILL_REPOSITORY}
-              - name: BRIDGE_BACKFILL_API_URL
-                value: ${BRIDGE_BACKFILL_API_URL}
-              - name: BRIDGE_BACKFILL_LIMIT
-                value: ${BRIDGE_BACKFILL_LIMIT}
-              - name: BRIDGE_BACKFILL_APPLY
-                value: ${BRIDGE_BACKFILL_APPLY}
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -7134,16 +7004,6 @@ objects:
                     name: jira-ltwl-ui-bot-token
                     key: token
                     optional: true
-              - name: BRIDGE_BACKFILL_PARTNER
-                value: ${BRIDGE_BACKFILL_PARTNER}
-              - name: BRIDGE_BACKFILL_REPOSITORY
-                value: ${BRIDGE_BACKFILL_REPOSITORY}
-              - name: BRIDGE_BACKFILL_API_URL
-                value: ${BRIDGE_BACKFILL_API_URL}
-              - name: BRIDGE_BACKFILL_LIMIT
-                value: ${BRIDGE_BACKFILL_LIMIT}
-              - name: BRIDGE_BACKFILL_APPLY
-                value: ${BRIDGE_BACKFILL_APPLY}
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -7625,16 +7485,6 @@ objects:
                     name: jira-ltwl-ui-bot-token
                     key: token
                     optional: true
-              - name: BRIDGE_BACKFILL_PARTNER
-                value: ${BRIDGE_BACKFILL_PARTNER}
-              - name: BRIDGE_BACKFILL_REPOSITORY
-                value: ${BRIDGE_BACKFILL_REPOSITORY}
-              - name: BRIDGE_BACKFILL_API_URL
-                value: ${BRIDGE_BACKFILL_API_URL}
-              - name: BRIDGE_BACKFILL_LIMIT
-                value: ${BRIDGE_BACKFILL_LIMIT}
-              - name: BRIDGE_BACKFILL_APPLY
-                value: ${BRIDGE_BACKFILL_APPLY}
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -8094,16 +7944,6 @@ objects:
                     name: jira-ltwl-ui-bot-token
                     key: token
                     optional: true
-              - name: BRIDGE_BACKFILL_PARTNER
-                value: ${BRIDGE_BACKFILL_PARTNER}
-              - name: BRIDGE_BACKFILL_REPOSITORY
-                value: ${BRIDGE_BACKFILL_REPOSITORY}
-              - name: BRIDGE_BACKFILL_API_URL
-                value: ${BRIDGE_BACKFILL_API_URL}
-              - name: BRIDGE_BACKFILL_LIMIT
-                value: ${BRIDGE_BACKFILL_LIMIT}
-              - name: BRIDGE_BACKFILL_APPLY
-                value: ${BRIDGE_BACKFILL_APPLY}
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -8580,16 +8420,6 @@ objects:
                     name: jira-ltwl-ui-bot-token
                     key: token
                     optional: true
-              - name: BRIDGE_BACKFILL_PARTNER
-                value: ${BRIDGE_BACKFILL_PARTNER}
-              - name: BRIDGE_BACKFILL_REPOSITORY
-                value: ${BRIDGE_BACKFILL_REPOSITORY}
-              - name: BRIDGE_BACKFILL_API_URL
-                value: ${BRIDGE_BACKFILL_API_URL}
-              - name: BRIDGE_BACKFILL_LIMIT
-                value: ${BRIDGE_BACKFILL_LIMIT}
-              - name: BRIDGE_BACKFILL_APPLY
-                value: ${BRIDGE_BACKFILL_APPLY}
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -9045,16 +8875,6 @@ objects:
                     name: jira-ltwl-ui-bot-token
                     key: token
                     optional: true
-              - name: BRIDGE_BACKFILL_PARTNER
-                value: ${BRIDGE_BACKFILL_PARTNER}
-              - name: BRIDGE_BACKFILL_REPOSITORY
-                value: ${BRIDGE_BACKFILL_REPOSITORY}
-              - name: BRIDGE_BACKFILL_API_URL
-                value: ${BRIDGE_BACKFILL_API_URL}
-              - name: BRIDGE_BACKFILL_LIMIT
-                value: ${BRIDGE_BACKFILL_LIMIT}
-              - name: BRIDGE_BACKFILL_APPLY
-                value: ${BRIDGE_BACKFILL_APPLY}
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -9510,16 +9330,6 @@ objects:
                     name: jira-ltwl-ui-bot-token
                     key: token
                     optional: true
-              - name: BRIDGE_BACKFILL_PARTNER
-                value: ${BRIDGE_BACKFILL_PARTNER}
-              - name: BRIDGE_BACKFILL_REPOSITORY
-                value: ${BRIDGE_BACKFILL_REPOSITORY}
-              - name: BRIDGE_BACKFILL_API_URL
-                value: ${BRIDGE_BACKFILL_API_URL}
-              - name: BRIDGE_BACKFILL_LIMIT
-                value: ${BRIDGE_BACKFILL_LIMIT}
-              - name: BRIDGE_BACKFILL_APPLY
-                value: ${BRIDGE_BACKFILL_APPLY}
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -9975,16 +9785,6 @@ objects:
                     name: jira-ltwl-ui-bot-token
                     key: token
                     optional: true
-              - name: BRIDGE_BACKFILL_PARTNER
-                value: ${BRIDGE_BACKFILL_PARTNER}
-              - name: BRIDGE_BACKFILL_REPOSITORY
-                value: ${BRIDGE_BACKFILL_REPOSITORY}
-              - name: BRIDGE_BACKFILL_API_URL
-                value: ${BRIDGE_BACKFILL_API_URL}
-              - name: BRIDGE_BACKFILL_LIMIT
-                value: ${BRIDGE_BACKFILL_LIMIT}
-              - name: BRIDGE_BACKFILL_APPLY
-                value: ${BRIDGE_BACKFILL_APPLY}
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -10440,16 +10240,6 @@ objects:
                     name: jira-ltwl-ui-bot-token
                     key: token
                     optional: true
-              - name: BRIDGE_BACKFILL_PARTNER
-                value: ${BRIDGE_BACKFILL_PARTNER}
-              - name: BRIDGE_BACKFILL_REPOSITORY
-                value: ${BRIDGE_BACKFILL_REPOSITORY}
-              - name: BRIDGE_BACKFILL_API_URL
-                value: ${BRIDGE_BACKFILL_API_URL}
-              - name: BRIDGE_BACKFILL_LIMIT
-                value: ${BRIDGE_BACKFILL_LIMIT}
-              - name: BRIDGE_BACKFILL_APPLY
-                value: ${BRIDGE_BACKFILL_APPLY}
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -10905,16 +10695,6 @@ objects:
                     name: jira-ltwl-ui-bot-token
                     key: token
                     optional: true
-              - name: BRIDGE_BACKFILL_PARTNER
-                value: ${BRIDGE_BACKFILL_PARTNER}
-              - name: BRIDGE_BACKFILL_REPOSITORY
-                value: ${BRIDGE_BACKFILL_REPOSITORY}
-              - name: BRIDGE_BACKFILL_API_URL
-                value: ${BRIDGE_BACKFILL_API_URL}
-              - name: BRIDGE_BACKFILL_LIMIT
-                value: ${BRIDGE_BACKFILL_LIMIT}
-              - name: BRIDGE_BACKFILL_APPLY
-                value: ${BRIDGE_BACKFILL_APPLY}
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -11370,16 +11150,6 @@ objects:
                     name: jira-ltwl-ui-bot-token
                     key: token
                     optional: true
-              - name: BRIDGE_BACKFILL_PARTNER
-                value: ${BRIDGE_BACKFILL_PARTNER}
-              - name: BRIDGE_BACKFILL_REPOSITORY
-                value: ${BRIDGE_BACKFILL_REPOSITORY}
-              - name: BRIDGE_BACKFILL_API_URL
-                value: ${BRIDGE_BACKFILL_API_URL}
-              - name: BRIDGE_BACKFILL_LIMIT
-                value: ${BRIDGE_BACKFILL_LIMIT}
-              - name: BRIDGE_BACKFILL_APPLY
-                value: ${BRIDGE_BACKFILL_APPLY}
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -11835,16 +11605,6 @@ objects:
                     name: jira-ltwl-ui-bot-token
                     key: token
                     optional: true
-              - name: BRIDGE_BACKFILL_PARTNER
-                value: ${BRIDGE_BACKFILL_PARTNER}
-              - name: BRIDGE_BACKFILL_REPOSITORY
-                value: ${BRIDGE_BACKFILL_REPOSITORY}
-              - name: BRIDGE_BACKFILL_API_URL
-                value: ${BRIDGE_BACKFILL_API_URL}
-              - name: BRIDGE_BACKFILL_LIMIT
-                value: ${BRIDGE_BACKFILL_LIMIT}
-              - name: BRIDGE_BACKFILL_APPLY
-                value: ${BRIDGE_BACKFILL_APPLY}
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -12300,16 +12060,6 @@ objects:
                     name: jira-ltwl-ui-bot-token
                     key: token
                     optional: true
-              - name: BRIDGE_BACKFILL_PARTNER
-                value: ${BRIDGE_BACKFILL_PARTNER}
-              - name: BRIDGE_BACKFILL_REPOSITORY
-                value: ${BRIDGE_BACKFILL_REPOSITORY}
-              - name: BRIDGE_BACKFILL_API_URL
-                value: ${BRIDGE_BACKFILL_API_URL}
-              - name: BRIDGE_BACKFILL_LIMIT
-                value: ${BRIDGE_BACKFILL_LIMIT}
-              - name: BRIDGE_BACKFILL_APPLY
-                value: ${BRIDGE_BACKFILL_APPLY}
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -12765,16 +12515,6 @@ objects:
                     name: jira-ltwl-ui-bot-token
                     key: token
                     optional: true
-              - name: BRIDGE_BACKFILL_PARTNER
-                value: ${BRIDGE_BACKFILL_PARTNER}
-              - name: BRIDGE_BACKFILL_REPOSITORY
-                value: ${BRIDGE_BACKFILL_REPOSITORY}
-              - name: BRIDGE_BACKFILL_API_URL
-                value: ${BRIDGE_BACKFILL_API_URL}
-              - name: BRIDGE_BACKFILL_LIMIT
-                value: ${BRIDGE_BACKFILL_LIMIT}
-              - name: BRIDGE_BACKFILL_APPLY
-                value: ${BRIDGE_BACKFILL_APPLY}
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -13230,16 +12970,6 @@ objects:
                     name: jira-ltwl-ui-bot-token
                     key: token
                     optional: true
-              - name: BRIDGE_BACKFILL_PARTNER
-                value: ${BRIDGE_BACKFILL_PARTNER}
-              - name: BRIDGE_BACKFILL_REPOSITORY
-                value: ${BRIDGE_BACKFILL_REPOSITORY}
-              - name: BRIDGE_BACKFILL_API_URL
-                value: ${BRIDGE_BACKFILL_API_URL}
-              - name: BRIDGE_BACKFILL_LIMIT
-                value: ${BRIDGE_BACKFILL_LIMIT}
-              - name: BRIDGE_BACKFILL_APPLY
-                value: ${BRIDGE_BACKFILL_APPLY}
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -13695,16 +13425,6 @@ objects:
                     name: jira-ltwl-ui-bot-token
                     key: token
                     optional: true
-              - name: BRIDGE_BACKFILL_PARTNER
-                value: ${BRIDGE_BACKFILL_PARTNER}
-              - name: BRIDGE_BACKFILL_REPOSITORY
-                value: ${BRIDGE_BACKFILL_REPOSITORY}
-              - name: BRIDGE_BACKFILL_API_URL
-                value: ${BRIDGE_BACKFILL_API_URL}
-              - name: BRIDGE_BACKFILL_LIMIT
-                value: ${BRIDGE_BACKFILL_LIMIT}
-              - name: BRIDGE_BACKFILL_APPLY
-                value: ${BRIDGE_BACKFILL_APPLY}
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
@@ -14160,16 +13880,6 @@ objects:
                     name: jira-ltwl-ui-bot-token
                     key: token
                     optional: true
-              - name: BRIDGE_BACKFILL_PARTNER
-                value: ${BRIDGE_BACKFILL_PARTNER}
-              - name: BRIDGE_BACKFILL_REPOSITORY
-                value: ${BRIDGE_BACKFILL_REPOSITORY}
-              - name: BRIDGE_BACKFILL_API_URL
-                value: ${BRIDGE_BACKFILL_API_URL}
-              - name: BRIDGE_BACKFILL_LIMIT
-                value: ${BRIDGE_BACKFILL_LIMIT}
-              - name: BRIDGE_BACKFILL_APPLY
-                value: ${BRIDGE_BACKFILL_APPLY}
               - name: EPEL_ORG_ID_SKIP
                 value: ${EPEL_ORG_ID_SKIP}
               - name: OPTIONS_INTERNAL_USER
