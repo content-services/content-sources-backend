@@ -75,7 +75,7 @@ func GetDaoRegistry(db *gorm.DB) *DaoRegistry {
 		TaskInfo:     taskInfoDaoImpl{db: db},
 		AdminTask:    adminTaskInfoDaoImpl{db: db, pulpClient: pulp_client.GetGlobalPulpClient()},
 		Domain:       domainDaoImpl{db: db, pulpClient: pulp_client.GetGlobalPulpClient(), cpClient: candlepin_client.NewCandlepinClient()},
-		PackageGroup: packageGroupDaoImpl{db: db},
+		PackageGroup: packageGroupDaoImpl{db: db, pulpClient: pulp_client.GetPulpClientWithDomain("")},
 		Environment:  environmentDaoImpl{db: db},
 		Template: templateDaoImpl{
 			db:         db,
