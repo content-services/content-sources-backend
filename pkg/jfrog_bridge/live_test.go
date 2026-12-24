@@ -12,38 +12,33 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestLocalPublish_SpringCore runs the full pipeline against the JFrog
-// Catalog Artifactory configured in jfrog_bridge (catalog_url, catalog_repo,
-// catalog_token), using local testdata for the registry (JAR, POM, OSV) plus a
-// test SBOM, signature, and VEX document.
+// TestLocalPublish_JSoup runs the full pipeline against the JFrog Catalog
+// Artifactory configured in jfrog_bridge (catalog_url, catalog_repo,
+// catalog_token), using the LWLP-7291 jsoup example (canonical SBOM, VEX and
+// OSV record in testdata/jfrog_docs) plus a local jsoup JAR.
 //
 // Prerequisites:
 //   - jfrog_bridge.catalog_token set in config.yaml (or the
 //     JFROG_BRIDGE_CATALOG_TOKEN env var, which overrides it)
-//   - testdata fixtures in place (JAR, POM, OSV)
+//   - testdata/registry/org/jsoup/jsoup/1.7.2.rhlw-00003/jsoup-1.7.2.rhlw-00003.jar
 //
 // Run:
 //
-//	go test -tags integration ./pkg/jfrog_bridge/ -run TestLocalPublish_SpringCore -v
-func TestLocalPublish_SpringCore(t *testing.T) {
+//	go test -tags integration ./pkg/jfrog_bridge/ -run TestLocalPublish_JSoup -v
+func TestLocalPublish_JSoup(t *testing.T) {
 	cfg := jfrogLiveConfig(t)
 
-	jarPath := testdataPath("registry", "org", "springframework",
-		"spring-core", "5.3.18.rhlw-00003", "spring-core-5.3.18.rhlw-00003.jar")
+	jarPath := testdataPath("registry", "org", "jsoup", "jsoup", "1.7.2.rhlw-00003", "jsoup-1.7.2.rhlw-00003.jar")
 	if _, err := os.Stat(jarPath); os.IsNotExist(err) {
 		t.Skip("JAR fixture not found; skipping")
 	}
 	jarData, err := os.ReadFile(jarPath)
 	require.NoError(t, err)
 
-	pomData, err := os.ReadFile(testdataPath("registry", "org", "springframework",
-		"spring-core", "5.3.18.rhlw-00003", "spring-core-5.3.18.rhlw-00003.pom"))
-	require.NoError(t, err)
-
-	registryServer := httptest.NewServer(pipelineRegistryHandler(jarData, pomData, testSBOMBody, testASCBody))
+	registryServer := httptest.NewServer(pipelineRegistryHandler(jarData, []byte("<project/>"), readJFrogDocsFixture(t, "jsoup", "sbom.bom.json"), testASCBody))
 	defer registryServer.Close()
 
-	osvServer := httptest.NewServer(pipelineOSVHandler())
+	osvServer := httptest.NewServer(jsoupOSVHandler(t))
 	defer osvServer.Close()
 
 	registry := &httpRegistryClient{
@@ -55,26 +50,18 @@ func TestLocalPublish_SpringCore(t *testing.T) {
 	}
 
 	jfrog := newJFrogClient(cfg)
-	handler := newJFrogHandler(registry, jfrog, "")
+	handler := newJFrogHandler(registry, jfrog, testRepositoryBase, testVEXBase)
 
-	rem := Remediation{
-		GroupID:     "org.springframework",
-		ArtifactID:  "spring-core",
-		Version:     "5.3.18.rhlw-00003",
-		BaseVersion: "5.3.18",
-		CVEsFixed:   []string{"CVE-2025-41249"},
-	}
-
-	t.Log("pipeline: fetch(local testdata) -> SBOM+VEX -> upload(JFrog) -> verify")
-	err = handler.Process(context.Background(), rem)
+	t.Log("pipeline: fetch(local testdata) -> JFrog SBOM + CSAF VEX -> upload(JFrog) -> verify")
+	err = handler.Process(context.Background(), jsoupRemediation())
 	require.NoError(t, err)
 
 	t.Log("pipeline completed")
-	t.Log("verify at: " + jfrogCatalogUIURL(cfg, "org/springframework/spring-core/5.3.18.rhlw-00003"))
+	t.Log("verify at: " + jfrogCatalogUIURL(cfg, "org/jsoup/jsoup/1.7.2.rhlw-00003"))
 }
 
 // TestLivePublish_SpringCore runs the full end-to-end pipeline: fetches
-// JAR, POM, SBOM, SBOM signature, OSV records, and VEX from the real
+// JAR, POM, SBOM, OSV records, and VEX from the real
 // Lightwell registry on packages.redhat.com, then uploads to the JFrog
 // Catalog Artifactory configured in jfrog_bridge.
 //
@@ -96,7 +83,7 @@ func TestLivePublish_SpringCore(t *testing.T) {
 
 	registry := newRegistryClient(cfg.registryConfig)
 	jfrog := newJFrogClient(cfg)
-	handler := newJFrogHandler(registry, jfrog, "")
+	handler := newJFrogHandler(registry, jfrog, cfg.RegistryURL, cfg.RegistryVEXURL)
 
 	rem := Remediation{
 		GroupID:     "org.springframework",
@@ -106,7 +93,7 @@ func TestLivePublish_SpringCore(t *testing.T) {
 		CVEsFixed:   []string{"CVE-2025-41249"},
 	}
 
-	t.Log("pipeline: fetch(packages.redhat.com) -> SBOM+VEX -> upload(JFrog) -> verify")
+	t.Log("pipeline: fetch(packages.redhat.com) -> JFrog SBOM + CSAF VEX -> upload(JFrog) -> verify")
 	err := handler.Process(context.Background(), rem)
 	require.NoError(t, err)
 

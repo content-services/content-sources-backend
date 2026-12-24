@@ -212,6 +212,7 @@ func echoContextWithBridge(c echo.Context, bh *BridgeHandler) echo.Context {
 type fakeRegistry struct {
 	jar, pom, sbom, asc []byte
 	vex                 VEXDocument
+	vexRevisions        []VEXDocument
 	vexSerial           string
 	vexCVEs             []string
 	vexSBOMTime         time.Time
@@ -251,6 +252,17 @@ func (f *fakeRegistry) FetchVEX(_ context.Context, cveIDs []string, _, _, _, ser
 	f.vexCVEs = cveIDs
 	f.vexSBOMTime = sbomTime
 	return f.vex, nil
+}
+
+// FetchVEXRevisions returns vexRevisions when set, otherwise the single vex.
+func (f *fakeRegistry) FetchVEXRevisions(_ context.Context, cveIDs []string, _, _, _, serialNumber string, sbomTime time.Time) ([]VEXDocument, error) {
+	f.vexSerial = serialNumber
+	f.vexCVEs = cveIDs
+	f.vexSBOMTime = sbomTime
+	if f.vexRevisions != nil {
+		return f.vexRevisions, nil
+	}
+	return []VEXDocument{f.vex}, nil
 }
 
 func (f *fakeRegistry) Ping(_ context.Context) error { return nil }
