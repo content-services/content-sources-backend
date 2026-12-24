@@ -3,6 +3,7 @@ package backfill
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -47,7 +48,7 @@ func Run(ctx context.Context, in Input) error {
 	return execute(ctx, in, defaultServices(in))
 }
 
-func execute(ctx context.Context, in Input, svc services) error {
+func execute(ctx context.Context, in Input, svc services) (err error) {
 	if in.APIURL == "" {
 		in.APIURL = defaultAPIURL
 	}
@@ -73,6 +74,19 @@ func execute(ctx context.Context, in Input, svc services) error {
 	rule, ok := channelRules[row.Channel]
 	if !ok {
 		return fmt.Errorf("%s is not enabled", row.Channel)
+	}
+	var st *stateStore
+	if in.useState() {
+		st, err = openState(in)
+		if err != nil {
+			return err
+		}
+		defer func() {
+			if ferr := st.flush(); ferr != nil {
+				log.Error().Err(ferr).Msg("write state file")
+				err = errors.Join(err, ferr)
+			}
+		}()
 	}
 	svc.credentials()
 	if err := svc.applyRegistry(in.Partner, row.artifactBase(), row.osvBase(), row.vexBase()); err != nil {
@@ -131,13 +145,19 @@ func execute(ctx context.Context, in Input, svc services) error {
 		if in.Limit > 0 && calls >= in.Limit {
 			break
 		}
+		if !in.ReprocessAll && st.delivered(rel.Purl) {
+			logRelease(logger, in, rel, "already-delivered", "", nil, time.Time{})
+			continue
+		}
 		docs, status, errText, fatal := prepare(ctx, source, rel, rule, local.winning(rel.Purl))
 		if fatal != nil {
 			logRelease(logger, in, rel, "failed", fatal.Error(), nil, time.Time{})
+			_ = st.record(rel.Purl, stateRecord{Status: "failed", Error: fatal.Error(), LastAttempt: svc.now().UTC()}, false)
 			return fatal
 		}
 		if status != "" {
 			logRelease(logger, in, rel, status, errText, nil, time.Time{})
+			_ = st.record(rel.Purl, stateRecord{Status: status, Error: errText, LastAttempt: svc.now().UTC()}, false)
 			continue
 		}
 		drel := jfrog_bridge.DeliveryRelease{
@@ -154,6 +174,7 @@ func execute(ctx context.Context, in Input, svc services) error {
 		calls++
 		if callErr != nil {
 			logRelease(logger, in, rel, "failed", callErr.Error(), nil, time.Time{})
+			_ = st.record(rel.Purl, stateRecord{Status: "failed", Error: callErr.Error(), LastAttempt: svc.now().UTC()}, false)
 			if !successSeen {
 				classes = append(classes, failureClass(callErr))
 				if class, stop := stopClass(classes); stop {
@@ -174,6 +195,12 @@ func execute(ctx context.Context, in Input, svc services) error {
 			}
 		}
 		logRelease(logger, in, rel, status, "", keys, at)
+		if status == statusDelivered {
+			delivered := stateRecord{Status: statusDelivered, DeliveredAt: &at, Keys: keys, LastAttempt: at}
+			if err := st.record(rel.Purl, delivered, true); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }

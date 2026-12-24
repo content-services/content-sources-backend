@@ -18,12 +18,21 @@ type Input struct {
 	Out         string
 	Limit       int
 	Apply       bool
+	// StateFile records delivered releases. ParseInput fills the default path. Empty disables the state.
+	StateFile string
+	// ReprocessAll processes releases that the state file marks as delivered.
+	ReprocessAll bool
 	// tokens is set by tests. The command leaves it nil and reads clients.lightwell_api.
 	tokens *tokenSource
 }
 
 func (in Input) upload() bool {
 	return in.Apply || in.Out != ""
+}
+
+// useState is true only for a real upload. A dry run and --out neither read nor write the state.
+func (in Input) useState() bool {
+	return in.Apply && in.Out == "" && in.StateFile != ""
 }
 
 // ParseInput reads the local flags. Empty flags fall back to the cloud environment variables.
@@ -57,6 +66,8 @@ func ParseInput(args []string) (Input, error) {
 	limit := fs.Int("limit", limitDefault, "maximum Deliver calls; 0 means the whole list")
 	apply := fs.Bool("apply", applyDefault, "upload when true")
 	out := fs.String("out", "", "write partner object keys here and do not open the partner client")
+	stateFile := fs.String("state-file", "", "delivered releases are recorded here; default ~/.cache/content-sources-backfill/<partner>_<repository>.json")
+	reprocessAll := fs.Bool("reprocess-all", false, "process releases that the state file marks as delivered")
 	if err := fs.Parse(args); err != nil {
 		if buf.Len() > 0 {
 			return Input{}, fmt.Errorf("%w: %s", err, stringsTrim(buf.String()))
@@ -66,16 +77,26 @@ func ParseInput(args []string) (Input, error) {
 	if *limit < 0 {
 		*limit = 0
 	}
-	return Input{
-		Partner:     *partner,
-		Repository:  *repository,
-		APIURL:      *apiURL,
-		Dir:         *dir,
-		Corrections: *corrections,
-		Out:         *out,
-		Limit:       *limit,
-		Apply:       *apply,
-	}, nil
+	in := Input{
+		Partner:      *partner,
+		Repository:   *repository,
+		APIURL:       *apiURL,
+		Dir:          *dir,
+		Corrections:  *corrections,
+		Out:          *out,
+		Limit:        *limit,
+		Apply:        *apply,
+		StateFile:    *stateFile,
+		ReprocessAll: *reprocessAll,
+	}
+	if in.StateFile == "" && in.Partner != "" && in.Repository != "" {
+		path, err := defaultStateFile(in.Partner, in.Repository)
+		if err != nil && in.Apply && in.Out == "" {
+			return Input{}, fmt.Errorf("default state file: %w", err)
+		}
+		in.StateFile = path
+	}
+	return in, nil
 }
 
 func stringsTrim(s string) string {

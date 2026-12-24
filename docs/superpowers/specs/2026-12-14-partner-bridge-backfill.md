@@ -18,6 +18,8 @@ go run ./cmd/jobs bridge-backfill --partner sonatype --repository lightwell/java
 | `--out` | Write the partner object keys under this directory. The partner client stays closed |
 | `--dir` | Optional directory of local SBOM and VEX files |
 | `--corrections` | Optional corrections directory |
+| `--state-file` | Where delivered releases are recorded. Default `~/.cache/content-sources-backfill/<partner>_<repository>.json`, with `/` in the repository replaced by `-`. See [Resume state](#resume-state) |
+| `--reprocess-all` | Process releases that the state file marks as delivered. See [Resume state](#resume-state) |
 
 The cloud job reads `BRIDGE_BACKFILL_PARTNER`, `BRIDGE_BACKFILL_REPOSITORY`, `BRIDGE_BACKFILL_API_URL`, `BRIDGE_BACKFILL_LIMIT`, and `BRIDGE_BACKFILL_APPLY`. It has no cron. Start it from the cloud console. `Forbid` keeps two runs from overlapping. `/jobs` loads config, logging, and the database. This job does not query the database.
 
@@ -137,9 +139,22 @@ The group path replaces each `.` with `/`. A signature in the document set adds 
 
 An upload error is logged and the loop continues. The job does not delete partner objects. If the first 20 uploads fail with the same class, `auth` (HTTP 401 or 403), `bucket`, or `url` (no such host, or a dial failure), the job stops. A timeout does not use that stop.
 
+## Resume state
+
+A run with `--apply` and without `--out` records its results in a local JSON state file. A rerun skips the releases that an earlier run delivered and processes only the rest, so the Pulp, checksum, and upload work is not repeated. This is for the local command. The cloud job has no persistent disk and does not use it. A dry run and an `--out` run neither read nor write the state.
+
+- The file is keyed by purl. Each record has `status`, `delivered_at`, `keys`, `error`, and `last_attempt`. The header has the partner, the repository, and the `--dir` and `--corrections` paths of the last run.
+- Only `delivered` makes a later run skip the release. A `failed` or `skipped` release is retried on every run, so a corrected or newly dropped file is picked up. The log shows a release that the run skips because it was delivered as `status=already-delivered`.
+- A delivered record is written to disk at once, through a temporary file and a rename. `failed` and `skipped` records are written when the run ends, including when it stops on an error.
+- `--limit` counts only the releases that the run attempts, after the delivered ones are skipped.
+- The run still loads `--dir` and `--corrections` and fetches the full release list from the API. Only the per-release work is skipped.
+- `--reprocess-all` processes every release, including delivered ones. The results are merged into the existing file, so a record changes only when its release is processed again. To start from nothing, delete the file.
+- A missing file is a fresh start. The first run does not read an earlier log. A corrupt file, a file that cannot be written, or a file that belongs to another partner or repository stops the run at startup, before any network call.
+- A `--dir` or `--corrections` path that differs from the last run logs a warning and does not change which releases are skipped.
+
 ## Log
 
-Each release writes one Info line through `PartnerLog`. Fields are `partner`, `repository`, `purl`, `gav` for Maven, `status`, `delivered_at` when the status is `delivered`, `error` when the status is `failed` or `skipped`, and `keys` when the partner returns them. `status` is `delivered`, `written`, `dry-run`, `skipped`, or `failed`.
+Each release writes one Info line through `PartnerLog`. Fields are `partner`, `repository`, `purl`, `gav` for Maven, `status`, `delivered_at` when the status is `delivered`, `error` when the status is `failed` or `skipped`, and `keys` when the partner returns them. `status` is `delivered`, `already-delivered`, `written`, `dry-run`, `skipped`, or `failed`.
 
 ## Out of scope
 
