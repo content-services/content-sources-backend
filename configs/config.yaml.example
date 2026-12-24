@@ -189,6 +189,10 @@ clients:
     # mapping object from vault app-interface/lightwell-stams/<env>/cid-user-mapping, key mapping.
     # {"CID-00000": ["content7", "mmarusak-et"]}
     cid_user_mapping: ''
+  # Console API service account. The backfill exchanges this pair for a bearer token.
+  lightwell_api:
+    client_id:
+    client_secret:
   pulp_log_parser:
     cloudwatch:
       key:
@@ -282,7 +286,7 @@ jfrog_bridge:
   registry_vex_url: "https://packages.redhat.com/lightwell/vex/java/remediated"
   consumer_group_id: "content-sources-jfrog-bridge"
   max_retries: 3
-  request_timeout: 60
+  request_timeout: 100
 
 sonatype_bridge:
   enabled: false
@@ -292,7 +296,7 @@ sonatype_bridge:
   # Must differ from jfrog_bridge.consumer_group_id so both bridges receive every message
   consumer_group_id: "content-sources-sonatype-bridge"
   max_retries: 3
-  request_timeout: 60
+  request_timeout: 100
   # Partner S3 bucket. Unrelated to any other S3/AWS config in this file.
   # name, region, access_key and secret_key are all required when enabled.
   s3:

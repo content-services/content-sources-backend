@@ -287,6 +287,19 @@ objects:
               - --force
             env:{{ENV_VARS}}
 
+        - name: bridge-backfill
+          concurrencyPolicy: "Forbid"
+          podSpec:
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 1001
+            image: ${IMAGE}:${IMAGE_TAG}
+            inheritEnv: true
+            command:
+              - /jobs
+              - bridge-backfill
+            env:{{ENV_JOB_BRIDGE_BACKFILL}}
+
         - name: import-lightwell-packages
           schedule: ${IMPORT_LIGHTWELL_PACKAGES_CRON_JOB}
           suspend: ${{SUSPEND_IMPORT_LIGHTWELL_PACKAGES}}
