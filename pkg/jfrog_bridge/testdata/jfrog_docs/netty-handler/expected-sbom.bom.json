@@ -1,0 +1,185 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "serialNumber": "urn:uuid:3d9bff72-5ac4-545d-a394-757649dcd44d",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-18T15:00:00Z",
+    "supplier": {
+      "name": "Red Hat Lightwell",
+      "url": [
+        "https://www.redhat.com"
+      ]
+    },
+    "manufacturer": {
+      "name": "Red Hat Lightwell",
+      "url": [
+        "https://www.redhat.com"
+      ]
+    },
+    "tools": {
+      "components": [
+        {
+          "name": "lightwell-sbom-generator",
+          "type": "application",
+          "version": "0.1.0"
+        },
+        {
+          "name": "claude-opus-4-6",
+          "supplier": {
+            "name": "Red Hat Lightwell"
+          },
+          "type": "machine-learning-model"
+        },
+        {
+          "type": "application",
+          "name": "content-sources-backend",
+          "description": "Lightwell JFrog bridge: builds the JFrog SBOM and CSAF VEX from the canonical SBOM and VEX"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "jfrog:vendor:profile",
+        "value": "1.0"
+      },
+      {
+        "name": "lightwell:aiAssisted",
+        "value": "true"
+      },
+      {
+        "name": "lightwell:aiModels",
+        "value": "claude-opus-4-6"
+      },
+      {
+        "name": "lightwell:aiSource",
+        "value": "Red Hat Lightwell"
+      }
+    ],
+    "component": {
+      "type": "library",
+      "bom-ref": "pkg:maven/io.netty/netty-handler@4.2.13.Final-rhlw-00013?type=jar",
+      "supplier": {
+        "name": "Red Hat Lightwell",
+        "url": [
+          "https://www.redhat.com"
+        ]
+      },
+      "group": "io.netty",
+      "name": "netty-handler",
+      "version": "4.2.13.Final-rhlw-00013",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "88844425eb0599a0f923695dba2cec84d524601dbe6f6b0da86e63456effac81"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "Apache-2.0",
+          "acknowledgement": "declared"
+        }
+      ],
+      "purl": "pkg:maven/io.netty/netty-handler@4.2.13.Final-rhlw-00013?repository_url=https://packages.redhat.com/lightwell/java/remediated/&type=jar",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://packages.redhat.com/lightwell/java/remediated/io/netty/netty-handler/4.2.13.Final-rhlw-00013/netty-handler-4.2.13.Final-rhlw-00013.jar"
+        },
+        {
+          "type": "source-distribution",
+          "url": "https://packages.redhat.com/lightwell/java/remediated"
+        },
+        {
+          "type": "security-contact",
+          "url": "https://access.redhat.com/security/team/contact/"
+        }
+      ],
+      "properties": [
+        {
+          "name": "jfrog:vendor:build_type",
+          "value": "patch"
+        }
+      ],
+      "pedigree": {
+        "ancestors": [
+          {
+            "group": "io.netty",
+            "name": "netty-handler",
+            "purl": "pkg:maven/io.netty/netty-handler@4.2.13.Final?type=jar",
+            "type": "library",
+            "version": "4.2.13.Final",
+            "externalReferences": [
+              {
+                "type": "distribution",
+                "url": "https://repo1.maven.org/maven2/io/netty/netty-handler/4.2.13.Final/netty-handler-4.2.13.Final.jar"
+              }
+            ]
+          }
+        ],
+        "patches": [
+          {
+            "type": "backport",
+            "resolves": [
+              {
+                "type": "security",
+                "id": "CVE-2026-44249",
+                "source": {
+                  "name": "NVD",
+                  "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-44249"
+                }
+              }
+            ]
+          },
+          {
+            "type": "backport",
+            "resolves": [
+              {
+                "type": "security",
+                "id": "CVE-2026-45416",
+                "source": {
+                  "name": "NVD",
+                  "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-45416"
+                }
+              }
+            ]
+          },
+          {
+            "type": "backport",
+            "resolves": [
+              {
+                "type": "security",
+                "id": "CVE-2026-50010",
+                "source": {
+                  "name": "NVD",
+                  "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-50010"
+                }
+              }
+            ]
+          },
+          {
+            "type": "backport",
+            "resolves": [
+              {
+                "type": "security",
+                "id": "CVE-2026-75596",
+                "source": {
+                  "name": "NVD",
+                  "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-75596"
+                }
+              }
+            ]
+          }
+        ],
+        "notes": "Lightwell remediation: backported security fixes to netty-handler 4.2.13.Final. Build 4.2.13.Final-rhlw-00013."
+      }
+    }
+  },
+  "compositions": [
+    {
+      "aggregate": "complete",
+      "vulnerabilities": []
+    }
+  ]
+}

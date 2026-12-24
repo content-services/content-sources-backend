@@ -1,0 +1,10 @@
+{
+  "id": "RHLW-2026-96c39dd0741c8cda",
+  "upstream": ["CVE-2022-36033"],
+  "affected": [
+    {
+      "package": {"ecosystem": "Maven", "name": "org.jsoup:jsoup", "purl": "pkg:maven/org.jsoup/jsoup"},
+      "versions": ["1.7.2"]
+    }
+  ]
+}

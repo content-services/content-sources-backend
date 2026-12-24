@@ -33,8 +33,10 @@ const (
 )
 
 // OSVRecord holds the bridge-internal representation of a single CVE
-// extracted from an OSV JSON file. Embargo validation reads CVEID.
+// extracted from an OSV JSON file. Embargo validation reads CVEID. ID is the
+// OSV record ID (the module's advisory ID), shared by every CVE of the record.
 type OSVRecord struct {
+	ID          string
 	CVEID       string
 	Aliases     []string
 	Description string
@@ -58,6 +60,11 @@ type RegistryClient interface {
 	// metadata.timestamp (zero if unknown); bundled VEX files built within a
 	// day of it are also tried.
 	FetchVEX(ctx context.Context, cveIDs []string, groupID, artifactID, version, serialNumber string, sbomTime time.Time) (VEXDocument, error)
+	// FetchVEXRevisions fetches every VEX document whose BOM-Link points at
+	// the SBOM identified by serialNumber, one per VEX build time, oldest
+	// first. The last one is the current VEX; the earlier ones are the
+	// revisions it corrects.
+	FetchVEXRevisions(ctx context.Context, cveIDs []string, groupID, artifactID, version, serialNumber string, sbomTime time.Time) ([]VEXDocument, error)
 	Ping(ctx context.Context) error
 }
 
@@ -190,48 +197,149 @@ func isRootRHLWFilename(filename string) bool {
 }
 
 func (c *httpRegistryClient) FetchVEX(ctx context.Context, cveIDs []string, groupID, artifactID, version, serialNumber string, sbomTime time.Time) (VEXDocument, error) {
-	// A repeated CVE must not make a single-CVE remediation look multi-CVE,
-	// which would select the bundled VEX instead of the per-CVE one.
-	cveIDs = dedupeStrings(cveIDs)
-	if len(cveIDs) == 0 {
-		return VEXDocument{}, fmt.Errorf("fetch VEX: no CVE IDs")
-	}
-	uuid := strings.TrimPrefix(serialNumber, "urn:uuid:")
-	if uuid == "" {
-		return VEXDocument{}, fmt.Errorf("fetch VEX: empty SBOM serialNumber")
-	}
-	manifestData, err := c.getWithRetry(ctx, c.vexURL+"/PULP_MANIFEST")
+	candidates, uuid, err := c.vexCandidates(ctx, cveIDs, serialNumber, sbomTime)
 	if err != nil {
-		return VEXDocument{}, fmt.Errorf("fetch VEX: %w", err)
-	}
-	candidates := vexCandidateFilenames(vulnerability_parser.ParseManifest(manifestData), cveIDs, sbomTime)
-	if len(candidates) == 0 {
-		return VEXDocument{}, fmt.Errorf("fetch VEX: no VEX file for %s", strings.Join(cveIDs, ", "))
+		return VEXDocument{}, err
 	}
 	for _, cand := range candidates {
-		// PathEscape leaves '+' alone. Encode it so the request target cannot
-		// be read as a space by a query-style decoder.
-		segment := strings.ReplaceAll(url.PathEscape(cand.Filename), "+", "%2B")
-		vexURL, err := url.JoinPath(c.vexURL, segment)
+		data, ok, err := c.fetchVEXCandidate(ctx, cand, groupID, artifactID, version, uuid)
 		if err != nil {
-			return VEXDocument{}, fmt.Errorf("fetch VEX %s: %w", cand.Filename, err)
-		}
-		data, err := c.getWithRetry(ctx, vexURL)
-		if err != nil {
-			return VEXDocument{}, fmt.Errorf("fetch VEX %s: %w", cand.Filename, err)
-		}
-		ok, err := vexDocumentAccepted(data, groupID, artifactID, version, uuid)
-		if err != nil {
-			return VEXDocument{}, fmt.Errorf("fetch VEX %s: %w", cand.Filename, err)
+			return VEXDocument{}, err
 		}
 		if !ok {
-			bridgeLog().Debug().Str("file", cand.Filename).Msg("VEX document does not match this SBOM")
 			continue
 		}
 		bridgeLog().Info().Str("file", cand.Filename).Msg("selected VEX document")
 		return VEXDocument{vexCandidate: cand, Data: data}, nil
 	}
 	return VEXDocument{}, fmt.Errorf("fetch VEX: no document matches SBOM %s", uuid)
+}
+
+func (c *httpRegistryClient) FetchVEXRevisions(ctx context.Context, cveIDs []string, groupID, artifactID, version, serialNumber string, sbomTime time.Time) ([]VEXDocument, error) {
+	candidates, uuid, err := c.vexCandidates(ctx, cveIDs, serialNumber, sbomTime)
+	if err != nil {
+		return nil, err
+	}
+	var docs []VEXDocument
+	for _, cand := range candidates {
+		data, ok, err := c.fetchVEXCandidate(ctx, cand, groupID, artifactID, version, uuid)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			docs = append(docs, VEXDocument{vexCandidate: cand, Data: data})
+		}
+	}
+	docs = vexRevisions(docs)
+	if len(docs) == 0 {
+		return nil, fmt.Errorf("fetch VEX: no document matches SBOM %s", uuid)
+	}
+	names := make([]string, len(docs))
+	for i, doc := range docs {
+		names[i] = doc.Filename
+	}
+	bridgeLog().Info().Strs("files", names).Msg("selected VEX revisions")
+	return docs, nil
+}
+
+// vexCandidates lists the VEX objects to try for an SBOM, newest first, and
+// returns the SBOM serial without its urn:uuid: prefix.
+func (c *httpRegistryClient) vexCandidates(ctx context.Context, cveIDs []string, serialNumber string, sbomTime time.Time) ([]vexCandidate, string, error) {
+	// A repeated CVE must not make a single-CVE remediation look multi-CVE,
+	// which would select the bundled VEX instead of the per-CVE one.
+	cveIDs = dedupeStrings(cveIDs)
+	if len(cveIDs) == 0 {
+		return nil, "", fmt.Errorf("fetch VEX: no CVE IDs")
+	}
+	uuid := strings.TrimPrefix(serialNumber, "urn:uuid:")
+	if uuid == "" {
+		return nil, "", fmt.Errorf("fetch VEX: empty SBOM serialNumber")
+	}
+	manifestData, err := c.getWithRetry(ctx, c.vexURL+"/PULP_MANIFEST")
+	if err != nil {
+		return nil, "", fmt.Errorf("fetch VEX: %w", err)
+	}
+	candidates := vexCandidateFilenames(vulnerability_parser.ParseManifest(manifestData), cveIDs, sbomTime)
+	if len(candidates) == 0 {
+		return nil, "", fmt.Errorf("fetch VEX: no VEX file for %s", strings.Join(cveIDs, ", "))
+	}
+	return candidates, uuid, nil
+}
+
+// fetchVEXCandidate downloads one candidate and reports whether it points at
+// the SBOM. A download or JSON error is returned, not treated as a mismatch.
+func (c *httpRegistryClient) fetchVEXCandidate(ctx context.Context, cand vexCandidate, groupID, artifactID, version, uuid string) ([]byte, bool, error) {
+	vexURL, err := vexFileURL(c.vexURL, cand.Filename)
+	if err != nil {
+		return nil, false, fmt.Errorf("fetch VEX %s: %w", cand.Filename, err)
+	}
+	data, err := c.getWithRetry(ctx, vexURL)
+	if err != nil {
+		return nil, false, fmt.Errorf("fetch VEX %s: %w", cand.Filename, err)
+	}
+	ok, err := vexDocumentAccepted(data, groupID, artifactID, version, uuid)
+	if err != nil {
+		return nil, false, fmt.Errorf("fetch VEX %s: %w", cand.Filename, err)
+	}
+	if !ok {
+		bridgeLog().Debug().Str("file", cand.Filename).Msg("VEX document does not match this SBOM")
+	}
+	return data, ok, nil
+}
+
+// vexFileURL joins a VEX file name onto the VEX repository URL.
+func vexFileURL(base, filename string) (string, error) {
+	// PathEscape leaves '+' alone. Encode it so the request target cannot
+	// be read as a space by a query-style decoder.
+	segment := strings.ReplaceAll(url.PathEscape(filename), "+", "%2B")
+	return url.JoinPath(base, segment)
+}
+
+// vexRevisions keeps one document per VEX build time (the first in candidate
+// order, the one FetchVEX would select) and orders them oldest first. The
+// build time is the VEX metadata.timestamp, or the file name timestamp when
+// the document has none.
+func vexRevisions(docs []VEXDocument) []VEXDocument {
+	type dated struct {
+		doc VEXDocument
+		at  time.Time
+	}
+	seen := make(map[string]struct{}, len(docs))
+	var out []dated
+	for _, doc := range docs {
+		raw := vexDocumentTimestamp(doc.Data)
+		if raw == "" {
+			raw = doc.Timestamp
+		}
+		key := raw
+		at, err := time.Parse(time.RFC3339, raw)
+		if err == nil {
+			key = at.UTC().Format(time.RFC3339Nano)
+		}
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		out = append(out, dated{doc: doc, at: at})
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].at.Before(out[j].at) })
+	result := make([]VEXDocument, len(out))
+	for i, d := range out {
+		result[i] = d.doc
+	}
+	return result
+}
+
+func vexDocumentTimestamp(data []byte) string {
+	var doc struct {
+		Metadata struct {
+			Timestamp string `json:"timestamp"`
+		} `json:"metadata"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return ""
+	}
+	return doc.Metadata.Timestamp
 }
 
 func (c *httpRegistryClient) Ping(ctx context.Context) error {
@@ -389,6 +497,7 @@ func recordsFromAdvisory(adv osvFile) []OSVRecord {
 	}
 
 	base := OSVRecord{
+		ID:          adv.ID,
 		Description: adv.Details,
 		Aliases:     otherAliases,
 	}

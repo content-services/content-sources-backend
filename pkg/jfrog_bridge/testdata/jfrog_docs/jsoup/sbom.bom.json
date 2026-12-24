@@ -1,0 +1,89 @@
+{
+  "components": [
+    {
+      "bom-ref": "pkg:maven/org.jsoup/jsoup@1.7.2.rhlw-00003?type=jar",
+      "group": "org.jsoup",
+      "hashes": [
+        {
+          "alg": "MD5",
+          "content": "89c3c55174be1b32a397461a477788d3"
+        },
+        {
+          "alg": "SHA-1",
+          "content": "aa4da02b4bf2ca595d6c570941973889c37780fe"
+        },
+        {
+          "alg": "SHA-256",
+          "content": "9bf5fec806643944e87a8cfa4fa08a52c1553b0596f16b0ed6a0b259ddc4015f"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "jsoup",
+      "pedigree": {
+        "ancestors": [
+          {
+            "group": "org.jsoup",
+            "name": "jsoup",
+            "purl": "pkg:maven/org.jsoup/jsoup@1.7.2?type=jar",
+            "type": "library",
+            "version": "1.7.2"
+          }
+        ],
+        "patches": [
+          {
+            "type": "backport",
+            "resolves": [
+              {
+                "type": "security",
+                "id": "CVE-2022-36033",
+                "source": {
+                  "name": "NVD",
+                  "url": "https://nvd.nist.gov/vuln/detail/CVE-2022-36033"
+                }
+              }
+            ]
+          }
+        ],
+        "notes": "Lightwell remediation: backported security fixes to jsoup 1.7.2. Build 1.7.2.rhlw-00003."
+      },
+      "purl": "pkg:maven/org.jsoup/jsoup@1.7.2.rhlw-00003?repository_url=https://packages.redhat.com/lightwell/java/remediated/&type=jar",
+      "supplier": {
+        "name": "Red Hat Lightwell",
+        "url": [
+          "https://www.redhat.com"
+        ]
+      },
+      "type": "library",
+      "version": "1.7.2.rhlw-00003"
+    }
+  ],
+  "metadata": {
+    "supplier": {
+      "name": "Red Hat Lightwell",
+      "url": [
+        "https://www.redhat.com"
+      ]
+    },
+    "timestamp": "2026-11-10T22:01:44+00:00",
+    "tools": {
+      "components": [
+        {
+          "name": "lightwell-sbom-generator",
+          "type": "application",
+          "version": "0.1.0"
+        }
+      ]
+    }
+  },
+  "serialNumber": "urn:uuid:94ce0408-d4a4-5686-8f74-b9467a78312d",
+  "version": 1,
+  "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7"
+}
