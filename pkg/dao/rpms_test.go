@@ -1370,6 +1370,7 @@ func (s *RpmSuite) TestSearchSnapshotRpmsPulpError() {
 }
 
 func (s *RpmSuite) TestListRpmsAndErrataForSnapshots() {
+	setTangToZestRpmListForTest(s.T(), false)
 	orgId := seeds.RandomOrgId()
 	mTangy, origTangy := mockTangy(s.T())
 	defer func() { config.Tang = origTangy }()
@@ -1585,6 +1586,7 @@ func (s *RpmSuite) prepModule(repoConfigUUID string, name string, stream string,
 }
 
 func (s *RpmSuite) TestListRpmsForTemplates() {
+	setTangToZestRpmListForTest(s.T(), false)
 	orgId := seeds.RandomOrgId()
 	mTangy, origTangy := mockTangy(s.T())
 	defer func() { config.Tang = origTangy }()
@@ -1630,6 +1632,114 @@ func (s *RpmSuite) TestListRpmsForTemplates() {
 		Name:    expected[0].Name,
 		Summary: expected[0].Summary,
 	}}, ret)
+}
+
+func setTangToZestRpmListForTest(t *testing.T, enabled bool) {
+	t.Helper()
+	original := config.Get().Features.TangToZestRpmList
+	config.Get().Features.TangToZestRpmList = config.Feature{Enabled: enabled}
+	t.Cleanup(func() { config.Get().Features.TangToZestRpmList = original })
+}
+
+// disableTangForTest proves the Pulp path makes no Tang calls: any Tang use would fail.
+func disableTangForTest(t *testing.T) {
+	t.Helper()
+	original := config.Tang
+	config.Tang = nil
+	t.Cleanup(func() { config.Tang = original })
+}
+
+func (s *RpmSuite) TestListSnapshotRpmsAPI() {
+	t := s.T()
+	setTangToZestRpmListForTest(t, true)
+	disableTangForTest(t)
+	ctx := context.Background()
+	orgID := seeds.RandomOrgId()
+	require.NoError(t, s.tx.Create(&models.Domain{OrgId: orgID, DomainName: "caller-domain"}).Error)
+	own, err := seeds.SeedRepositoryConfigurations(s.tx, 1, seeds.SeedOptions{OrgID: orgID})
+	require.NoError(t, err)
+	redhat, err := seeds.SeedRepositoryConfigurations(s.tx, 1, seeds.SeedOptions{OrgID: config.RedHatOrg})
+	require.NoError(t, err)
+	ownSnaps, err := seeds.SeedSnapshots(s.tx, own[0].UUID, 1)
+	require.NoError(t, err)
+	redhatSnaps, err := seeds.SeedSnapshots(s.tx, redhat[0].UUID, 1)
+	require.NoError(t, err)
+
+	pulp := pulp_client.NewMockPulpClient(t)
+	pulp.On("LookupOrCreateDomain", ctx, "caller-domain").Return("/domains/caller/", nil)
+	pulp.On("WithDomain", "caller-domain").Return(pulp)
+	// Both versions go in one request, and the partial mixed-case prefix is passed on as the search.
+	pulp.On("ListContentSearchPackages", ctx, mock.Anything, "Red", 1, 3).
+		Run(func(args mock.Arguments) {
+			assert.ElementsMatch(t, []string{ownSnaps[0].VersionHref, redhatSnaps[0].VersionHref}, args.Get(1))
+		}).
+		Return([]zest.ContentViewPackageResponse{
+			{PulpHref: utils.Ptr("/api/pulp/redhat/api/v3/content/rpm/packages/a/"), Name: "redhat-release", Version: "9.4", Release: "0.4.el9", Arch: "x86_64", Epoch: "0", Summary: "release file"},
+			{PulpHref: utils.Ptr("/api/pulp/caller/api/v3/content/rpm/packages/b/"), Name: "redhat-release", Version: "9.4", Release: "0.4.el9", Arch: "x86_64", Epoch: "0", Summary: "release file"},
+			{PulpHref: utils.Ptr("/api/pulp/redhat/api/v3/content/rpm/packages/c/"), Name: "redhat-release-eula", Version: "9.4", Release: "0.4.el9", Arch: "noarch", Epoch: "0", Summary: "EULA"},
+		}, 4, nil).Once()
+	dao := &rpmDaoImpl{db: s.tx, pulpClient: pulp}
+
+	rpms, total, err := dao.ListSnapshotRpms(ctx, orgID, []string{ownSnaps[0].UUID, redhatSnaps[0].UUID}, "Red", api.PaginationData{Offset: 1, Limit: 3})
+
+	require.NoError(t, err)
+	// Pulp's filtered count is the total; its order is kept and distinct content with the same NEVRA stays distinct.
+	assert.Equal(t, 4, total)
+	assert.Equal(t, []api.SnapshotRpm{
+		{Name: "redhat-release", Version: "9.4", Release: "0.4.el9", Arch: "x86_64", Epoch: "0", Summary: "release file"},
+		{Name: "redhat-release", Version: "9.4", Release: "0.4.el9", Arch: "x86_64", Epoch: "0", Summary: "release file"},
+		{Name: "redhat-release-eula", Version: "9.4", Release: "0.4.el9", Arch: "noarch", Epoch: "0", Summary: "EULA"},
+	}, rpms)
+
+	s.Run("Pulp error", func() {
+		pulp.On("ListContentSearchPackages", ctx, []string{ownSnaps[0].VersionHref}, "", 0, 10).
+			Return(nil, 0, fmt.Errorf("Pulp unavailable")).Once()
+		rpms, total, err := dao.ListSnapshotRpms(ctx, orgID, []string{ownSnaps[0].UUID}, "", api.PaginationData{Limit: 10})
+		require.ErrorContains(s.T(), err, "Pulp unavailable")
+		assert.Empty(s.T(), rpms)
+		assert.Zero(s.T(), total)
+	})
+}
+
+func (s *RpmSuite) TestListTemplateRpmsAPI() {
+	t := s.T()
+	setTangToZestRpmListForTest(t, true)
+	disableTangForTest(t)
+	ctx := context.Background()
+	orgID := seeds.RandomOrgId()
+	require.NoError(t, s.tx.Create(&models.Domain{OrgId: orgID, DomainName: "caller-domain"}).Error)
+	repos, err := seeds.SeedRepositoryConfigurations(s.tx, 2, seeds.SeedOptions{OrgID: orgID})
+	require.NoError(t, err)
+	var snaps []models.Snapshot
+	for _, repo := range repos {
+		repoSnaps, err := seeds.SeedSnapshots(s.tx, repo.UUID, 1)
+		require.NoError(t, err)
+		snaps = append(snaps, repoSnaps[0])
+	}
+	templates, err := seeds.SeedTemplates(s.tx, 1, seeds.TemplateSeedOptions{
+		OrgID: orgID, RepositoryConfigUUIDs: []string{repos[0].UUID, repos[1].UUID}, Snapshots: snaps, UseLatest: true,
+	})
+	require.NoError(t, err)
+
+	pulp := pulp_client.NewMockPulpClient(t)
+	pulp.On("LookupOrCreateDomain", ctx, "caller-domain").Return("/domains/caller/", nil).Once()
+	pulp.On("WithDomain", "caller-domain").Return(pulp).Once()
+	pulp.On("ListContentSearchPackages", ctx, mock.Anything, "Red", 0, 2).
+		Run(func(args mock.Arguments) {
+			assert.ElementsMatch(t, []string{snaps[0].VersionHref, snaps[1].VersionHref}, args.Get(1))
+		}).
+		Return([]zest.ContentViewPackageResponse{
+			{PulpHref: utils.Ptr("/api/pulp/caller/api/v3/content/rpm/packages/a/"), Name: "redhat-release", Version: "9.4", Release: "0.4.el9", Arch: "x86_64", Epoch: "0", Summary: "release file"},
+		}, 1, nil).Once()
+	dao := &rpmDaoImpl{db: s.tx, pulpClient: pulp}
+
+	rpms, total, err := dao.ListTemplateRpms(ctx, orgID, templates[0].UUID, "Red", api.PaginationData{Limit: 2})
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, total)
+	assert.Equal(t, []api.SnapshotRpm{
+		{Name: "redhat-release", Version: "9.4", Release: "0.4.el9", Arch: "x86_64", Epoch: "0", Summary: "release file"},
+	}, rpms)
 }
 
 func (s *RpmSuite) TestListErrataForTemplates() {

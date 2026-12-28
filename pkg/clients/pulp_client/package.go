@@ -109,6 +109,38 @@ func (r *pulpDaoImpl) ListVersionPackagesWithFilters(ctx context.Context, versio
 	return resp.Results, int(resp.Count), nil
 }
 
+// packageListPageMaximum is the largest limit Pulp's content-search packages endpoint honors;
+// larger values are silently lowered.
+const packageListPageMaximum = 1000
+
+// ListContentSearchPackages lists RPM packages whose names start with search (case-insensitive)
+// across immutable versions in any domain, sorted by NEVRA, and returns the filtered total.
+// Content shared by several versions is returned once. At most packageListPageMaximum rows are returned.
+func (r *pulpDaoImpl) ListContentSearchPackages(ctx context.Context, versionHrefs []string, search string, offset, limit int) ([]zest.ContentViewPackageResponse, int, error) {
+	if len(versionHrefs) == 0 || limit <= 0 {
+		return []zest.ContentViewPackageResponse{}, 0, nil
+	}
+	ctx, client, err := getZestClient(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	req := client.RpmPackagesAPI.RpmContentSearchPackagesList(ctx, r.domainName).
+		RepositoryVersion(versionHrefs).
+		Offset(int32(offset)).                           //nolint:gosec // G115: pagination offsets are well below int32 max
+		Limit(int32(min(limit, packageListPageMaximum))) //nolint:gosec // G115: bounded by packageListPageMaximum
+	if search != "" {
+		req = req.Search(search)
+	}
+	resp, httpResp, err := req.Execute()
+	if httpResp != nil {
+		defer httpResp.Body.Close()
+	}
+	if err != nil {
+		return nil, 0, errorWithResponseBody("error listing packages in versions", httpResp, err)
+	}
+	return resp.Results, int(resp.Count), nil
+}
+
 func (r *pulpDaoImpl) ListVersionAllPackages(ctx context.Context, versionHref string) (pkgs []zest.RpmPackageResponse, err error) {
 	initial := int32(0)
 	limit := int32(300)

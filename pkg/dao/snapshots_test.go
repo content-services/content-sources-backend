@@ -19,6 +19,7 @@ import (
 	"github.com/content-services/content-sources-backend/pkg/utils"
 	"github.com/content-services/tang/pkg/tangy"
 	"github.com/content-services/yummy/pkg/yum"
+	zest "github.com/content-services/zest/release/v2026"
 	uuid2 "github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -1024,6 +1025,7 @@ func (s *SnapshotsSuite) TestSetDetectedOSVersion() {
 	tx := s.tx
 	ctx := context.Background()
 
+	setTangToZestRpmListForTest(t, false)
 	mTangy, origTangy := mockTangy(s.T())
 	defer func() { config.Tang = origTangy }()
 
@@ -1066,6 +1068,31 @@ func (s *SnapshotsSuite) TestSetDetectedOSVersion() {
 	err = tx.Where("uuid = ?", snap.UUID).First(&updatedSnap).Error
 	assert.NoError(t, err)
 	assert.Equal(t, "9.4", updatedSnap.DetectedOSVersion)
+
+	s.Run("lists through Pulp when the flag is on", func() {
+		t := s.T()
+		setTangToZestRpmListForTest(t, true)
+		disableTangForTest(t)
+		snap := createSnapshot(t, tx, repoConfig)
+		domainName, err := (domainDaoImpl{db: tx}).FetchOrCreateDomain(ctx, config.RedHatOrg)
+		require.NoError(t, err)
+		pulp := pulp_client.NewMockPulpClient(t)
+		pulp.On("LookupOrCreateDomain", ctx, domainName).Return("/domains/redhat/", nil).Once()
+		pulp.On("WithDomain", domainName).Return(pulp).Once()
+		pulp.On("ListContentSearchPackages", ctx, []string{snap.VersionHref}, "redhat-release", 0, 1000).
+			Return([]zest.ContentViewPackageResponse{
+				{Name: "redhat-release", Arch: "x86_64", Version: "9.5", Release: "0.1.el9", Epoch: "0"},
+				{Name: "redhat-release", Arch: "x86_64", Version: "9.6", Release: "0.1.el9", Epoch: "0"},
+			}, 2, nil).Once()
+
+		version, err := (&snapshotDaoImpl{db: tx, pulpClient: pulp}).SetDetectedOSVersion(ctx, snap.UUID)
+
+		require.NoError(t, err)
+		assert.Equal(t, "9.6", version)
+		var updatedSnap models.Snapshot
+		require.NoError(t, tx.Where("uuid = ?", snap.UUID).First(&updatedSnap).Error)
+		assert.Equal(t, "9.6", updatedSnap.DetectedOSVersion)
+	})
 }
 
 func createPublishedSnapshot(t *testing.T, tx *gorm.DB, rConfig models.RepositoryConfiguration) models.Snapshot {
