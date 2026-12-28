@@ -154,3 +154,31 @@ func (r *pulpDaoImpl) SearchVersionPackageNames(ctx context.Context, versionHref
 	}
 	return resp.Results, nil
 }
+
+// SearchVersionEnvironments returns package environments whose names contain search (case-insensitive)
+// across immutable versions in any domain, merged by name and ID and sorted by name.
+func (r *pulpDaoImpl) SearchVersionEnvironments(ctx context.Context, versionHrefs []string, search string, limit int) ([]zest.ContentViewPackageEnvironmentResponse, error) {
+	if limit <= 0 {
+		return []zest.ContentViewPackageEnvironmentResponse{}, nil
+	}
+	limit = min(limit, packageSearchLimitMaximum)
+	ctx, client, err := getZestClient(ctx)
+	if err != nil {
+		return nil, err
+	}
+	req := client.RpmEnvironmentsAPI.
+		RpmContentSearchEnvironmentsList(ctx, r.domainName).
+		RepositoryVersion(versionHrefs).
+		Limit(int32(limit))
+	if search != "" {
+		req = req.Search(search)
+	}
+	resp, httpResp, err := req.Execute()
+	if httpResp != nil {
+		defer httpResp.Body.Close()
+	}
+	if err != nil {
+		return nil, errorWithResponseBody("error searching package environments in versions", httpResp, err)
+	}
+	return resp.Results, nil
+}

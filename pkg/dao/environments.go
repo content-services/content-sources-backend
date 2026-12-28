@@ -3,9 +3,11 @@ package dao
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/content-services/content-sources-backend/pkg/api"
+	"github.com/content-services/content-sources-backend/pkg/clients/pulp_client"
 	"github.com/content-services/content-sources-backend/pkg/config"
 	ce "github.com/content-services/content-sources-backend/pkg/errors"
 	"github.com/content-services/content-sources-backend/pkg/models"
@@ -15,13 +17,15 @@ import (
 )
 
 type environmentDaoImpl struct {
-	db *gorm.DB
+	db         *gorm.DB
+	pulpClient pulp_client.PulpClient
 }
 
 func GetEnvironmentDao(db *gorm.DB) EnvironmentDao {
 	// Return DAO instance
 	return environmentDaoImpl{
-		db: db,
+		db:         db,
+		pulpClient: pulp_client.GetPulpClientWithDomain(""),
 	}
 }
 
@@ -376,23 +380,62 @@ func (r environmentDaoImpl) SearchSnapshotEnvironments(ctx context.Context, orgI
 	if res.Error != nil {
 		return response, fmt.Errorf("failed to query the db for snapshots %w", res.Error)
 	}
-	if config.Tang == nil {
-		return response, fmt.Errorf("no tang configuration present")
-	}
-
 	if len(pulpHrefs) == 0 {
 		return response, nil
 	}
 
-	pkgs, err := (*config.Tang).RpmRepositoryVersionEnvironmentSearch(ctx, pulpHrefs, request.Search, *request.Limit)
+	var err error
+	if config.FeatureAccessible(ctx, config.Get().Features.TangToZestPackageEnvironments) {
+		response, err = r.searchSnapshotEnvironmentsAPI(ctx, orgId, pulpHrefs, request.Search, *request.Limit)
+	} else {
+		response, err = searchSnapshotEnvironmentsTang(ctx, pulpHrefs, request.Search, *request.Limit)
+	}
 	if err != nil {
-		return response, fmt.Errorf("error querying packages in snapshots %w", err)
+		return []api.SearchEnvironmentResponse{}, fmt.Errorf("error querying packages in snapshots %w", err)
+	}
+	return response, nil
+}
+
+func searchSnapshotEnvironmentsTang(ctx context.Context, pulpHrefs []string, search string, limit int) ([]api.SearchEnvironmentResponse, error) {
+	response := []api.SearchEnvironmentResponse{}
+	if config.Tang == nil {
+		return response, fmt.Errorf("no tang configuration present")
+	}
+	pkgs, err := (*config.Tang).RpmRepositoryVersionEnvironmentSearch(ctx, pulpHrefs, search, limit)
+	if err != nil {
+		return response, err
 	}
 	for _, pkg := range pkgs {
 		response = append(response, api.SearchEnvironmentResponse{
 			EnvironmentName: pkg.Name,
 			Description:     pkg.Description,
 			ID:              pkg.ID,
+		})
+	}
+	return response, nil
+}
+
+func (r environmentDaoImpl) searchSnapshotEnvironmentsAPI(ctx context.Context, orgID string, pulpHrefs []string, search string, limit int) ([]api.SearchEnvironmentResponse, error) {
+	// Search through the caller's domain; version hrefs may span other readable domains.
+	domainName, err := (domainDaoImpl{db: r.db}).FetchOrCreateDomain(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := r.pulpClient.LookupOrCreateDomain(ctx, domainName); err != nil {
+		return nil, err
+	}
+	// Pulp takes a merged environment's description from the first version listing it; sort for a stable choice.
+	hrefs := slices.Sorted(slices.Values(pulpHrefs))
+	environments, err := r.pulpClient.WithDomain(domainName).SearchVersionEnvironments(ctx, hrefs, search, limit)
+	if err != nil {
+		return nil, err
+	}
+	response := make([]api.SearchEnvironmentResponse, 0, len(environments))
+	for _, environment := range environments {
+		response = append(response, api.SearchEnvironmentResponse{
+			EnvironmentName: environment.Name,
+			ID:              environment.Id,
+			Description:     environment.Description,
 		})
 	}
 	return response, nil
