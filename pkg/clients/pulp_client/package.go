@@ -154,3 +154,31 @@ func (r *pulpDaoImpl) SearchVersionPackageNames(ctx context.Context, versionHref
 	}
 	return resp.Results, nil
 }
+
+// SearchVersionPackageGroups returns package groups whose names contain search (case-insensitive)
+// across immutable versions in any domain, merged by name and ID and sorted by name.
+func (r *pulpDaoImpl) SearchVersionPackageGroups(ctx context.Context, versionHrefs []string, search string, limit int) ([]zest.ContentViewPackageGroupResponse, error) {
+	if len(versionHrefs) == 0 || limit <= 0 {
+		return []zest.ContentViewPackageGroupResponse{}, nil
+	}
+	limit = min(limit, packageSearchLimitMaximum)
+	ctx, client, err := getZestClient(ctx)
+	if err != nil {
+		return nil, err
+	}
+	req := client.RpmPackageGroupsAPI.
+		RpmContentSearchPackageGroupsList(ctx, r.domainName).
+		RepositoryVersion(versionHrefs).
+		Limit(int32(limit))
+	if search != "" {
+		req = req.Search(search)
+	}
+	resp, httpResp, err := req.Execute()
+	if httpResp != nil {
+		defer httpResp.Body.Close()
+	}
+	if err != nil {
+		return nil, errorWithResponseBody("error searching package groups in versions", httpResp, err)
+	}
+	return resp.Results, nil
+}

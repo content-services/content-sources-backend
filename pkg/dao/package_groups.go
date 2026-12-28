@@ -4,10 +4,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/content-services/content-sources-backend/pkg/api"
+	"github.com/content-services/content-sources-backend/pkg/clients/pulp_client"
 	"github.com/content-services/content-sources-backend/pkg/config"
 	ce "github.com/content-services/content-sources-backend/pkg/errors"
 	"github.com/content-services/content-sources-backend/pkg/models"
@@ -17,13 +20,15 @@ import (
 )
 
 type packageGroupDaoImpl struct {
-	db *gorm.DB
+	db         *gorm.DB
+	pulpClient pulp_client.PulpClient
 }
 
 func GetPackageGroupDao(db *gorm.DB) PackageGroupDao {
 	// Return DAO instance
 	return packageGroupDaoImpl{
-		db: db,
+		db:         db,
+		pulpClient: pulp_client.GetPulpClientWithDomain(""),
 	}
 }
 
@@ -374,17 +379,30 @@ func (r packageGroupDaoImpl) SearchSnapshotPackageGroups(ctx context.Context, or
 	if res.Error != nil {
 		return response, fmt.Errorf("failed to query the db for snapshots: %w", res.Error)
 	}
-	if config.Tang == nil {
-		return response, fmt.Errorf("no tang configuration present")
-	}
-
 	if len(pulpHrefs) == 0 {
 		return response, nil
 	}
 
-	pkgs, err := (*config.Tang).RpmRepositoryVersionPackageGroupSearch(ctx, pulpHrefs, request.Search, *request.Limit)
+	var err error
+	if config.FeatureAccessible(ctx, config.Get().Features.TangToZestPackageGroups) {
+		response, err = r.searchSnapshotPackageGroupsAPI(ctx, orgId, pulpHrefs, request.Search, *request.Limit)
+	} else {
+		response, err = searchSnapshotPackageGroupsTang(ctx, pulpHrefs, request.Search, *request.Limit)
+	}
 	if err != nil {
-		return response, fmt.Errorf("error querying package groups in snapshots: %w", err)
+		return []api.SearchPackageGroupResponse{}, fmt.Errorf("error querying package groups in snapshots: %w", err)
+	}
+	return response, nil
+}
+
+func searchSnapshotPackageGroupsTang(ctx context.Context, pulpHrefs []string, search string, limit int) ([]api.SearchPackageGroupResponse, error) {
+	response := []api.SearchPackageGroupResponse{}
+	if config.Tang == nil {
+		return response, fmt.Errorf("no tang configuration present")
+	}
+	pkgs, err := (*config.Tang).RpmRepositoryVersionPackageGroupSearch(ctx, pulpHrefs, search, limit)
+	if err != nil {
+		return response, err
 	}
 	for _, pkg := range pkgs {
 		response = append(response, api.SearchPackageGroupResponse{
@@ -395,6 +413,56 @@ func (r packageGroupDaoImpl) SearchSnapshotPackageGroups(ctx context.Context, or
 		})
 	}
 	return response, nil
+}
+
+func (r packageGroupDaoImpl) searchSnapshotPackageGroupsAPI(ctx context.Context, orgID string, pulpHrefs []string, search string, limit int) ([]api.SearchPackageGroupResponse, error) {
+	// Search through the caller's domain; version hrefs may span other readable domains.
+	domainName, err := (domainDaoImpl{db: r.db}).FetchOrCreateDomain(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := r.pulpClient.LookupOrCreateDomain(ctx, domainName); err != nil {
+		return nil, err
+	}
+	// Pulp takes a merged group's description from the first version listing it; sort for a stable choice.
+	hrefs := slices.Sorted(slices.Values(pulpHrefs))
+	groups, err := r.pulpClient.WithDomain(domainName).SearchVersionPackageGroups(ctx, hrefs, search, limit)
+	if err != nil {
+		return nil, err
+	}
+	response := make([]api.SearchPackageGroupResponse, 0, len(groups))
+	for _, group := range groups {
+		packageList, err := packageGroupPackageNames(group.Packages)
+		if err != nil {
+			return nil, fmt.Errorf("error decoding packages of package group %s: %w", group.Id, err)
+		}
+		response = append(response, api.SearchPackageGroupResponse{
+			PackageGroupName: group.Name,
+			ID:               group.Id,
+			Description:      group.Description,
+			PackageList:      packageList,
+		})
+	}
+	return response, nil
+}
+
+// packageGroupPackageNames returns the names from a Pulp package group's packages, a list of objects with a name.
+func packageGroupPackageNames(packages interface{}) ([]string, error) {
+	data, err := json.Marshal(packages)
+	if err != nil {
+		return nil, err
+	}
+	var pkgs []struct {
+		Name string `json:"name"`
+	}
+	if err := json.Unmarshal(data, &pkgs); err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(pkgs))
+	for _, pkg := range pkgs {
+		names = append(names, pkg.Name)
+	}
+	return names, nil
 }
 
 // FilteredConvertPackageGroups Given a list of yum.PackageGroup objects, it converts them to model.PackageGroup
