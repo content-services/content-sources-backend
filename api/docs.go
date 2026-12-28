@@ -396,6 +396,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "boolean",
+                        "description": "Show unmatched packages at upload that are now covered in this report",
+                        "name": "newly_covered",
+                        "in": "query"
+                    },
+                    {
                         "type": "string",
                         "description": "A comma separated list of match statuses to filter on (exact, partial, none)",
                         "name": "match_status",
@@ -6618,6 +6624,10 @@ const docTemplate = `{
                     "description": "Timestamp when coverage analysis finished",
                     "type": "string"
                 },
+                "covered_count": {
+                    "description": "Packages in the exact, patch, minor, or major Lens buckets",
+                    "type": "integer"
+                },
                 "created_at": {
                     "description": "Timestamp when the report was created",
                     "type": "string"
@@ -6730,6 +6740,9 @@ const docTemplate = `{
                 "initial_covered_count": {
                     "type": "integer"
                 },
+                "initial_report_uuid": {
+                    "type": "string"
+                },
                 "last_analyzed_at": {
                     "type": "string"
                 },
@@ -6753,7 +6766,16 @@ const docTemplate = `{
         "api.CoverageReportSessionSummary": {
             "type": "object",
             "properties": {
+                "created_at": {
+                    "type": "string"
+                },
                 "display_name": {
+                    "type": "string"
+                },
+                "initial_covered_count": {
+                    "type": "integer"
+                },
+                "initial_report_uuid": {
                     "type": "string"
                 },
                 "tracking_status": {

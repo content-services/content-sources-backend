@@ -20,6 +20,7 @@ type CoverageReportSession struct {
 	CreatedBy                          *string                    `json:"created_by,omitempty"`
 	DisplayName                        string                     `json:"display_name" gorm:"not null"`
 	TrackingStatus                     api.CoverageTrackingStatus `json:"tracking_status" gorm:"type:text;not null;default:disabled"`
+	InitialReportUUID                  *string                    `json:"initial_report_uuid" gorm:"type:uuid"`
 	LastReportUUID                     *string                    `json:"last_report_uuid,omitempty" gorm:"type:uuid"`
 	LastReport                         *CoverageReport            `json:"last_report,omitempty" gorm:"foreignKey:LastReportUUID"`
 	LastAnalyzedAt                     *time.Time                 `json:"last_analyzed_at,omitempty"`

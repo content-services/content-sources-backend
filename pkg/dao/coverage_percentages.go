@@ -2,6 +2,8 @@ package dao
 
 import (
 	"context"
+	"maps"
+	"slices"
 
 	"github.com/content-services/content-sources-backend/pkg/api"
 	"github.com/content-services/content-sources-backend/pkg/models"
@@ -116,10 +118,11 @@ func coveragePercentTenths(counts [8]int, total int, distribute bool) [8]int {
 }
 
 type coveragePackageCount struct {
-	Ecosystem    string
-	MatchStatus  string
-	MatchSegment string
-	Count        int
+	CoverageReportUUID string
+	Ecosystem          string
+	MatchStatus        string
+	MatchSegment       string
+	Count              int
 }
 
 type ecosystemCoverageBreakdown struct {
@@ -128,32 +131,46 @@ type ecosystemCoverageBreakdown struct {
 }
 
 func (d coverageReportDaoImpl) ecosystemCoverage(ctx context.Context, reportUUID string, summary models.EcosystemCoverageSummary) (ecosystemCoverageBreakdown, error) {
+	coverage, err := d.ecosystemCoverageByReport(ctx, map[string]models.EcosystemCoverageSummary{reportUUID: summary})
+	return coverage[reportUUID], err
+}
+
+func (d coverageReportDaoImpl) ecosystemCoverageByReport(ctx context.Context, summaries map[string]models.EcosystemCoverageSummary) (map[string]ecosystemCoverageBreakdown, error) {
+	if len(summaries) == 0 {
+		return nil, nil
+	}
 	var rows []coveragePackageCount
 	err := d.db.WithContext(ctx).
 		Model(&models.CoverageReportPackage{}).
-		Select("ecosystem, match_status, match_segment, COUNT(*) AS count").
-		Where("coverage_report_uuid = ?", reportUUID).
-		Group("ecosystem, match_status, match_segment").
+		Select("coverage_report_uuid, ecosystem, match_status, match_segment, COUNT(*) AS count").
+		Where("coverage_report_uuid IN ?", slices.Collect(maps.Keys(summaries))).
+		Group("coverage_report_uuid, ecosystem, match_status, match_segment").
 		Scan(&rows).Error
 	if err != nil {
-		return ecosystemCoverageBreakdown{}, d.toApiError(err)
+		return nil, d.toApiError(err)
 	}
 
-	byEcosystem := map[string]coveragePercentCounts{}
+	type bucketKey struct{ report, ecosystem string }
+	buckets := make(map[bucketKey]coveragePercentCounts)
 	for _, row := range rows {
-		counts := byEcosystem[row.Ecosystem]
+		key := bucketKey{row.CoverageReportUUID, row.Ecosystem}
+		counts := buckets[key]
 		counts.add(row.MatchStatus, row.MatchSegment, row.Count)
-		byEcosystem[row.Ecosystem] = counts
+		buckets[key] = counts
 	}
 
-	percentages := make([]api.EcosystemCoveragePercentages, len(summary))
-	counts := make([]api.EcosystemCoverageCounts, len(summary))
-	for i, entry := range summary {
-		bucket := byEcosystem[entry.Ecosystem]
-		percentages[i] = coveragePercentValues(bucket, entry.Total)
-		percentages[i].Ecosystem = entry.Ecosystem
-		counts[i] = coverageCountValues(bucket)
-		counts[i].Ecosystem = entry.Ecosystem
+	out := make(map[string]ecosystemCoverageBreakdown, len(summaries))
+	for id, summary := range summaries {
+		percentages := make([]api.EcosystemCoveragePercentages, len(summary))
+		counts := make([]api.EcosystemCoverageCounts, len(summary))
+		for i, entry := range summary {
+			bucket := buckets[bucketKey{id, entry.Ecosystem}]
+			percentages[i] = coveragePercentValues(bucket, entry.Total)
+			percentages[i].Ecosystem = entry.Ecosystem
+			counts[i] = coverageCountValues(bucket)
+			counts[i].Ecosystem = entry.Ecosystem
+		}
+		out[id] = ecosystemCoverageBreakdown{percentages: percentages, counts: counts}
 	}
-	return ecosystemCoverageBreakdown{percentages: percentages, counts: counts}, nil
+	return out, nil
 }

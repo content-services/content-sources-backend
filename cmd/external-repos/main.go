@@ -6,6 +6,7 @@ import (
 	"github.com/content-services/content-sources-backend/pkg/config"
 	"github.com/content-services/content-sources-backend/pkg/db"
 	"github.com/content-services/content-sources-backend/pkg/external_repos/commands"
+	"github.com/content-services/content-sources-backend/pkg/tasks/payloads"
 	"github.com/rs/zerolog/log"
 	"github.com/urfave/cli/v2"
 )
@@ -120,6 +121,16 @@ func main() {
 						Name:  "repository",
 						Usage: "Limit to one repository configuration name",
 					},
+				},
+			},
+			{
+				Name:   "coverage-analysis",
+				Usage:  "Run a coverage analysis",
+				Action: commands.CoverageAnalysisAction,
+				Flags: []cli.Flag{
+					&cli.StringFlag{Name: "mode", Usage: "Analysis mode: " + payloads.CoverageAnalysisModeStoredPackages, Required: true},
+					&cli.StringFlag{Name: "session-uuid", Usage: "UUID of the active coverage report session", Required: true},
+					&cli.StringFlag{Name: "catalog-source", Usage: "Catalog to compare against (db or pulp)", Value: config.CatalogSourceDB},
 				},
 			},
 			{

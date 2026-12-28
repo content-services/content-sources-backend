@@ -202,6 +202,10 @@
                         "description": "Timestamp when coverage analysis finished",
                         "type": "string"
                     },
+                    "covered_count": {
+                        "description": "Packages in the exact, patch, minor, or major Lens buckets",
+                        "type": "integer"
+                    },
                     "created_at": {
                         "description": "Timestamp when the report was created",
                         "type": "string"
@@ -314,6 +318,9 @@
                     "initial_covered_count": {
                         "type": "integer"
                     },
+                    "initial_report_uuid": {
+                        "type": "string"
+                    },
                     "last_analyzed_at": {
                         "type": "string"
                     },
@@ -337,7 +344,16 @@
             },
             "api.CoverageReportSessionSummary": {
                 "properties": {
+                    "created_at": {
+                        "type": "string"
+                    },
                     "display_name": {
+                        "type": "string"
+                    },
+                    "initial_covered_count": {
+                        "type": "integer"
+                    },
+                    "initial_report_uuid": {
                         "type": "string"
                     },
                     "tracking_status": {
@@ -4366,6 +4382,14 @@
                         "name": "ecosystem",
                         "schema": {
                             "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Show unmatched packages at upload that are now covered in this report",
+                        "in": "query",
+                        "name": "newly_covered",
+                        "schema": {
+                            "type": "boolean"
                         }
                     },
                     {

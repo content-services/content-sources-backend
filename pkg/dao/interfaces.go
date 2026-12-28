@@ -390,4 +390,6 @@ type CoverageReportDao interface {
 	SetAnalysisTaskUUID(ctx context.Context, reportUUID string, taskUUID string) error
 	UpdateCoverageReportStatus(ctx context.Context, reportUUID string, status string, errMsg *string) error
 	SaveCoverageAnalysis(ctx context.Context, reportUUID string, params SaveCoverageAnalysisParams) error
+	InternalOnlyFetchAnalysisInput(ctx context.Context, sessionUUID string) (AnalysisInput, error)
+	SaveAnalysisResult(ctx context.Context, sessionUUID, previousReportUUID, taskUUID string, changed bool, params SaveCoverageAnalysisParams) (string, error)
 }

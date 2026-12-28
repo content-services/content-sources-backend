@@ -13149,6 +13149,69 @@ func (_c *MockCoverageReportDao_Fetch_Call) RunAndReturn(run func(ctx context.Co
 	return _c
 }
 
+// InternalOnlyFetchAnalysisInput provides a mock function for the type MockCoverageReportDao
+func (_mock *MockCoverageReportDao) InternalOnlyFetchAnalysisInput(ctx context.Context, sessionUUID string) (AnalysisInput, error) {
+	ret := _mock.Called(ctx, sessionUUID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for InternalOnlyFetchAnalysisInput")
+	}
+
+	var r0 AnalysisInput
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (AnalysisInput, error)); ok {
+		return returnFunc(ctx, sessionUUID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) AnalysisInput); ok {
+		r0 = returnFunc(ctx, sessionUUID)
+	} else {
+		r0 = ret.Get(0).(AnalysisInput)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, sessionUUID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockCoverageReportDao_InternalOnlyFetchAnalysisInput_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'InternalOnlyFetchAnalysisInput'
+type MockCoverageReportDao_InternalOnlyFetchAnalysisInput_Call struct {
+	*mock.Call
+}
+
+// InternalOnlyFetchAnalysisInput is a helper method to define mock.On call
+//   - ctx context.Context
+//   - sessionUUID string
+func (_e *MockCoverageReportDao_Expecter) InternalOnlyFetchAnalysisInput(ctx any, sessionUUID any) *MockCoverageReportDao_InternalOnlyFetchAnalysisInput_Call {
+	return &MockCoverageReportDao_InternalOnlyFetchAnalysisInput_Call{Call: _e.mock.On("InternalOnlyFetchAnalysisInput", ctx, sessionUUID)}
+}
+
+func (_c *MockCoverageReportDao_InternalOnlyFetchAnalysisInput_Call) Run(run func(ctx context.Context, sessionUUID string)) *MockCoverageReportDao_InternalOnlyFetchAnalysisInput_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(arg0, arg1)
+	})
+	return _c
+}
+
+func (_c *MockCoverageReportDao_InternalOnlyFetchAnalysisInput_Call) Return(input AnalysisInput, err error) *MockCoverageReportDao_InternalOnlyFetchAnalysisInput_Call {
+	_c.Call.Return(input, err)
+	return _c
+}
+
+func (_c *MockCoverageReportDao_InternalOnlyFetchAnalysisInput_Call) RunAndReturn(run func(ctx context.Context, sessionUUID string) (AnalysisInput, error)) *MockCoverageReportDao_InternalOnlyFetchAnalysisInput_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // InternalOnlyFetchCoverageUpload provides a mock function for the type MockCoverageReportDao
 func (_mock *MockCoverageReportDao) InternalOnlyFetchCoverageUpload(ctx context.Context, uploadUUID string) (models.CoverageUpload, error) {
 	ret := _mock.Called(ctx, uploadUUID)
@@ -13391,6 +13454,96 @@ func (_c *MockCoverageReportDao_ListPackages_Call) Return(coverageReportPackageC
 }
 
 func (_c *MockCoverageReportDao_ListPackages_Call) RunAndReturn(run func(ctx context.Context, orgID string, reportUUID string, createdBy string, isOrgAdmin bool, pageData api.PaginationData, filterData api.ListCoverageReportPackagesRequest) (api.CoverageReportPackageCollectionResponse, int64, error)) *MockCoverageReportDao_ListPackages_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// SaveAnalysisResult provides a mock function for the type MockCoverageReportDao
+func (_mock *MockCoverageReportDao) SaveAnalysisResult(ctx context.Context, sessionUUID string, previousReportUUID string, taskUUID string, changed bool, params SaveCoverageAnalysisParams) (string, error) {
+	ret := _mock.Called(ctx, sessionUUID, previousReportUUID, taskUUID, changed, params)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SaveAnalysisResult")
+	}
+
+	var r0 string
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, bool, SaveCoverageAnalysisParams) (string, error)); ok {
+		return returnFunc(ctx, sessionUUID, previousReportUUID, taskUUID, changed, params)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, bool, SaveCoverageAnalysisParams) string); ok {
+		r0 = returnFunc(ctx, sessionUUID, previousReportUUID, taskUUID, changed, params)
+	} else {
+		r0 = ret.Get(0).(string)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string, bool, SaveCoverageAnalysisParams) error); ok {
+		r1 = returnFunc(ctx, sessionUUID, previousReportUUID, taskUUID, changed, params)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockCoverageReportDao_SaveAnalysisResult_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SaveAnalysisResult'
+type MockCoverageReportDao_SaveAnalysisResult_Call struct {
+	*mock.Call
+}
+
+// SaveAnalysisResult is a helper method to define mock.On call
+//   - ctx context.Context
+//   - sessionUUID string
+//   - previousReportUUID string
+//   - taskUUID string
+//   - changed bool
+//   - params SaveCoverageAnalysisParams
+func (_e *MockCoverageReportDao_Expecter) SaveAnalysisResult(ctx any, sessionUUID any, previousReportUUID any, taskUUID any, changed any, params any) *MockCoverageReportDao_SaveAnalysisResult_Call {
+	return &MockCoverageReportDao_SaveAnalysisResult_Call{Call: _e.mock.On("SaveAnalysisResult", ctx, sessionUUID, previousReportUUID, taskUUID, changed, params)}
+}
+
+func (_c *MockCoverageReportDao_SaveAnalysisResult_Call) Run(run func(ctx context.Context, sessionUUID string, previousReportUUID string, taskUUID string, changed bool, params SaveCoverageAnalysisParams)) *MockCoverageReportDao_SaveAnalysisResult_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		var arg4 bool
+		if args[4] != nil {
+			arg4 = args[4].(bool)
+		}
+		var arg5 SaveCoverageAnalysisParams
+		if args[5] != nil {
+			arg5 = args[5].(SaveCoverageAnalysisParams)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+			arg5,
+		)
+	})
+	return _c
+}
+
+func (_c *MockCoverageReportDao_SaveAnalysisResult_Call) Return(s string, err error) *MockCoverageReportDao_SaveAnalysisResult_Call {
+	_c.Call.Return(s, err)
+	return _c
+}
+
+func (_c *MockCoverageReportDao_SaveAnalysisResult_Call) RunAndReturn(run func(ctx context.Context, sessionUUID string, previousReportUUID string, taskUUID string, changed bool, params SaveCoverageAnalysisParams) (string, error)) *MockCoverageReportDao_SaveAnalysisResult_Call {
 	_c.Call.Return(run)
 	return _c
 }
