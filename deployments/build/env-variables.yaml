@@ -511,6 +511,14 @@ parameters:
     description: whether to suspend the sync-lightwell-vulnerabilities cronjob
     required: false
     value: "true"
+  - name: CPU_LIMIT_SYNC_LIGHTWELL_VULNERABILITIES
+    value: 1000m
+  - name: CPU_REQUEST_SYNC_LIGHTWELL_VULNERABILITIES
+    value: 200m
+  - name: MEMORY_LIMIT_SYNC_LIGHTWELL_VULNERABILITIES
+    value: 2Gi
+  - name: MEMORY_REQUEST_SYNC_LIGHTWELL_VULNERABILITIES
+    value: 1Gi
   - name: CLEARINGHOUSE_CLEANUP_CRON_JOB
     description: schedule of the clearinghouse-cleanup cronjob, which marks expired clearinghouse submissions stale and purges their files
     value: "0 */6 * * *"

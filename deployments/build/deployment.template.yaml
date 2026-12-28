@@ -317,6 +317,14 @@ objects:
               - sync-lightwell-vulnerabilities
             env:{{ENV_VARS}}
 
+            resources:
+              limits:
+                cpu: ${CPU_LIMIT_SYNC_LIGHTWELL_VULNERABILITIES}
+                memory: ${MEMORY_LIMIT_SYNC_LIGHTWELL_VULNERABILITIES}
+              requests:
+                cpu: ${CPU_REQUEST_SYNC_LIGHTWELL_VULNERABILITIES}
+                memory: ${MEMORY_REQUEST_SYNC_LIGHTWELL_VULNERABILITIES}
+
         - name: clearinghouse-cleanup
           schedule: ${CLEARINGHOUSE_CLEANUP_CRON_JOB}
           suspend: ${{SUSPEND_CLEARINGHOUSE_CLEANUP}}

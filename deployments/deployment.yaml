@@ -5637,6 +5637,14 @@ objects:
               - name: OPTIONS_LIGHTWELL_IGNORE_REPOS
                 value: ${OPTIONS_LIGHTWELL_IGNORE_REPOS}
 
+            resources:
+              limits:
+                cpu: ${CPU_LIMIT_SYNC_LIGHTWELL_VULNERABILITIES}
+                memory: ${MEMORY_LIMIT_SYNC_LIGHTWELL_VULNERABILITIES}
+              requests:
+                cpu: ${CPU_REQUEST_SYNC_LIGHTWELL_VULNERABILITIES}
+                memory: ${MEMORY_REQUEST_SYNC_LIGHTWELL_VULNERABILITIES}
+
         - name: clearinghouse-cleanup
           schedule: ${CLEARINGHOUSE_CLEANUP_CRON_JOB}
           suspend: ${{SUSPEND_CLEARINGHOUSE_CLEANUP}}
@@ -13543,6 +13551,14 @@ parameters:
     description: whether to suspend the sync-lightwell-vulnerabilities cronjob
     required: false
     value: 'true'
+  - name: CPU_LIMIT_SYNC_LIGHTWELL_VULNERABILITIES
+    value: 1000m
+  - name: CPU_REQUEST_SYNC_LIGHTWELL_VULNERABILITIES
+    value: 200m
+  - name: MEMORY_LIMIT_SYNC_LIGHTWELL_VULNERABILITIES
+    value: 2Gi
+  - name: MEMORY_REQUEST_SYNC_LIGHTWELL_VULNERABILITIES
+    value: 1Gi
   - name: CLEARINGHOUSE_CLEANUP_CRON_JOB
     description: schedule of the clearinghouse-cleanup cronjob, which marks expired
       clearinghouse submissions stale and purges their files
