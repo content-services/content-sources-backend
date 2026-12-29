@@ -7,12 +7,13 @@ package jfrog_bridge
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"encoding/xml"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
+	"path"
 	"strings"
 	"sync"
 	"testing"
@@ -59,64 +60,148 @@ func TestLoadJFrogConfig(t *testing.T) {
 	assert.Equal(t, "pass", cfg.RegistryPassword)
 }
 
-func TestJFrogHandler_UploadMatchesCurrentPath(t *testing.T) {
+const (
+	jsoupSBOMSerial = "urn:uuid:94ce0408-d4a4-5686-8f74-b9467a78312d"
+	jsoupOSVName    = "RHLW-2026-96c39dd0741c8cda.json"
+)
+
+func jsoupRemediation() Remediation {
+	return Remediation{
+		GroupID:     "org.jsoup",
+		ArtifactID:  "jsoup",
+		Version:     "1.7.2.rhlw-00003",
+		BaseVersion: "1.7.2",
+		CVEsFixed:   []string{"CVE-2022-36033"},
+	}
+}
+
+// newJSoupFakeRegistry serves the LWLP-7291 jsoup example: the canonical
+// SBOM, its VEX under the datetime name, and the module's OSV record.
+func newJSoupFakeRegistry(t *testing.T) *fakeRegistry {
+	t.Helper()
 	registry := newFakeRegistry()
+	registry.sbom = readJFrogDocsFixture(t, "jsoup", "sbom.bom.json")
+	registry.vex = jsoupCase.vex(t)
+	registry.osv = []OSVRecord{{ID: jsoupCase.advisoryID, CVEID: "CVE-2022-36033"}}
+	return registry
+}
+
+func TestJFrogHandler_UploadsJFrogSBOMAndCSAF(t *testing.T) {
+	registry := newJSoupFakeRegistry(t)
 	jfrog := newFakeJFrogClient()
-	handler := newJFrogHandler(registry, jfrog, "https://registry.example/java")
+	handler := newJFrogHandler(registry, jfrog, testRepositoryBase, testVEXBase)
 
-	require.NoError(t, handler.Process(context.Background(), springRemediation()))
+	require.NoError(t, handler.Process(context.Background(), jsoupRemediation()))
 
-	base := "org/springframework/spring-core/5.3.18.rhlw-00003"
-	jarPath := base + "/spring-core-5.3.18.rhlw-00003.jar"
-	sbomPath := base + "/sbom/spring-core-5.3.18.rhlw-00003.bom.json"
-	vexPath := base + "/vex/spring-core-5.3.18.rhlw-00003.bom.json"
-	metadataPath := "org/springframework/spring-core/maven-metadata.xml"
+	base := "org/jsoup/jsoup/1.7.2.rhlw-00003"
+	jarPath := base + "/jsoup-1.7.2.rhlw-00003.jar"
+	pomPath := base + "/jsoup-1.7.2.rhlw-00003.pom"
+	sbomPath := base + "/sbom/jsoup-1.7.2.rhlw-00003.bom.json"
+	csafPath := base + "/vex/" + jsoupCase.csafName
+	metadataPath := "org/jsoup/jsoup/maven-metadata.xml"
 
-	assert.Equal(t, []string{
-		jarPath,
-		base + "/spring-core-5.3.18.rhlw-00003.pom",
-		sbomPath,
-		sbomPath + ".asc",
-		vexPath,
-		metadataPath,
-	}, jfrog.order)
+	assert.Equal(t, []string{jarPath, pomPath, sbomPath, csafPath, metadataPath}, jfrog.order,
+		"the SBOM signature is not uploaded")
 
-	expected := map[string]uploadedObject{
-		jarPath: {registry.jar, "application/java-archive"},
-		base + "/spring-core-5.3.18.rhlw-00003.pom": {registry.pom, "application/xml"},
-		sbomPath:          {testSBOMBody, "application/json"},
-		sbomPath + ".asc": {testASCBody, "application/pgp-signature"},
-		vexPath:           {testVEXBody, "application/json"},
-	}
-	for key, want := range expected {
-		got := jfrog.objects[key]
-		assert.Equal(t, want.data, got.data, key)
-		assert.Equal(t, want.contentType, got.contentType, key)
-	}
+	assert.Equal(t, uploadedObject{registry.jar, "application/java-archive"}, jfrog.objects[jarPath])
+	assert.Equal(t, uploadedObject{registry.pom, "application/xml"}, jfrog.objects[pomPath])
+	assert.Equal(t, "application/json", jfrog.objects[sbomPath].contentType)
+	assert.Equal(t, "application/json", jfrog.objects[csafPath].contentType)
 	assert.Equal(t, "application/xml", jfrog.objects[metadataPath].contentType)
+
+	// The SBOM is the JFrog SBOM (its timestamp is the build time); the
+	// VEX is the CSAF.
+	var sbom map[string]any
+	require.NoError(t, json.Unmarshal(jfrog.objects[sbomPath].data, &sbom))
+	expected := map[string]any{}
+	require.NoError(t, json.Unmarshal(readJFrogDocsFixture(t, "jsoup", "expected-sbom.bom.json"), &expected))
+	delete(asMap(t, sbom["metadata"]), "timestamp")
+	delete(asMap(t, expected["metadata"]), "timestamp")
+	assert.Equal(t, expected, sbom)
+	assert.JSONEq(t, string(readJFrogDocsFixture(t, "jsoup", "expected-csaf.json")), string(jfrog.objects[csafPath].data))
 
 	assert.Equal(t, map[string]map[string]string{
 		jarPath: {
-			"catalog.name":                   "org.springframework:spring-core",
-			"catalog.version":                "5.3.18.rhlw-00003",
-			"catalog.compatible_with":        "5.3.18",
-			"catalog.vendor_remote_repo_url": "https://registry.example/java",
-			"license":                        "Apache-2.0",
+			"catalog.name":                   "org.jsoup:jsoup",
+			"catalog.version":                "1.7.2.rhlw-00003",
+			"catalog.compatible_with":        "1.7.2",
+			"catalog.vendor_remote_repo_url": testRepositoryBase,
+			"license":                        "MIT",
 		},
 	}, jfrog.properties)
 	assert.Equal(t, []string{jarPath}, jfrog.verified)
 
 	assert.Empty(t, registry.classifierCalls, "JFrog does not fetch classifier JARs")
-	assert.Equal(t, "urn:uuid:"+testSBOMUUID, registry.vexSerial)
-	assert.Equal(t, time.Date(2026, 11, 4, 17, 26, 3, 0, time.UTC), registry.vexSBOMTime.UTC())
+	assert.Equal(t, jsoupSBOMSerial, registry.vexSerial)
+	assert.Equal(t, time.Date(2026, 11, 10, 22, 1, 44, 0, time.UTC), registry.vexSBOMTime.UTC())
+}
+
+func TestJFrogHandler_NoDeclaredLicenseOmitsProperty(t *testing.T) {
+	registry := newJSoupFakeRegistry(t)
+	registry.sbom = mutateJSON(t, registry.sbom, func(doc map[string]any) {
+		jsoupSubject(t, doc)["licenses"] = []any{map[string]any{"license": map[string]any{"name": "NOASSERTION"}}}
+	})
+	jfrog := newFakeJFrogClient()
+	handler := newJFrogHandler(registry, jfrog, testRepositoryBase, testVEXBase)
+
+	require.NoError(t, handler.Process(context.Background(), jsoupRemediation()))
+	props := jfrog.properties["org/jsoup/jsoup/1.7.2.rhlw-00003/jsoup-1.7.2.rhlw-00003.jar"]
+	require.NotNil(t, props)
+	assert.NotContains(t, props, "license")
+}
+
+func TestJFrogHandler_CSAFRevisionPerVEX(t *testing.T) {
+	registry := newJSoupFakeRegistry(t)
+	correction := registry.vex
+	correction.Filename = "CVE-2022-36033-2027-01-15T10:00:00Z.bom.json"
+	correction.Data = []byte(strings.ReplaceAll(string(correction.Data), "2026-11-10T22:02:22Z", "2027-01-15T10:00:00Z"))
+	registry.vexRevisions = []VEXDocument{registry.vex, correction}
+	jfrog := newFakeJFrogClient()
+	handler := newJFrogHandler(registry, jfrog, testRepositoryBase, testVEXBase)
+
+	require.NoError(t, handler.Process(context.Background(), jsoupRemediation()))
+	var csaf struct {
+		Document struct {
+			Tracking struct {
+				Version string `json:"version"`
+			} `json:"tracking"`
+		} `json:"document"`
+	}
+	require.NoError(t, json.Unmarshal(jfrog.objects["org/jsoup/jsoup/1.7.2.rhlw-00003/vex/"+jsoupCase.csafName].data, &csaf))
+	assert.Equal(t, "2", csaf.Document.Tracking.Version)
+}
+
+func TestJFrogHandler_MappingErrorUploadsNothing(t *testing.T) {
+	registry := newJSoupFakeRegistry(t)
+	registry.vex = nettyCase.vex(t)
+	jfrog := newFakeJFrogClient()
+	handler := newJFrogHandler(registry, jfrog, testRepositoryBase, testVEXBase)
+
+	err := handler.Process(context.Background(), jsoupRemediation())
+	var mappingErr *DocumentMappingError
+	require.True(t, errors.As(err, &mappingErr), "got %v", err)
+	assert.Empty(t, jfrog.objects)
+	assert.Empty(t, jfrog.properties)
+}
+
+func TestJFrogHandler_NoAdvisoryIDUploadsNothing(t *testing.T) {
+	registry := newJSoupFakeRegistry(t)
+	registry.osv = []OSVRecord{{ID: "RHLW-2026-0000000000000001", CVEID: "CVE-2022-36033"}}
+	jfrog := newFakeJFrogClient()
+	handler := newJFrogHandler(registry, jfrog, testRepositoryBase, testVEXBase)
+
+	err := handler.Process(context.Background(), jsoupRemediation())
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "advisory ID")
+	assert.Empty(t, jfrog.objects)
 }
 
 func TestJFrogHandler_PassesNotificationCVEsUnchanged(t *testing.T) {
-	registry := newFakeRegistry()
-	handler := newJFrogHandler(registry, newFakeJFrogClient(), "")
+	registry := newJSoupFakeRegistry(t)
+	handler := newJFrogHandler(registry, newFakeJFrogClient(), testRepositoryBase, testVEXBase)
 
-	rem := springRemediation()
-	rem.CVEsFixed = []string{"CVE-2025-41249", "CVE-2025-41249"}
+	rem := jsoupRemediation()
+	rem.CVEsFixed = []string{"CVE-2022-36033", "CVE-2022-36033"}
 	require.NoError(t, handler.Process(context.Background(), rem))
 	assert.Equal(t, rem.CVEsFixed, registry.vexCVEs)
 }
@@ -125,7 +210,7 @@ func TestJFrogHandler_EmbargoedOSVNotUploaded(t *testing.T) {
 	registry := newFakeRegistry()
 	registry.osv = []OSVRecord{{CVEID: "LTWL-0001"}}
 	jfrog := newFakeJFrogClient()
-	handler := newJFrogHandler(registry, jfrog, "")
+	handler := newJFrogHandler(registry, jfrog, "", "")
 
 	err := handler.Process(context.Background(), springRemediation())
 	var embargoErr *EmbargoError
@@ -135,7 +220,7 @@ func TestJFrogHandler_EmbargoedOSVNotUploaded(t *testing.T) {
 
 func TestJFrogHandler_ChecksumMismatchNotUploaded(t *testing.T) {
 	jfrog := newFakeJFrogClient()
-	handler := newJFrogHandler(newFakeRegistry(), jfrog, "")
+	handler := newJFrogHandler(newFakeRegistry(), jfrog, "", "")
 
 	rem := springRemediation()
 	rem.Checksums = map[string]string{"spring-core-5.3.18.rhlw-00003.jar": "deadbeef"}
@@ -146,7 +231,7 @@ func TestJFrogHandler_ChecksumMismatchNotUploaded(t *testing.T) {
 }
 
 func TestJFrogHandler_Name(t *testing.T) {
-	assert.Equal(t, "jfrog", newJFrogHandler(nil, nil, "").Name())
+	assert.Equal(t, "jfrog", newJFrogHandler(nil, nil, "", "").Name())
 }
 
 func TestJFrogHandler_Status(t *testing.T) {
@@ -160,32 +245,39 @@ func TestJFrogHandler_Status(t *testing.T) {
 	}
 	config.LoadedConfig.Loaded = true
 
-	status := newJFrogHandler(nil, nil, "").Status()
+	status := newJFrogHandler(nil, nil, "", "").Status()
 	assert.Equal(t, true, status["enabled"])
 	assert.Equal(t, "https://test.jfrog.io", status["catalog_url"])
 	assert.Equal(t, "test-repo", status["catalog_repo"])
 	assert.NotContains(t, status, "catalog_token")
 }
 
-func TestProcessRemediation_SpringCore(t *testing.T) {
-	skipIfFixturesAbsent(t, fixturePOM, fixtureOSVDir)
-	pomPath := testdataPath("registry", "org", "springframework",
-		"spring-core", "5.3.18.rhlw-00003", "spring-core-5.3.18.rhlw-00003.pom")
-	pomData, err := os.ReadFile(pomPath)
-	require.NoError(t, err)
+// jsoupOSVHandler serves the OSV record and the canonical VEX of the
+// LWLP-7291 jsoup example from one PULP_MANIFEST, as the OSV and VEX
+// repositories do.
+func jsoupOSVHandler(t *testing.T) http.Handler {
+	osv := readJFrogDocsFixture(t, "jsoup", "osv.json")
+	vex := readJFrogDocsFixture(t, "jsoup", "vex.bom.json")
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch path.Base(r.URL.Path) {
+		case "PULP_MANIFEST":
+			_, _ = w.Write([]byte(jsoupOSVName + ",abc,10\n" + jsoupCase.vexName + ",def,10\n"))
+		case jsoupOSVName:
+			_, _ = w.Write(osv)
+		case jsoupCase.vexName:
+			_, _ = w.Write(vex)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
 
-	// Use POM data as a stand-in for JAR when real JAR is absent
-	jarData := pomData
-	jarPath := testdataPath("registry", "org", "springframework",
-		"spring-core", "5.3.18.rhlw-00003", "spring-core-5.3.18.rhlw-00003.jar")
-	if _, err := os.Stat(jarPath); err == nil {
-		jarData, _ = os.ReadFile(jarPath)
-	}
-
-	registryServer := httptest.NewServer(pipelineRegistryHandler(jarData, pomData, testSBOMBody, testASCBody))
+func TestProcessRemediation_JSoupOverHTTP(t *testing.T) {
+	jarData := []byte("jar-bytes")
+	pomData := []byte("<project/>")
+	registryServer := httptest.NewServer(pipelineRegistryHandler(jarData, pomData, readJFrogDocsFixture(t, "jsoup", "sbom.bom.json"), testASCBody))
 	defer registryServer.Close()
-
-	osvServer := httptest.NewServer(pipelineOSVHandler())
+	osvServer := httptest.NewServer(jsoupOSVHandler(t))
 	defer osvServer.Close()
 
 	var mu sync.Mutex
@@ -217,45 +309,37 @@ func TestProcessRemediation_SpringCore(t *testing.T) {
 	defer jfrogServer.Close()
 
 	handler := newJFrogPipelineHandler(registryServer, osvServer, jfrogServer)
+	handler.registryURL = testRepositoryBase
+	handler.vexURL = testVEXBase
 
-	err = handler.Process(context.Background(), springRemediation())
-	require.NoError(t, err)
+	require.NoError(t, handler.Process(context.Background(), jsoupRemediation()))
 
 	mu.Lock()
 	defer mu.Unlock()
 
-	// Assert: JAR uploaded
-	jarKey := "/artifactory/test-repo/org/springframework/spring-core/5.3.18.rhlw-00003/spring-core-5.3.18.rhlw-00003.jar"
+	base := "/artifactory/test-repo/org/jsoup/jsoup/1.7.2.rhlw-00003"
+	jarKey := base + "/jsoup-1.7.2.rhlw-00003.jar"
+	sbomKey := base + "/sbom/jsoup-1.7.2.rhlw-00003.bom.json"
+	csafKey := base + "/vex/" + jsoupCase.csafName
 	assert.Equal(t, 1, jfrogPuts[jarKey], "JAR should be uploaded")
-
-	// Assert: POM uploaded
-	pomKey := "/artifactory/test-repo/org/springframework/spring-core/5.3.18.rhlw-00003/spring-core-5.3.18.rhlw-00003.pom"
-	assert.Equal(t, 1, jfrogPuts[pomKey], "POM should be uploaded")
-
-	base := "/artifactory/test-repo/org/springframework/spring-core/5.3.18.rhlw-00003"
-	sbomKey := base + "/sbom/spring-core-5.3.18.rhlw-00003.bom.json"
+	assert.Equal(t, 1, jfrogPuts[base+"/jsoup-1.7.2.rhlw-00003.pom"], "POM should be uploaded")
 	assert.Equal(t, 1, jfrogPuts[sbomKey], "SBOM should be uploaded")
-	assert.Equal(t, 1, jfrogPuts[sbomKey+".asc"], "SBOM signature should be uploaded")
-	vexKey := base + "/vex/spring-core-5.3.18.rhlw-00003.bom.json"
-	assert.Equal(t, 1, jfrogPuts[vexKey], "VEX should be uploaded")
-	require.True(t, bytes.Equal(testVEXBody, capturedBodies[vexKey]), "VEX uploaded to JFrog must be byte-identical to what the registry served")
-	require.True(t, bytes.Equal(testSBOMBody, capturedBodies[sbomKey]), "SBOM uploaded to JFrog must be byte-identical to what the registry served")
-	require.True(t, bytes.Equal(testASCBody, capturedBodies[sbomKey+".asc"]), "SBOM signature uploaded to JFrog must be byte-identical to what the registry served")
+	assert.Zero(t, jfrogPuts[sbomKey+".asc"], "SBOM signature must not be uploaded")
+	assert.Equal(t, 1, jfrogPuts[csafKey], "CSAF VEX should be uploaded")
+	assert.Equal(t, 1, jfrogPuts["/artifactory/test-repo/org/jsoup/jsoup/maven-metadata.xml"], "maven-metadata.xml should be uploaded")
+	assert.True(t, bytes.Equal(jarData, capturedBodies[jarKey]))
+	assert.JSONEq(t, string(readJFrogDocsFixture(t, "jsoup", "expected-csaf.json")), string(capturedBodies[csafKey]))
+	assert.Contains(t, string(capturedBodies[sbomKey]), `"jfrog:vendor:profile"`)
 
-	metaKey := "/artifactory/test-repo/org/springframework/spring-core/maven-metadata.xml"
-	assert.Equal(t, 1, jfrogPuts[metaKey], "maven-metadata.xml should be uploaded")
-
-	assert.Contains(t, capturedProperties, "catalog.name=org.springframework%3Aspring-core")
-	assert.Contains(t, capturedProperties, "catalog.compatible_with=5.3.18")
+	assert.Contains(t, capturedProperties, "catalog.name=org.jsoup%3Ajsoup")
+	assert.Contains(t, capturedProperties, "catalog.compatible_with=1.7.2")
+	assert.Contains(t, capturedProperties, "license=MIT")
 }
 
 func TestProcessRemediation_UploadFailure(t *testing.T) {
-	skipIfFixturesAbsent(t, fixturePOM, fixtureOSVDir)
-	pomData := readSpringPOM(t)
-
-	registryServer := httptest.NewServer(pipelineRegistryHandler(pomData, pomData, testSBOMBody, testASCBody))
+	registryServer := httptest.NewServer(pipelineRegistryHandler([]byte("jar"), []byte("<project/>"), readJFrogDocsFixture(t, "jsoup", "sbom.bom.json"), testASCBody))
 	defer registryServer.Close()
-	osvServer := httptest.NewServer(pipelineOSVHandler())
+	osvServer := httptest.NewServer(jsoupOSVHandler(t))
 	defer osvServer.Close()
 	jfrogServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
@@ -263,7 +347,9 @@ func TestProcessRemediation_UploadFailure(t *testing.T) {
 	defer jfrogServer.Close()
 
 	handler := newJFrogPipelineHandler(registryServer, osvServer, jfrogServer)
-	err := handler.Process(context.Background(), springRemediation())
+	handler.registryURL = testRepositoryBase
+	handler.vexURL = testVEXBase
+	err := handler.Process(context.Background(), jsoupRemediation())
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "upload")
 }
@@ -353,7 +439,7 @@ func newJFrogPipelineHandlerVEX(registryServer, osvServer, vexServer, jfrogServe
 		token:       "test-token",
 		maxRetries:  0,
 	}
-	return newJFrogHandler(registry, jfrog, "")
+	return newJFrogHandler(registry, jfrog, "", "")
 }
 
 func TestConsumeClaim_ChecksumMismatchCommitsOffset(t *testing.T) {
@@ -384,7 +470,7 @@ func TestConsumeClaim_ChecksumMismatchCommitsOffset(t *testing.T) {
 	}
 
 	reg := prometheus.NewRegistry()
-	handler := newTestBridgeHandler(newJFrogHandler(registry, nil, ""), reg)
+	handler := newTestBridgeHandler(newJFrogHandler(registry, nil, "", ""), reg)
 
 	// Build a CloudEvents message with a wrong checksum.
 	payload := `{"specversion":"1.0","type":"com.redhat.console.lightwelll.lightwell-advisory-created","eventtype":"java-remediated","data":[{"metadata":{},"payload":{"package_name":"org.springframework:spring-core","releases":[{"release_names":[{"name":"5.3.18.rhlw-00003"}],"related_cve":[{"cve":"CVE-2025-41249","severity":"important"}],"artifact_checksums":{"spring-core-5.3.18.rhlw-00003.jar":"0000000000000000000000000000000000000000000000000000000000000000"}}]}}]}`
@@ -431,7 +517,7 @@ func newJFrogHealthHandler(jfrogStatus, registryStatus int) (*jfrogHandler, func
 		httpClient: registryServer.Client(),
 		osvURL:     registryServer.URL,
 	}
-	return newJFrogHandler(registry, jfrog, ""), func() {
+	return newJFrogHandler(registry, jfrog, "", ""), func() {
 		jfrogServer.Close()
 		registryServer.Close()
 	}

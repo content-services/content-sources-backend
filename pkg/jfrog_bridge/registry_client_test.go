@@ -215,6 +215,7 @@ func TestFetchOSVRecords_MatchesPackageAndBaseVersion(t *testing.T) {
 	records, err := client.FetchOSVRecords(context.Background(), "org.springframework", "spring-core", "5.3.1")
 	require.NoError(t, err)
 	require.Len(t, records, 1, "only the root RHLW record for this package and base version should match")
+	assert.Equal(t, "RHLW-2026-0000000000000001", records[0].ID)
 	assert.Equal(t, "CVE-2099-99999", records[0].CVEID)
 	assert.Contains(t, records[0].Aliases, "GHSA-test")
 }
@@ -408,6 +409,22 @@ func fetchVEXForTest(t *testing.T, manifest string, files map[string]string, cve
 
 func fetchVEXForTestAt(t *testing.T, sbomTime time.Time, manifest string, files map[string]string, cveIDs ...string) (VEXDocument, []string, error) {
 	t.Helper()
+	client, requestURIs := vexTestClient(t, manifest, files)
+	got, err := client.FetchVEX(context.Background(), cveIDs, vexTestGroup, vexTestName, vexTestVersion, vexTestSerial, sbomTime)
+	return got, *requestURIs, err
+}
+
+func fetchVEXRevisionsForTest(t *testing.T, manifest string, files map[string]string, cveIDs ...string) ([]VEXDocument, []string, error) {
+	t.Helper()
+	client, requestURIs := vexTestClient(t, manifest, files)
+	got, err := client.FetchVEXRevisions(context.Background(), cveIDs, vexTestGroup, vexTestName, vexTestVersion, vexTestSerial, time.Time{})
+	return got, *requestURIs, err
+}
+
+// vexTestClient serves a PULP_MANIFEST and the named files (an empty body
+// is a 404) and records the request URIs.
+func vexTestClient(t *testing.T, manifest string, files map[string]string) (*httpRegistryClient, *[]string) {
+	t.Helper()
 	var requestURIs []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requestURIs = append(requestURIs, r.RequestURI)
@@ -428,9 +445,7 @@ func fetchVEXForTestAt(t *testing.T, sbomTime time.Time, manifest string, files 
 		http.NotFound(w, r)
 	}))
 	t.Cleanup(server.Close)
-	client := &httpRegistryClient{httpClient: server.Client(), vexURL: server.URL, maxRetries: 0}
-	got, err := client.FetchVEX(context.Background(), cveIDs, vexTestGroup, vexTestName, vexTestVersion, vexTestSerial, sbomTime)
-	return got, requestURIs, err
+	return &httpRegistryClient{httpClient: server.Client(), vexURL: server.URL, maxRetries: 0}, &requestURIs
 }
 
 func fileRequests(uris []string) []string {
@@ -700,6 +715,75 @@ func TestFetchVEX_NoCVEs(t *testing.T) {
 	client := &httpRegistryClient{httpClient: http.DefaultClient, vexURL: "http://unused.invalid"}
 	_, err := client.FetchVEX(context.Background(), nil, vexTestGroup, vexTestName, vexTestVersion, vexTestSerial, time.Time{})
 	require.Error(t, err)
+}
+
+// vexDocumentAt is a matching VEX with a metadata.timestamp and a marker.
+func vexDocumentAt(ts, marker string) string {
+	raw, err := json.Marshal(map[string]any{
+		"metadata":        map[string]any{"timestamp": ts, "component": map[string]any{"purl": "pkg:maven/org.example/demo@1.2.3"}},
+		"vulnerabilities": []map[string]any{{"id": marker, "affects": affectsRefs([]string{vexRef(vexTestUUID)})}},
+	})
+	if err != nil {
+		panic(err)
+	}
+	return string(raw)
+}
+
+func TestFetchVEXRevisions_AllMatchingOldestFirst(t *testing.T) {
+	const (
+		first      = "2026-01-01T00:00:00Z"
+		correction = "2026-03-01T00:00:00Z"
+		other      = "2026-02-01T00:00:00Z"
+	)
+	firstName := "CVE-2025-1-" + first + ".bom.json"
+	correctionName := "CVE-2025-1-" + correction + ".bom.json"
+	otherName := "CVE-2025-1-" + other + ".bom.json"
+	got, uris, err := fetchVEXRevisionsForTest(t, manifestLines(firstName, otherName, correctionName), map[string]string{
+		firstName:      vexDocumentAt(first, "first"),
+		correctionName: vexDocumentAt(correction, "correction"),
+		otherName:      vexDocument([]string{vexRef(vexOtherUUID)}, "", false),
+	}, "CVE-2025-1")
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	assert.Equal(t, firstName, got[0].Filename)
+	assert.Equal(t, vexDocumentAt(first, "first"), string(got[0].Data))
+	assert.Equal(t, correctionName, got[1].Filename)
+	assert.Len(t, fileRequests(uris), 3, "every candidate is checked")
+}
+
+func TestFetchVEXRevisions_OnePerBuildTime(t *testing.T) {
+	// Two CVEs without a bundled file: the per-CVE files of one build are
+	// one revision, the first in candidate order (the one FetchVEX picks).
+	const ts = "2026-07-15T14:02:27Z"
+	perA := "CVE-2025-1-" + ts + ".bom.json"
+	perB := "CVE-2025-2-" + ts + ".bom.json"
+	got, _, err := fetchVEXRevisionsForTest(t, manifestLines(perA, perB), map[string]string{
+		perA: vexDocumentAt(ts, "a"),
+		perB: vexDocumentAt("2026-07-15T14:02:27+00:00", "b"),
+	}, "CVE-2025-1", "CVE-2025-2")
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, perA, got[0].Filename)
+}
+
+func TestFetchVEXRevisions_NoMatch(t *testing.T) {
+	name := "CVE-2025-1-2026-01-01T00:00:00Z.bom.json"
+	_, _, err := fetchVEXRevisionsForTest(t, manifestLines(name), map[string]string{
+		name: vexDocument([]string{vexRef(vexOtherUUID)}, "", false),
+	}, "CVE-2025-1")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "no document matches")
+}
+
+func TestFetchVEXRevisions_DownloadErrorStops(t *testing.T) {
+	newName := "CVE-2025-1-2026-02-01T00:00:00Z.bom.json"
+	oldName := "CVE-2025-1-2026-01-01T00:00:00Z.bom.json"
+	_, _, err := fetchVEXRevisionsForTest(t, manifestLines(newName, oldName), map[string]string{
+		newName: vexDocumentAt("2026-02-01T00:00:00Z", "new"),
+		oldName: "",
+	}, "CVE-2025-1")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), oldName)
 }
 
 func TestFetchClassifier_Success(t *testing.T) {

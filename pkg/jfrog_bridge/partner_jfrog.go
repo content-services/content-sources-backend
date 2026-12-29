@@ -19,20 +19,25 @@ var jfrogPartner = partner{
 	adminFeature:    func() config.Feature { return config.Get().Features.AdminJfrogUpload },
 	newHandler: func() (PartnerHandler, error) {
 		cfg := loadJFrogConfig()
-		return newJFrogHandler(newRegistryClient(cfg.registryConfig), newJFrogClient(cfg), cfg.RegistryURL), nil
+		return newJFrogHandler(newRegistryClient(cfg.registryConfig), newJFrogClient(cfg), cfg.RegistryURL, cfg.RegistryVEXURL), nil
 	},
 }
 
 // jfrogHandler delivers Maven artifacts to the JFrog Catalog Partners
-// Artifactory and sets the catalog properties on the JAR.
+// Artifactory and sets the catalog properties on the JAR. It sends a JFrog
+// SBOM and a CSAF VEX built from the canonical SBOM and VEX.
 type jfrogHandler struct {
-	registry    RegistryClient
-	jfrog       JFrogClient
+	registry RegistryClient
+	jfrog    JFrogClient
+	// registryURL is the repository that serves the jar; it is the JFrog
+	// SBOM's source-distribution.
 	registryURL string
+	// vexURL is the repository that serves the canonical VEX files.
+	vexURL string
 }
 
-func newJFrogHandler(registry RegistryClient, jfrog JFrogClient, registryURL string) *jfrogHandler {
-	return &jfrogHandler{registry: registry, jfrog: jfrog, registryURL: registryURL}
+func newJFrogHandler(registry RegistryClient, jfrog JFrogClient, registryURL, vexURL string) *jfrogHandler {
+	return &jfrogHandler{registry: registry, jfrog: jfrog, registryURL: registryURL, vexURL: vexURL}
 }
 
 func (h *jfrogHandler) Name() string { return jfrogPartnerName }
@@ -72,22 +77,51 @@ func (h *jfrogHandler) Process(ctx context.Context, rem Remediation) error {
 		return fmt.Errorf("content embargo check: %w", err)
 	}
 
-	// 3. Fetch the enriched SBOM and its RADAS signature from Pulp Maven.
+	// 3. Fetch the enriched SBOM from Pulp Maven. Its signature covers the
+	// canonical SBOM, not the JFrog SBOM built from it, so it isn't sent.
 	logPartnerPipeline(partner, rem, "fetching SBOM from registry")
-	sbomData, sbomASC, err := h.registry.FetchSBOM(ctx, rem.GroupID, rem.ArtifactID, rem.Version)
+	sbomData, _, err := h.registry.FetchSBOM(ctx, rem.GroupID, rem.ArtifactID, rem.Version)
 	if err != nil {
 		return fmt.Errorf("fetch SBOM: %w", err)
 	}
 
-	// 4. Fetch the VEX whose BOM-Link matches this SBOM.
+	// 4. Fetch every VEX whose BOM-Link matches this SBOM; each one is a
+	// CSAF revision.
 	serial, err := sbomSerialNumber(sbomData)
 	if err != nil {
 		return fmt.Errorf("sbom serialNumber: %w", err)
 	}
-	logPartnerPipeline(partner, rem, "fetching VEX from registry", pipelineLogStr("sbom_serial", serial))
-	vexDoc, err := h.registry.FetchVEX(ctx, rem.CVEsFixed, rem.GroupID, rem.ArtifactID, rem.Version, serial, sbomTimestamp(sbomData))
+	logPartnerPipeline(partner, rem, "fetching VEX revisions from registry", pipelineLogStr("sbom_serial", serial))
+	vexRevisions, err := h.registry.FetchVEXRevisions(ctx, rem.CVEsFixed, rem.GroupID, rem.ArtifactID, rem.Version, serial, sbomTimestamp(sbomData))
 	if err != nil {
 		return fmt.Errorf("fetch VEX: %w", err)
+	}
+
+	// 4b. Build the JFrog SBOM and the CSAF VEX before uploading anything.
+	// The module's advisory ID (its OSV record ID) names the CSAF VEX.
+	advisoryID, err := moduleAdvisoryID(osvRecords, rem.GroupID, rem.ArtifactID, rem.Version)
+	if err != nil {
+		return fmt.Errorf("advisory ID: %w", err)
+	}
+	regURL := h.registryURL
+	if regURL == "" {
+		regURL = loadJFrogConfig().RegistryURL
+	}
+	vexURL := h.vexURL
+	if vexURL == "" {
+		vexURL = loadJFrogConfig().RegistryVEXURL
+	}
+	logPartnerPipeline(partner, rem, "building JFrog SBOM and CSAF VEX", pipelineLogStr("advisory_id", advisoryID))
+	docs, err := buildJFrogDocuments(jfrogDocumentInput{
+		SBOM:           sbomData,
+		VEXRevisions:   vexRevisions,
+		AdvisoryID:     advisoryID,
+		RepositoryBase: regURL,
+		VEXBase:        vexURL,
+		Now:            time.Now(),
+	})
+	if err != nil {
+		return fmt.Errorf("build JFrog documents: %w", err)
 	}
 
 	// 5. Upload bundle to JFrog
@@ -108,17 +142,13 @@ func (h *jfrogHandler) Process(ctx context.Context, rem Remediation) error {
 
 	sbomPath := fmt.Sprintf("%s/sbom/%s-%s.bom.json", deployBase, rem.ArtifactID, rem.Version)
 	logPartnerPipeline(partner, rem, "uploading SBOM to partner")
-	if err := h.jfrog.UploadFile(ctx, sbomPath, sbomData, "application/json"); err != nil {
+	if err := h.jfrog.UploadFile(ctx, sbomPath, docs.SBOM, "application/json"); err != nil {
 		return fmt.Errorf("upload SBOM: %w", err)
 	}
-	logPartnerPipeline(partner, rem, "uploading SBOM signature to partner")
-	if err := h.jfrog.UploadFile(ctx, sbomPath+".asc", sbomASC, "application/pgp-signature"); err != nil {
-		return fmt.Errorf("upload SBOM signature: %w", err)
-	}
 
-	vexPath := fmt.Sprintf("%s/vex/%s-%s.bom.json", deployBase, rem.ArtifactID, rem.Version)
-	logPartnerPipeline(partner, rem, "uploading VEX to partner")
-	if err := h.jfrog.UploadFile(ctx, vexPath, vexDoc.Data, "application/json"); err != nil {
+	vexPath := fmt.Sprintf("%s/vex/%s", deployBase, docs.CSAFFileName)
+	logPartnerPipeline(partner, rem, "uploading CSAF VEX to partner", pipelineLogStr("csaf_name", docs.CSAFFileName))
+	if err := h.jfrog.UploadFile(ctx, vexPath, docs.CSAF, "application/json"); err != nil {
 		return fmt.Errorf("upload VEX: %w", err)
 	}
 
@@ -130,17 +160,16 @@ func (h *jfrogHandler) Process(ctx context.Context, rem Remediation) error {
 		return fmt.Errorf("upload maven-metadata.xml: %w", err)
 	}
 
-	// 7. Set catalog properties on JAR
-	regURL := h.registryURL
-	if regURL == "" {
-		regURL = loadJFrogConfig().RegistryURL
-	}
+	// 7. Set catalog properties on JAR. The license is the SBOM's; with no
+	// declared license the property is left out.
 	props := map[string]string{
 		"catalog.name":                   fmt.Sprintf("%s:%s", rem.GroupID, rem.ArtifactID),
 		"catalog.version":                rem.Version,
 		"catalog.compatible_with":        rem.BaseVersion, // comma-separated if multiple base versions match in the future
 		"catalog.vendor_remote_repo_url": regURL,
-		"license":                        "Apache-2.0",
+	}
+	if docs.LicenseExpression != "" {
+		props["license"] = docs.LicenseExpression
 	}
 	logPartnerPipeline(partner, rem, "setting catalog properties on JAR")
 	if err := h.jfrog.SetProperties(ctx, jarPath, props); err != nil {

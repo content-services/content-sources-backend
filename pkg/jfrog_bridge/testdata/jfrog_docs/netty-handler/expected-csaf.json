@@ -1,0 +1,383 @@
+{
+  "document": {
+    "aggregate_severity": {
+      "text": "High"
+    },
+    "category": "csaf_vex",
+    "csaf_version": "2.0",
+    "distribution": {
+      "tlp": {
+        "label": "WHITE",
+        "url": "https://www.first.org/tlp/"
+      }
+    },
+    "lang": "en",
+    "notes": [
+      {
+        "category": "summary",
+        "text": "io.netty:netty-handler 4.2.13.Final-rhlw-00013 is a Red Hat Lightwell build of netty-handler 4.2.13.Final with backported security fixes. It fixes CVE-2026-44249, CVE-2026-45416, CVE-2026-50010, CVE-2026-75596.",
+        "title": "Advisory summary"
+      },
+      {
+        "category": "general",
+        "text": "Available from https://packages.redhat.com/lightwell/java/remediated/ with the Maven coordinates io.netty:netty-handler:4.2.13.Final-rhlw-00013. File: netty-handler-4.2.13.Final-rhlw-00013.jar, SHA-256 88844425eb0599a0f923695dba2cec84d524601dbe6f6b0da86e63456effac81.",
+        "title": "Package availability"
+      },
+      {
+        "category": "legal_disclaimer",
+        "text": "This content is licensed under the Creative Commons Attribution 4.0 International License (https://creativecommons.org/licenses/by/4.0/). If you distribute this content, or a modified version of it, you must provide attribution to Red Hat Inc. and provide a link to the original.",
+        "title": "Terms of Use"
+      }
+    ],
+    "publisher": {
+      "category": "vendor",
+      "contact_details": "https://access.redhat.com/security/team/contact/",
+      "issuing_authority": "Red Hat Lightwell provides backported security fixes for open source libraries.",
+      "name": "Red Hat Lightwell",
+      "namespace": "https://www.redhat.com"
+    },
+    "references": [
+      {
+        "category": "external",
+        "summary": "CycloneDX SBOM of netty-handler 4.2.13.Final-rhlw-00013",
+        "url": "https://packages.redhat.com/lightwell/java/remediated/io/netty/netty-handler/4.2.13.Final-rhlw-00013/netty-handler-4.2.13.Final-rhlw-00013.bom.json"
+      },
+      {
+        "category": "external",
+        "summary": "CycloneDX VEX RHLW-2026-f5559edbddf93cd6",
+        "url": "https://packages.redhat.com/lightwell/vex/java/remediated/2026-11-11T07:14:20Z.bom.json"
+      },
+      {
+        "category": "external",
+        "summary": "OSV record RHLW-2026-f5559edbddf93cd6",
+        "url": "https://github.com/project-lightwell/lightwell-osv/blob/main/advisories/RHLW-2026-f5559edbddf93cd6.json"
+      }
+    ],
+    "title": "Red Hat Lightwell VEX RHLW-2026-f5559edbddf93cd6: io.netty:netty-handler 4.2.13.Final-rhlw-00013",
+    "tracking": {
+      "current_release_date": "2026-11-11T07:14:20Z",
+      "generator": {
+        "date": "2026-11-11T07:14:20Z",
+        "engine": {
+          "name": "Lightwell CycloneDX VEX to CSAF converter",
+          "version": "0.1.0"
+        }
+      },
+      "id": "RHLW-2026-f5559edbddf93cd6",
+      "initial_release_date": "2026-11-11T07:14:20Z",
+      "revision_history": [
+        {
+          "date": "2026-11-11T07:14:20Z",
+          "number": "1",
+          "summary": "Initial version."
+        }
+      ],
+      "status": "final",
+      "version": "1"
+    }
+  },
+  "product_tree": {
+    "branches": [
+      {
+        "branches": [
+          {
+            "branches": [
+              {
+                "category": "product_version",
+                "name": "4.2.13.Final-rhlw-00013",
+                "product": {
+                  "name": "io.netty:netty-handler 4.2.13.Final-rhlw-00013",
+                  "product_id": "io.netty:netty-handler:4.2.13.Final-rhlw-00013",
+                  "product_identification_helper": {
+                    "hashes": [
+                      {
+                        "file_hashes": [
+                          {
+                            "algorithm": "sha256",
+                            "value": "88844425eb0599a0f923695dba2cec84d524601dbe6f6b0da86e63456effac81"
+                          }
+                        ],
+                        "filename": "netty-handler-4.2.13.Final-rhlw-00013.jar"
+                      }
+                    ],
+                    "purl": "pkg:maven/io.netty/netty-handler@4.2.13.Final-rhlw-00013?repository_url=https://packages.redhat.com/lightwell/java/remediated/&type=jar"
+                  }
+                }
+              }
+            ],
+            "category": "product_name",
+            "name": "io.netty:netty-handler"
+          }
+        ],
+        "category": "vendor",
+        "name": "Red Hat"
+      }
+    ]
+  },
+  "vulnerabilities": [
+    {
+      "cve": "CVE-2026-44249",
+      "ids": [
+        {
+          "system_name": "GitHub Advisory Database",
+          "text": "GHSA-3qp7-7mw8-wx86"
+        }
+      ],
+      "notes": [
+        {
+          "category": "details",
+          "text": "Update to netty-handler 4.2.13.Final-rhlw-00013 from Red Hat Lightwell remediated repository. This version backports the upstream fix from netty-handler 4.2.15.Final.",
+          "title": "Red Hat Lightwell analysis"
+        }
+      ],
+      "product_status": {
+        "fixed": [
+          "io.netty:netty-handler:4.2.13.Final-rhlw-00013"
+        ]
+      },
+      "references": [
+        {
+          "category": "external",
+          "summary": "NVD entry for CVE-2026-44249",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-44249"
+        },
+        {
+          "category": "external",
+          "summary": "Red Hat CVE page for CVE-2026-44249",
+          "url": "https://access.redhat.com/security/cve/CVE-2026-44249"
+        },
+        {
+          "category": "external",
+          "summary": "Upstream security advisory GHSA-3qp7-7mw8-wx86 (netty/netty)",
+          "url": "https://github.com/netty/netty/security/advisories/GHSA-3qp7-7mw8-wx86"
+        },
+        {
+          "category": "external",
+          "summary": "GitHub Advisory Database GHSA-3qp7-7mw8-wx86",
+          "url": "https://github.com/advisories/GHSA-3qp7-7mw8-wx86"
+        }
+      ],
+      "release_date": "2026-11-11T07:14:20Z",
+      "remediations": [
+        {
+          "category": "vendor_fix",
+          "date": "2026-11-11T07:14:20Z",
+          "details": "Update to netty-handler 4.2.13.Final-rhlw-00013 from Red Hat Lightwell remediated repository. This version backports the upstream fix from netty-handler 4.2.15.Final.",
+          "product_ids": [
+            "io.netty:netty-handler:4.2.13.Final-rhlw-00013"
+          ],
+          "url": "https://packages.redhat.com/lightwell/java/remediated/io/netty/netty-handler/4.2.13.Final-rhlw-00013/"
+        }
+      ],
+      "scores": [
+        {
+          "cvss_v3": {
+            "baseScore": 8.1,
+            "baseSeverity": "HIGH",
+            "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+            "version": "3.1"
+          },
+          "products": [
+            "io.netty:netty-handler:4.2.13.Final-rhlw-00013"
+          ]
+        }
+      ]
+    },
+    {
+      "cve": "CVE-2026-45416",
+      "ids": [
+        {
+          "system_name": "GitHub Advisory Database",
+          "text": "GHSA-x4gw-5cx5-pgmh"
+        }
+      ],
+      "notes": [
+        {
+          "category": "details",
+          "text": "Update to netty-handler 4.2.13.Final-rhlw-00013 from Red Hat Lightwell remediated repository. This version backports the upstream fix from netty-handler 4.2.15.Final.",
+          "title": "Red Hat Lightwell analysis"
+        }
+      ],
+      "product_status": {
+        "fixed": [
+          "io.netty:netty-handler:4.2.13.Final-rhlw-00013"
+        ]
+      },
+      "references": [
+        {
+          "category": "external",
+          "summary": "NVD entry for CVE-2026-45416",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-45416"
+        },
+        {
+          "category": "external",
+          "summary": "Red Hat CVE page for CVE-2026-45416",
+          "url": "https://access.redhat.com/security/cve/CVE-2026-45416"
+        },
+        {
+          "category": "external",
+          "summary": "Upstream security advisory GHSA-x4gw-5cx5-pgmh (netty/netty)",
+          "url": "https://github.com/netty/netty/security/advisories/GHSA-x4gw-5cx5-pgmh"
+        },
+        {
+          "category": "external",
+          "summary": "GitHub Advisory Database GHSA-x4gw-5cx5-pgmh",
+          "url": "https://github.com/advisories/GHSA-x4gw-5cx5-pgmh"
+        }
+      ],
+      "release_date": "2026-11-11T07:14:20Z",
+      "remediations": [
+        {
+          "category": "vendor_fix",
+          "date": "2026-11-11T07:14:20Z",
+          "details": "Update to netty-handler 4.2.13.Final-rhlw-00013 from Red Hat Lightwell remediated repository. This version backports the upstream fix from netty-handler 4.2.15.Final.",
+          "product_ids": [
+            "io.netty:netty-handler:4.2.13.Final-rhlw-00013"
+          ],
+          "url": "https://packages.redhat.com/lightwell/java/remediated/io/netty/netty-handler/4.2.13.Final-rhlw-00013/"
+        }
+      ],
+      "scores": [
+        {
+          "cvss_v3": {
+            "baseScore": 7.5,
+            "baseSeverity": "HIGH",
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+            "version": "3.1"
+          },
+          "products": [
+            "io.netty:netty-handler:4.2.13.Final-rhlw-00013"
+          ]
+        }
+      ]
+    },
+    {
+      "cve": "CVE-2026-50010",
+      "ids": [
+        {
+          "system_name": "GitHub Advisory Database",
+          "text": "GHSA-c653-97m9-rcg9"
+        }
+      ],
+      "notes": [
+        {
+          "category": "details",
+          "text": "Update to netty-handler 4.2.13.Final-rhlw-00013 from Red Hat Lightwell remediated repository. This version backports the upstream fix from netty-handler 4.2.15.Final.",
+          "title": "Red Hat Lightwell analysis"
+        }
+      ],
+      "product_status": {
+        "fixed": [
+          "io.netty:netty-handler:4.2.13.Final-rhlw-00013"
+        ]
+      },
+      "references": [
+        {
+          "category": "external",
+          "summary": "NVD entry for CVE-2026-50010",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-50010"
+        },
+        {
+          "category": "external",
+          "summary": "Red Hat CVE page for CVE-2026-50010",
+          "url": "https://access.redhat.com/security/cve/CVE-2026-50010"
+        },
+        {
+          "category": "external",
+          "summary": "Upstream security advisory GHSA-c653-97m9-rcg9 (netty/netty)",
+          "url": "https://github.com/netty/netty/security/advisories/GHSA-c653-97m9-rcg9"
+        },
+        {
+          "category": "external",
+          "summary": "GitHub Advisory Database GHSA-c653-97m9-rcg9",
+          "url": "https://github.com/advisories/GHSA-c653-97m9-rcg9"
+        }
+      ],
+      "release_date": "2026-11-11T07:14:20Z",
+      "remediations": [
+        {
+          "category": "vendor_fix",
+          "date": "2026-11-11T07:14:20Z",
+          "details": "Update to netty-handler 4.2.13.Final-rhlw-00013 from Red Hat Lightwell remediated repository. This version backports the upstream fix from netty-handler 4.2.15.Final.",
+          "product_ids": [
+            "io.netty:netty-handler:4.2.13.Final-rhlw-00013"
+          ],
+          "url": "https://packages.redhat.com/lightwell/java/remediated/io/netty/netty-handler/4.2.13.Final-rhlw-00013/"
+        }
+      ],
+      "scores": [
+        {
+          "cvss_v3": {
+            "baseScore": 7.5,
+            "baseSeverity": "HIGH",
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+            "version": "3.1"
+          },
+          "products": [
+            "io.netty:netty-handler:4.2.13.Final-rhlw-00013"
+          ]
+        }
+      ]
+    },
+    {
+      "cve": "CVE-2026-75596",
+      "ids": [
+        {
+          "system_name": "GitHub Advisory Database",
+          "text": "GHSA-fccg-mwvh-qqg4"
+        }
+      ],
+      "notes": [
+        {
+          "category": "details",
+          "text": "Update to netty-handler 4.2.13.Final-rhlw-00013 from Red Hat Lightwell remediated repository. This version backports the upstream fix from netty-handler 4.2.17.Final.",
+          "title": "Red Hat Lightwell analysis"
+        }
+      ],
+      "product_status": {
+        "fixed": [
+          "io.netty:netty-handler:4.2.13.Final-rhlw-00013"
+        ]
+      },
+      "references": [
+        {
+          "category": "external",
+          "summary": "NVD entry for CVE-2026-75596",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-75596"
+        },
+        {
+          "category": "external",
+          "summary": "Upstream security advisory GHSA-fccg-mwvh-qqg4 (netty/netty)",
+          "url": "https://github.com/netty/netty/security/advisories/GHSA-fccg-mwvh-qqg4"
+        },
+        {
+          "category": "external",
+          "summary": "Upstream fix commit",
+          "url": "https://github.com/netty/netty/commit/1b5abc6443b63726c72cdd285af2feb7ddbb8ff7"
+        },
+        {
+          "category": "external",
+          "summary": "Upstream fix commit",
+          "url": "https://github.com/netty/netty/commit/9e0519239108a69b7e9bbc5e9182ee139a0d7961"
+        },
+        {
+          "category": "external",
+          "summary": "GitHub Advisory Database GHSA-fccg-mwvh-qqg4",
+          "url": "https://github.com/advisories/GHSA-fccg-mwvh-qqg4"
+        }
+      ],
+      "release_date": "2026-11-11T07:14:20Z",
+      "remediations": [
+        {
+          "category": "vendor_fix",
+          "date": "2026-11-11T07:14:20Z",
+          "details": "Update to netty-handler 4.2.13.Final-rhlw-00013 from Red Hat Lightwell remediated repository. This version backports the upstream fix from netty-handler 4.2.17.Final.",
+          "product_ids": [
+            "io.netty:netty-handler:4.2.13.Final-rhlw-00013"
+          ],
+          "url": "https://packages.redhat.com/lightwell/java/remediated/io/netty/netty-handler/4.2.13.Final-rhlw-00013/"
+        }
+      ]
+    }
+  ]
+}

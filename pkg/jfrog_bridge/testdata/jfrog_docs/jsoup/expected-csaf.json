@@ -1,0 +1,182 @@
+{
+  "document": {
+    "aggregate_severity": {
+      "text": "Medium"
+    },
+    "category": "csaf_vex",
+    "csaf_version": "2.0",
+    "distribution": {
+      "tlp": {
+        "label": "WHITE",
+        "url": "https://www.first.org/tlp/"
+      }
+    },
+    "lang": "en",
+    "notes": [
+      {
+        "category": "summary",
+        "text": "org.jsoup:jsoup 1.7.2.rhlw-00003 is a Red Hat Lightwell build of jsoup 1.7.2 with backported security fixes. It fixes CVE-2022-36033.",
+        "title": "Advisory summary"
+      },
+      {
+        "category": "general",
+        "text": "Available from https://packages.redhat.com/lightwell/java/remediated/ with the Maven coordinates org.jsoup:jsoup:1.7.2.rhlw-00003. File: jsoup-1.7.2.rhlw-00003.jar, SHA-256 9bf5fec806643944e87a8cfa4fa08a52c1553b0596f16b0ed6a0b259ddc4015f.",
+        "title": "Package availability"
+      },
+      {
+        "category": "legal_disclaimer",
+        "text": "This content is licensed under the Creative Commons Attribution 4.0 International License (https://creativecommons.org/licenses/by/4.0/). If you distribute this content, or a modified version of it, you must provide attribution to Red Hat Inc. and provide a link to the original.",
+        "title": "Terms of Use"
+      }
+    ],
+    "publisher": {
+      "category": "vendor",
+      "contact_details": "https://access.redhat.com/security/team/contact/",
+      "issuing_authority": "Red Hat Lightwell provides backported security fixes for open source libraries.",
+      "name": "Red Hat Lightwell",
+      "namespace": "https://www.redhat.com"
+    },
+    "references": [
+      {
+        "category": "external",
+        "summary": "CycloneDX SBOM of jsoup 1.7.2.rhlw-00003",
+        "url": "https://packages.redhat.com/lightwell/java/remediated/org/jsoup/jsoup/1.7.2.rhlw-00003/jsoup-1.7.2.rhlw-00003.bom.json"
+      },
+      {
+        "category": "external",
+        "summary": "CycloneDX VEX RHLW-2026-96c39dd0741c8cda",
+        "url": "https://packages.redhat.com/lightwell/vex/java/remediated/CVE-2022-36033-2026-11-10T22:02:22Z.bom.json"
+      },
+      {
+        "category": "external",
+        "summary": "OSV record RHLW-2026-96c39dd0741c8cda",
+        "url": "https://github.com/project-lightwell/lightwell-osv/blob/main/advisories/RHLW-2026-96c39dd0741c8cda.json"
+      }
+    ],
+    "title": "Red Hat Lightwell VEX RHLW-2026-96c39dd0741c8cda: org.jsoup:jsoup 1.7.2.rhlw-00003",
+    "tracking": {
+      "current_release_date": "2026-11-10T22:02:22Z",
+      "generator": {
+        "date": "2026-11-10T22:02:22Z",
+        "engine": {
+          "name": "Lightwell CycloneDX VEX to CSAF converter",
+          "version": "0.1.0"
+        }
+      },
+      "id": "RHLW-2026-96c39dd0741c8cda",
+      "initial_release_date": "2026-11-10T22:02:22Z",
+      "revision_history": [
+        {
+          "date": "2026-11-10T22:02:22Z",
+          "number": "1",
+          "summary": "Initial version."
+        }
+      ],
+      "status": "final",
+      "version": "1"
+    }
+  },
+  "product_tree": {
+    "branches": [
+      {
+        "branches": [
+          {
+            "branches": [
+              {
+                "category": "product_version",
+                "name": "1.7.2.rhlw-00003",
+                "product": {
+                  "name": "org.jsoup:jsoup 1.7.2.rhlw-00003",
+                  "product_id": "org.jsoup:jsoup:1.7.2.rhlw-00003",
+                  "product_identification_helper": {
+                    "hashes": [
+                      {
+                        "file_hashes": [
+                          {
+                            "algorithm": "sha256",
+                            "value": "9bf5fec806643944e87a8cfa4fa08a52c1553b0596f16b0ed6a0b259ddc4015f"
+                          }
+                        ],
+                        "filename": "jsoup-1.7.2.rhlw-00003.jar"
+                      }
+                    ],
+                    "purl": "pkg:maven/org.jsoup/jsoup@1.7.2.rhlw-00003?repository_url=https://packages.redhat.com/lightwell/java/remediated/&type=jar"
+                  }
+                }
+              }
+            ],
+            "category": "product_name",
+            "name": "org.jsoup:jsoup"
+          }
+        ],
+        "category": "vendor",
+        "name": "Red Hat"
+      }
+    ]
+  },
+  "vulnerabilities": [
+    {
+      "cve": "CVE-2022-36033",
+      "ids": [
+        {
+          "system_name": "GitHub Advisory Database",
+          "text": "GHSA-gp7f-rwcx-9369"
+        }
+      ],
+      "notes": [
+        {
+          "category": "details",
+          "text": "Update to jsoup 1.7.2.rhlw-00003 from Red Hat Lightwell remediated repository. This version backports the upstream fix from jsoup 1.15.3.",
+          "title": "Red Hat Lightwell analysis"
+        }
+      ],
+      "product_status": {
+        "fixed": [
+          "org.jsoup:jsoup:1.7.2.rhlw-00003"
+        ]
+      },
+      "references": [
+        {
+          "category": "external",
+          "summary": "NVD entry for CVE-2022-36033",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2022-36033"
+        },
+        {
+          "category": "external",
+          "summary": "Upstream security advisory GHSA-gp7f-rwcx-9369 (jhy/jsoup)",
+          "url": "https://github.com/jhy/jsoup/security/advisories/GHSA-gp7f-rwcx-9369"
+        },
+        {
+          "category": "external",
+          "summary": "GitHub Advisory Database GHSA-gp7f-rwcx-9369",
+          "url": "https://github.com/advisories/GHSA-gp7f-rwcx-9369"
+        }
+      ],
+      "release_date": "2026-11-10T22:02:22Z",
+      "remediations": [
+        {
+          "category": "vendor_fix",
+          "date": "2026-11-10T22:02:22Z",
+          "details": "Update to jsoup 1.7.2.rhlw-00003 from Red Hat Lightwell remediated repository. This version backports the upstream fix from jsoup 1.15.3.",
+          "product_ids": [
+            "org.jsoup:jsoup:1.7.2.rhlw-00003"
+          ],
+          "url": "https://packages.redhat.com/lightwell/java/remediated/org/jsoup/jsoup/1.7.2.rhlw-00003/"
+        }
+      ],
+      "scores": [
+        {
+          "cvss_v3": {
+            "baseScore": 6.1,
+            "baseSeverity": "MEDIUM",
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+            "version": "3.1"
+          },
+          "products": [
+            "org.jsoup:jsoup:1.7.2.rhlw-00003"
+          ]
+        }
+      ]
+    }
+  ]
+}
