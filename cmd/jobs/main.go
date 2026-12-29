@@ -31,6 +31,7 @@ func loadJobs() map[string]jobFunc {
 		"cancel-tasks":                      jobs.CancelTasks,
 		"send-template-update-events":       jobs.SendTemplateUpdateEvents,
 		"sync-lightwell-vulnerabilities":    jobs.SyncLightwellVulnerabilities,
+		"bridge-backfill":                   jobs.BridgeBackfill,
 		"cleanup-clearinghouse-submissions": jobs.CleanupClearinghouseSubmissions,
 		"update-domains":                    jobs.UpdateDomains,
 		"update-all-template-content":       jobs.UpdateAllTemplateContent,

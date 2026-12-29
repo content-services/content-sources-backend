@@ -100,6 +100,7 @@ type Clients struct {
 	Kessel            Kessel         `mapstructure:"kessel"`
 	Pulp              Pulp           `mapstructure:"pulp"`
 	Lightwell         Lightwell      `mapstructure:"lightwell"`
+	LightwellAPI      LightwellAPI   `mapstructure:"lightwell_api"`
 	Redis             Redis          `mapstructure:"redis"`
 	Candlepin         Candlepin      `mapstructure:"candlepin"`
 	FeatureService    FeatureService `mapstructure:"feature_service"`
@@ -193,6 +194,13 @@ func (p Pulp) ImageBuilderIdentity() (string, string, error) {
 		return "", "", fmt.Errorf("clients.pulp.image_builder_username must be in orgID|username format with both values non-empty")
 	}
 	return orgID, username, nil
+}
+
+// LightwellAPI is the console service account for the Lightwell API.
+// The backfill exchanges ClientID and ClientSecret for a bearer token.
+type LightwellAPI struct {
+	ClientID     string `mapstructure:"client_id"`
+	ClientSecret string `mapstructure:"client_secret"`
 }
 
 type Lightwell struct {
