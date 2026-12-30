@@ -2,6 +2,7 @@ package jfrog_bridge
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
@@ -16,6 +17,10 @@ func retryWithBackoff(ctx context.Context, maxRetries int, fn func() error) erro
 			}
 		}
 		if err := fn(); err != nil {
+			var halt haltRetry
+			if errors.As(err, &halt) {
+				return halt.error
+			}
 			lastErr = err
 			continue
 		}
@@ -23,3 +28,6 @@ func retryWithBackoff(ctx context.Context, maxRetries int, fn func() error) erro
 	}
 	return lastErr
 }
+
+// haltRetry stops retryWithBackoff and returns the wrapped error.
+type haltRetry struct{ error }

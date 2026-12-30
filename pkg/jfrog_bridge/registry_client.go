@@ -52,6 +52,11 @@ type RegistryClient interface {
 	// "javadoc"). It returns (nil, nil) when the registry reports 404.
 	FetchClassifier(ctx context.Context, groupID, artifactID, version, classifier string) ([]byte, error)
 	FetchSBOM(ctx context.Context, groupID, artifactID, version string) (bom, asc []byte, err error)
+	// FetchSBOMBody returns the .bom.json document. It does not request a signature.
+	FetchSBOMBody(ctx context.Context, groupID, artifactID, version string) ([]byte, error)
+	// FetchJARSHA256 reads the {artifact}-{version}.jar.sha256 sidecar.
+	// A 404 returns an empty digest and a nil error.
+	FetchJARSHA256(ctx context.Context, groupID, artifactID, version string) (string, error)
 	FetchOSVRecords(ctx context.Context, groupID, artifactID, baseVersion string) ([]OSVRecord, error)
 	// FetchVEX fetches the newest VEX document whose BOM-Link points at the
 	// SBOM identified by serialNumber. sbomTime is the SBOM's
@@ -143,6 +148,52 @@ func (c *httpRegistryClient) FetchSBOM(ctx context.Context, groupID, artifactID,
 		return nil, nil, fmt.Errorf("fetch SBOM signature: %w", err)
 	}
 	return bom, asc, nil
+}
+
+func (c *httpRegistryClient) FetchSBOMBody(ctx context.Context, groupID, artifactID, version string) ([]byte, error) {
+	bomURL := fmt.Sprintf("%s/%s/%s/%s/%s-%s.bom.json",
+		c.registryURL, groupPath(groupID), artifactID, version, artifactID, version)
+	bom, err := c.getWithRetry(ctx, bomURL)
+	if err != nil {
+		return nil, fmt.Errorf("fetch SBOM: %w", err)
+	}
+	return bom, nil
+}
+
+func (c *httpRegistryClient) FetchJARSHA256(ctx context.Context, groupID, artifactID, version string) (string, error) {
+	name := fmt.Sprintf("%s-%s.jar.sha256", artifactID, version)
+	rawURL := fmt.Sprintf("%s/%s/%s/%s/%s", c.registryURL, groupPath(groupID), artifactID, version, name)
+	data, err := c.doGet(ctx, rawURL)
+	if err != nil {
+		if IsNotFound(err) {
+			return "", nil
+		}
+		return "", err
+	}
+	return parseSHA256Sidecar(data)
+}
+
+// IsNotFound reports whether err is an HTTP 404 from the registry.
+func IsNotFound(err error) bool {
+	var status *httpStatusError
+	return errors.As(err, &status) && status.StatusCode == http.StatusNotFound
+}
+
+func parseSHA256Sidecar(data []byte) (string, error) {
+	fields := strings.Fields(string(data))
+	if len(fields) == 0 {
+		return "", fmt.Errorf("empty sha256 sidecar")
+	}
+	sum := strings.ToLower(fields[0])
+	if len(sum) != 64 {
+		return "", fmt.Errorf("sha256 sidecar digest %q", sum)
+	}
+	for _, r := range sum {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') {
+			return "", fmt.Errorf("sha256 sidecar digest %q", sum)
+		}
+	}
+	return sum, nil
 }
 
 func (c *httpRegistryClient) FetchOSVRecords(ctx context.Context, groupID, artifactID, baseVersion string) ([]OSVRecord, error) {

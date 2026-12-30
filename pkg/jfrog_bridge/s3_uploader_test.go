@@ -320,6 +320,84 @@ func TestS3Uploader_ExistingUnverifiableConflicts(t *testing.T) {
 	require.True(t, errors.As(err, &conflictErr))
 }
 
+func TestS3Uploader_HeadForbiddenIsPresent(t *testing.T) {
+	var mu sync.Mutex
+	var methods []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		methods = append(methods, r.Method)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/xml")
+		if r.Method == http.MethodPut {
+			w.WriteHeader(http.StatusPreconditionFailed)
+			_, _ = w.Write([]byte(`<Error><Code>PreconditionFailed</Code></Error>`))
+			return
+		}
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`<Error><Code>AccessDenied</Code></Error>`))
+	}))
+	defer server.Close()
+
+	u := newTestS3Uploader(server)
+	u.maxRetries = 2
+	err := u.UploadFile(context.Background(), "a.json", []byte("payload"), "application/json")
+	var present *ObjectPresentError
+	require.ErrorAs(t, err, &present)
+	assert.Equal(t, "a.json", present.Key)
+	assert.NotContains(t, err.Error(), "403")
+	assert.NotContains(t, err.Error(), "401")
+	mu.Lock()
+	defer mu.Unlock()
+	assert.Equal(t, []string{http.MethodPut, http.MethodHead}, methods)
+}
+
+func TestS3Uploader_HeadUnauthorizedStaysAuth(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/xml")
+		if r.Method == http.MethodPut {
+			w.WriteHeader(http.StatusPreconditionFailed)
+			_, _ = w.Write([]byte(`<Error><Code>PreconditionFailed</Code></Error>`))
+			return
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`<Error><Code>Unauthorized</Code></Error>`))
+	}))
+	defer server.Close()
+
+	u := newTestS3Uploader(server)
+	err := u.UploadFile(context.Background(), "a.json", []byte("payload"), "application/json")
+	require.Error(t, err)
+	var present *ObjectPresentError
+	assert.False(t, errors.As(err, &present))
+	assert.Contains(t, err.Error(), "401")
+}
+
+func TestS3Uploader_PutForbiddenStaysAuth(t *testing.T) {
+	var mu sync.Mutex
+	var methods []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		methods = append(methods, r.Method)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/xml")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`<Error><Code>AccessDenied</Code></Error>`))
+	}))
+	defer server.Close()
+
+	u := newTestS3Uploader(server)
+	err := u.UploadFile(context.Background(), "a.json", []byte("payload"), "application/json")
+	require.Error(t, err)
+	var present *ObjectPresentError
+	assert.False(t, errors.As(err, &present))
+	assert.Contains(t, err.Error(), "403")
+	mu.Lock()
+	defer mu.Unlock()
+	for _, method := range methods {
+		assert.Equal(t, http.MethodPut, method)
+	}
+}
+
 func TestS3Uploader_ConditionalConflictRetried(t *testing.T) {
 	var mu sync.Mutex
 	attempts := 0

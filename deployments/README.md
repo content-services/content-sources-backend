@@ -28,5 +28,5 @@ make deployment-validate # Validate with OpenShift CLI (oc process --local)
 
 ### Adding new environment variables
 
-Edit `build/env-variables.yaml` and add a new item to the `env` list with `name` and `value` or `valueFrom`. It will be included for every deployment and job.
+Edit `build/env-variables.yaml` and add a new item to the `env` list with `name` and `value` or `valueFrom`. It will be included for every deployment and job. A job-only list, such as `env_bridge_backfill`, is added only to the job whose placeholder names that list.
 

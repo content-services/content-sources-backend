@@ -22,12 +22,15 @@ type PartnerHandler interface {
 // partner describes a partner known to the bridge. Each partner consumes the
 // bridge topic in its own consumer group, so offsets are committed independently.
 type partner struct {
-	name            string
-	displayName     string
-	enabled         func() bool
-	consumerGroupID func() string
-	adminFeature    func() config.Feature
-	newHandler      func() (PartnerHandler, error)
+	name             string
+	displayName      string
+	enabled          func() bool
+	consumerGroupID  func() string
+	adminFeature     func() config.Feature
+	newHandler       func() (PartnerHandler, error)
+	supportsDelivery bool
+	assemble         func(context.Context, DeliveryRelease, DeliveryDocs) ([]AssembledFile, error)
+	setRegistry      func(artifact, osv, vex string)
 }
 
 // partners is the registry of partners, keyed by partner.name.

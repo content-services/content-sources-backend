@@ -8,6 +8,11 @@ import (
 
 var cvePattern = regexp.MustCompile(`^CVE-\d{4}-\d{4,}$`)
 
+// IsPublicCVE reports whether id matches the public CVE pattern.
+func IsPublicCVE(id string) bool {
+	return cvePattern.MatchString(id)
+}
+
 // EmbargoError is a policy rejection that should not be retried.
 // The Kafka offset should be committed so the consumer moves on.
 type EmbargoError struct {
